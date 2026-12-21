@@ -16,7 +16,7 @@ The initial baseline distinguishes:
 
 1. **Ticket authority:** the generic authority responsible for the entitlement. Its authority-role signature is mandatory on every finalized ticket. For EventTicket, the dedicated MajikEvent event-owner key fulfills this role.
 2. **Issuer:** the actor authorizing the particular ticket issuance. A separate issuer signature is mandatory.
-3. **Staff co-signers:** additional authority-authorized signers required by the event's explicit, all-of, or threshold policy.
+3. **Staff co-signers:** additional authority-authorized signers required by the authority's explicit, all-of, or threshold policy.
 4. **Holder:** the party presenting the ticket. Holder acceptance is optional by default and can be required by policy.
 
 A staff signature never replaces the authority signature. An issuer signature never silently replaces the authority signature. Duplicate signature records or one key reused under multiple signer identifiers cannot inflate a threshold.
@@ -60,7 +60,7 @@ Two disconnected scanners with no shared state cannot guarantee a globally enfor
 Majik Key manages key identity and private-key operations. Majik Signature provides signature, verification, multi-algorithm envelope, seal, and signature-expiration operations. MajikTicket must use narrow adapters and not reimplement cryptographic primitives.
 
 Every finalized ticket requires:
-- Event-owner signature.
+- Mandatory ticket-authority signature (fulfilled by the event-owner key for EventTicket).
 - Issuer signature.
 - All additional signatures required by the authenticated policy.
 - Holder acceptance when required.
@@ -89,7 +89,7 @@ Every parser uses strict version dispatch. Unknown versions, unknown critical fi
 The intended dependency direction is:
 
 ~~~text
-MajikEvent → MajikTicket → event-authority / signer-provider interfaces
+MajikEvent → MajikTicket → generic authority / signer-provider interfaces
 ~~~
 
 MajikEvent may compose MajikKey and MajikTicket. MajikTicket depends on Majik Key and Majik Signature through adapters, and on an injected storage interface for local redemption. The core does not require a cloud API, database vendor, or network transport.
