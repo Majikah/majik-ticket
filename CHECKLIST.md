@@ -5,15 +5,18 @@ This is the working release and review gate for MajikTicket. Items are not compl
 ## Phase 0 — Repository and design foundation
 
 - [ ] Product scope includes event, queue, boarding, reservation, claim, and extensible ticket profiles.
-- [ ] Terminology separates event owner, issuer, staff co-signer, holder, verifier, and redeemer.
-- [ ] Every finalized ticket requires a MajikEvent event-owner signature.
+- [ ] Terminology separates ticket authority, issuer, staff co-signer, holder, verifier, and redeemer.
+- [ ] Every finalized ticket requires a generic ticket-authority signature; event-entry tickets use the dedicated MajikEvent event-owner key for this role.
 - [ ] Every finalized ticket requires a separate ticket-issuer signature.
 - [ ] Staff signer policy supports explicit required identities and carefully defined group / threshold behavior.
 - [ ] Recipient acceptance is optional by default and explicitly configurable.
 - [ ] Business expiry, signature expiration, and redemption count are distinct.
 - [ ] Every finalized ticket has an absolute expiresAt timestamp.
 - [ ] Offline verification and offline redemption limitations are documented.
-- [ ] MajikEvent / MajikKey / MajikTicket dependency direction avoids cycles.
+- [ ] Event rescheduling uses a signed, append-only context update and does not mutate or reissue unaffected tickets.
+- [ ] Event-context amendments cannot override a ticket's mandatory expiresAt.
+- [ ] Ticket-scoped amendments, if added in a later version, are separate signed records linked to the original digest and amendment chain.
+- [ ] MajikEvent composes MajikKey and MajikTicket; MajikTicket defines generic ports and never imports MajikEvent, including type-only imports.
 - [ ] MJKTIX V1 format and CBOR-first encoding are specified as a draft.
 - [ ] Protocol, payload, container, profile, and signature-envelope versions are distinct.
 - [ ] Architecture, lifecycle, threat model, API surface, CLI direction, and phase decisions are documented.
@@ -24,9 +27,9 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] MajikTicketDraft cannot be mistaken for a valid issued ticket.
 - [ ] MajikTicket is immutable after finalization.
 - [ ] Typed ticket profiles share the common root protocol.
-- [ ] Event, issuer, and signer identities use stable identifiers.
+- [ ] Authority, issuer, and signer identities use stable identifiers; eventId remains profile-specific for event tickets.
 - [ ] Public-key descriptors are distinct from trusted key configuration.
-- [ ] Issuer and staff authorization derives from an event-authenticated roster or manifest.
+- [ ] Issuer and staff authorization derives from an authority-authenticated roster or manifest.
 - [ ] A single signer cannot satisfy multiple distinct signer requirements by duplicate records.
 - [ ] Holder and recipient-acceptance semantics are explicit.
 - [ ] Bearer and bound-holder modes are explicit.
@@ -34,13 +37,13 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Extensions are namespaced, bounded, and versioned.
 - [ ] Unknown critical profile fields fail closed.
 - [ ] Provider ports are narrow and dependency-injected.
-- [ ] The library does not import the future MajikEvent package.
+- [ ] The library does not import the future MajikEvent package, even for types; MajikEvent implements TicketAuthorityProvider / AuthorityContextResolver ports.
 - [ ] Public APIs have JSDoc and stable typed errors.
 
 ## Cryptography and trust
 
-- [ ] The event-owner public key is trusted independently of the ticket.
-- [ ] Every finalized ticket contains the mandatory event-owner signature.
+- [ ] The authority public key is trusted independently of the ticket.
+- [ ] Every finalized ticket contains the mandatory authority signature.
 - [ ] Every finalized ticket contains the mandatory issuer signature.
 - [ ] Staff signatures satisfy the event's authenticated policy.
 - [ ] Signer purpose is bound to the exact canonical ticket payload.
@@ -50,7 +53,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Majik Key handles / providers perform private-key operations without exporting private bytes.
 - [ ] Majik Signature owns signing, verification, envelope, sealing, and signature-expiration primitives.
 - [ ] Every finalized ticket has a valid Majik Signature envelope seal.
-- [ ] Every finalized ticket has a separate event-owner-signed finalization attestation.
+- [ ] Every finalized ticket has a separate authority-signed finalization attestation.
 - [ ] The attestation binds the exact sealed envelope, ticket ID, versions, policy, and algorithm set.
 - [ ] Signature expiration cannot extend ticket business validity.
 - [ ] Every signature remains cryptographically valid at least through ticket expiry, subject to the frozen V1 rule.
@@ -73,6 +76,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Offline multi-scanner limitations are explained to deployers.
 - [ ] Synchronization merges deduplicate receipts and report conflicts rather than silently discarding them.
 - [ ] Cancellation and revocation use authenticated status evidence, not in-place ticket mutation.
+- [ ] Event schedule updates are monotonic, chained to the prior revision digest, and report offline freshness.
+- [ ] A rescheduled date outside the ticket's signed expiry is rejected unless a separately authorized ticket amendment or replacement is provided.
 - [ ] Stale trust / revocation state is visible in verification results.
 
 ## MJKTIX and CBOR serialization
@@ -122,7 +127,9 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Ticket-profile validation.
 - [ ] Validity and expiry boundary tests.
 - [ ] Usage-policy validation.
-- [ ] Event-owner / issuer / staff signer-policy tests.
+- [ ] Authority / issuer / staff signer-policy tests.
+- [ ] Event schedule amendment chain, rollback, stale-context, and fork detection tests.
+- [ ] Ticket amendment/replacement linkage and expiry-boundary tests.
 - [ ] Duplicate signer identity and signer-purpose substitution tests.
 - [ ] Holder acceptance tests.
 - [ ] Algorithm allowlist and downgrade tests.
@@ -137,8 +144,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Adversarial and security-focused tests — release gate
 
-- [ ] Replace the event key in an untrusted ticket.
-- [ ] Omit or corrupt the event-owner signature.
+- [ ] Replace the authority key in an untrusted ticket.
+- [ ] Omit or corrupt the authority signature.
 - [ ] Attempt issuer-only acceptance without the mandatory event signature.
 - [ ] Attempt staff signer substitution or unauthorized roster entry.
 - [ ] Reuse one key to satisfy multiple distinct signer identities.
@@ -151,7 +158,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Exceed a limited-use ticket's maximum count.
 - [ ] Present before validFrom or at / after expiresAt.
 - [ ] Present with a manipulated local clock.
-- [ ] Present against stale event roster or revocation evidence.
+- [ ] Present against stale authority roster or revocation evidence.
 - [ ] Parse oversized, deeply nested, malformed, duplicate-key, and non-deterministic CBOR.
 - [ ] Attempt unknown-version and unknown-critical-extension downgrade.
 - [ ] Attempt private-key, seed, mnemonic, or reusable-secret injection into serialization.
