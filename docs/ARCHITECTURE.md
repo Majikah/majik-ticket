@@ -11,7 +11,7 @@ The architecture must preserve five separations:
 1. **Domain model vs. wire format:** typed ticket values do not own CBOR encoding.
 2. **Parsing vs. verification:** parsing establishes structure, not authenticity.
 3. **Verification vs. redemption:** cryptographic / policy verification does not consume a ticket.
-4. **Event authority vs. actor identity:** the event-owner key is mandatory and distinct from issuer / staff keys.
+4. **Event authority vs. actor identity:** the authority key is mandatory and distinct from issuer / staff keys.
 5. **Core vs. infrastructure:** local storage, clock, key providers, trust stores, and optional sync are injected ports.
 
 ## 2. Layered architecture
@@ -52,7 +52,7 @@ MajikEvent
   |
   +---- MajikTicket
            |
-           +---- EventAuthorityProvider
+           +---- TicketAuthorityProvider
            +---- SignerProvider
            +---- TrustResolver
            +---- ClockProvider
@@ -61,9 +61,9 @@ MajikEvent
            +---- Majik Signature adapter
 ~~~
 
-MajikEvent may compose MajikKey and MajikTicket. MajikTicket must not import MajikEvent. It defines a narrow event-authority interface that MajikEvent implements. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows test doubles or another compatible event orchestrator.
+MajikEvent composes MajikKey and MajikTicket. MajikTicket defines generic authority and context-resolver ports and must never import MajikEvent, including through type-only imports. MajikEvent implements those ports. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows queue, transport, reservation, and other applications to supply their own authority implementations.
 
-A dedicated event key should be created or loaded through Majik Key. The event class retains a key handle / provider reference, not a raw seed in ticket data or routine public objects. A signer adapter asks Majik Key to sign; it never extracts the private key to implement signing itself.
+A dedicated authority key should be created or loaded through Majik Key. For event tickets, MajikEvent retains a Majik Key handle / provider reference for its event-owner key; it never places a raw seed in ticket data or routine public objects. A signer adapter asks Majik Key to sign; it never extracts the private key to implement signing itself.
 
 ## 4. Core module responsibilities
 
@@ -77,11 +77,11 @@ Provides one validated path for creating drafts and parsing supported representa
 
 ### Issuer
 
-Coordinates the issuance lifecycle. It freezes the ticket's canonical claims and required signer policy before collecting signatures. It requires the event-owner and issuer signatures, resolves additional staff / holder requirements, and refuses finalization until every required proof is present and valid.
+Coordinates the issuance lifecycle. It freezes the ticket's canonical claims and required signer policy before collecting signatures. It requires the authority and issuer signatures, resolves additional staff / holder requirements, and refuses finalization until every required proof is present and valid.
 
 ### Verifier
 
-Uses independently supplied trust configuration and context. It verifies the event owner, issuer, staff signers, required algorithms, holder proofs, envelope seal, and finalization attestation; evaluates time and profile rules; and reports trust-data freshness. It does not update redemption state.
+Uses independently supplied trust configuration and context. It verifies the ticket authority, issuer, staff signers, required algorithms, holder proofs, envelope seal, and finalization attestation; evaluates time and profile rules; and reports trust-data freshness. It does not update redemption state.
 
 ### Redeemer
 
@@ -99,19 +99,20 @@ Reads only the version discriminator fields needed for safe dispatch, bounds the
 
 - **Majik Key adapter:** key creation / reference resolution and signing provider operations.
 - **Majik Signature adapter:** multi-algorithm signature envelopes, signature verification, envelope sealing, seal verification, signature expiration, and finalization-attestation signing / verification.
-- **Trust adapter:** local event-owner trust anchors, event manifests / roster snapshots, delegation, and cached status data.
+- **Trust adapter:** local authority trust anchors, authority manifests / roster snapshots, delegation, and cached status data.
+- **Authority-context resolver:** supplies authenticated, versioned profile context (for example, the latest event schedule amendment) and reports freshness / completeness. MajikEvent implements the event-specific resolver.
 - **Storage adapter:** atomic redemption store, receipt storage, and optional ledger export / synchronization.
 - **Clock adapter:** current-time source and explicit skew configuration.
 
 ## 5. Event authority and signer policy
 
-The event-owner key is the root signer for the ticket context. It must sign every ticket payload and the finalization attestation. Issuer and staff signers are distinct actor identities authorized by the event owner.
+The authority key is the root signer for the ticket context. It must sign every ticket payload and the finalization attestation. Issuer and staff signers are distinct actor identities authorized by the ticket authority.
 
 The signer policy is captured before the first signature is created. It must identify mandatory roles, required signer identities or groups, threshold semantics, exact algorithm requirements, and relevant roster / policy version. A signer cannot add a new requirement or change the algorithm set after seeing other signatures.
 
-For offline verification, the event-owner trust anchor must be provisioned independently. The event-authenticated roster / manifest binds issuer and staff keys to signer IDs and roles. A ticket may carry the roster version / digest and public descriptors needed for local verification, but those descriptors are trusted only after the event-owner signature is valid.
+For offline verification, the authority trust anchor must be provisioned independently. The authority-authenticated roster / manifest binds issuer and staff keys to signer IDs and roles. A ticket may carry the roster version / digest and public descriptors needed for local verification, but those descriptors are trusted only after the authority signature is valid.
 
-A single key or signer identity must not satisfy two distinct required signer slots unless a future explicit policy defines and authenticates that role overlap. V1 should default to distinct event-owner and issuer identities.
+A single key or signer identity must not satisfy two distinct required signer slots unless a future explicit policy defines and authenticates that role overlap. V1 should default to distinct authority and issuer identities.
 
 ## 6. Validity, cryptographic expiration, and usage state
 
@@ -123,12 +124,19 @@ The signed usage policy is immutable. Actual redemptions are recorded separately
 
 ## 7. Offline verification and redemption
 
-Offline verification uses the ticket, event trust anchor, authenticated roster / manifest, and any locally cached status / revocation evidence. It does not depend on remote APIs.
+Offline verification uses the ticket, authority trust anchor, authenticated roster / manifest, and any locally cached status / revocation evidence. It does not depend on remote APIs.
 
 Offline redemption adds state. A local store can prevent duplicate use on that device or among scanners sharing that store. Independent disconnected stores cannot coordinate a global count. The API and CLI must report the coordination scope and avoid implying otherwise.
 
-Optional cloud synchronization can exchange event manifests, status records, redemption receipts, and ledger deltas. It is an adapter layered above the core and must define conflict handling, receipt deduplication, and stale-state behavior.
+Optional cloud synchronization can exchange authority manifests, status records, redemption receipts, and ledger deltas. It is an adapter layered above the core and must define conflict handling, receipt deduplication, and stale-state behavior.
 
+## 7. Authority-context updates and event rescheduling
+
+MajikTicket owns the generic verification boundary; MajikEvent owns the event domain. A reschedule of the same event keeps the same `eventId` and event authority. MajikEvent appends a separately signed schedule amendment with a monotonic revision and predecessor digest. It does not rewrite existing tickets, rotate event identity, or reissue unaffected tickets.
+
+The event-entry profile binds a ticket to an event ID and the schedule revision known at issuance. During verification, the injected `AuthorityContextResolver` supplies an authenticated current context and its freshness state. The verifier can distinguish a ticket that remains valid for the same event under a newer schedule from one whose event has been cancelled or whose local schedule data is stale. It must not treat a missing update feed as proof that no reschedule occurred.
+
+Authority-context updates cannot override the ticket's mandatory absolute `expiresAt`. If the new event schedule is outside that interval, V1 requires a replacement ticket unless a future, separately signed ticket-amendment format has been approved. Ticket amendments, if introduced, are separate append-only documents linked to the base ticket digest and an amendment chain; they never mutate the original .mjktix bytes. See [Authority updates and amendments](AUTHORITY_UPDATES.md).
 ## 8. Protocol-versioned implementation model
 
 The proposed layout follows an isolated handler pattern:
