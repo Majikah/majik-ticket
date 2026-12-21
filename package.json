@@ -1,0 +1,48 @@
+{
+  "name": "majik-ticket",
+  "type": "module",
+  "version": "1.0.0",
+  "description": "Majik Ticket is a library for creating and verifying tickets with cryptographic signatures.",
+  "license": "Apache-2.0",
+  "author": "Zelijah",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "homepage": "https://github.com/Majikah/majik-ticket#readme",
+  "bugs": {
+    "url": "https://github.com/Majikah/majik-ticket/issues"
+  },
+  "files": [
+    "dist"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Majikah/majik-ticket.git"
+  },
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/jedlsf"
+  },
+  "directories": {
+    "doc": "docs"
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "prepublishOnly": "npm run build"
+  },
+  "dependencies": {
+    "@majikah/majik-key": "^1.4.0",
+    "@majikah/majik-signature": "^2.3.0",
+    "cbor-x": "^1.6.9",
+    "commander": "^15.1.0",
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typedoc": "^0.28.20",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2",
+    "vite": "^8.3.8"
+  }
+}
