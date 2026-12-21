@@ -1,0 +1,121 @@
+# MajikTicket Threat Model
+
+**Status:** Phase 0 threat-model baseline. This is a design threat model, not a security audit or certification.
+
+## 1. Security objectives
+
+MajikTicket is intended to provide:
+- Authenticity of the event authority and ticket issuer.
+- Detection of changes to ticket claims and signer policy.
+- Enforcement of required event-owner, issuer, staff, and optional holder proofs.
+- Exact algorithm-policy enforcement without silent downgrade.
+- Bounded ticket validity and explicit usage limits.
+- Local replay detection within a defined redemption-store scope.
+- Safe parsing of untrusted CBOR documents.
+- Clear reporting of offline trust / revocation freshness limitations.
+- Exclusion of private and reusable secret material from ticket documents.
+
+MajikTicket does not promise that a copied bearer ticket cannot be presented, that a compromised scanner will enforce policy, or that isolated offline scanners can coordinate a global redemption count.
+
+## 2. Assets
+
+| Asset | Security interest |
+|---|---|
+| Event-owner private key / handle | Prevent unauthorized event-level ticket authorization. |
+| Issuer and staff private keys | Prevent unauthorized issuance and approvals. |
+| Event signer roster / manifest | Preserve authorized signer identity, role, algorithm policy, and delegation. |
+| Ticket claims | Preserve ticket ID, event, profile, holder, validity, usage, and constraints. |
+| Signature envelope and seal | Detect modification, missing proofs, substitution, and incomplete finalization. |
+| Finalization attestation | Bind the exact sealed envelope to the event owner's authorization. |
+| Event trust bundle | Prevent substitution of event-owner identity and stale / unauthorized delegation. |
+| Redemption ledger | Prevent repeated / excessive use within its coordination scope. |
+| Redemption receipts | Preserve auditable evidence of successful consumption. |
+| Holder privacy | Avoid unnecessary identity data and leakage through ticket transport. |
+| Parser resources | Protect verifier availability from malformed or oversized documents. |
+
+## 3. Trust boundaries
+
+1. **Event setup → verifier provisioning:** the event key must be trusted independently of tickets presented later.
+2. **Event owner → issuer / staff:** issuer and staff keys are trusted only through an event-authenticated roster or equivalent delegated policy.
+3. **Issuer → ticket recipient:** a distributed ticket is untrusted until parsed and verified.
+4. **Holder → scanner:** the holder controls the presented bytes and may replay, copy, modify, or withhold context.
+5. **Verifier → redemption store:** cryptographic verification is stateless; usage enforcement requires durable state and atomic operations.
+6. **Offline device → synchronization system:** imported trust, revocation, and redemption data may be stale, duplicated, rolled back, or conflicting.
+7. **SDK → cryptographic providers:** Majik Key and Majik Signature contracts and version compatibility must be checked at adapter boundaries.
+
+## 4. Adversaries and capabilities
+
+Assume an adversary may:
+- Copy, photograph, forward, replay, or modify a ticket.
+- Construct arbitrary CBOR and JSON input.
+- Embed their own public key and claim it belongs to an event or issuer.
+- Omit required signers, reorder records, duplicate signer IDs, or substitute roles.
+- Ask an unauthorized staff member to issue / approve a ticket.
+- Attempt algorithm downgrade or partial hybrid verification.
+- Present tickets before or after their validity window.
+- Race two requests against one local redemption store.
+- Restore stale backups or roll back local data.
+- Present a ticket to a scanner with outdated trust / revocation information.
+- Manipulate a device clock or compromise the scanner application.
+- Attempt denial of service using oversized or deeply nested input.
+
+The model does not assume that a consumer device, local clock, local database, or bearer ticket holder is inherently trustworthy.
+
+## 5. Threats and mitigations
+
+| Threat | Required mitigation | Residual risk |
+|---|---|---|
+| Fake event identity | Independently provision the event-owner trust anchor; require its signature on every ticket. | Bad initial provisioning can trust the wrong event. |
+| Ticket tampering | Sign the complete canonical security-relevant payload; verify the envelope, seal, and finalization attestation. | Compromised required signer keys can authorize malicious claims. |
+| Issuer-only or staff-only forgery | Require both event-owner and issuer signatures; enforce additional staff policy. | Compromise of both mandatory signing paths may authorize fraud. |
+| Unauthorized staff signing | Authenticate signer roster, role, scope, validity, and roster version under event authority. | An event administrator can intentionally authorize a malicious signer. |
+| Signer-role substitution | Bind signer ID, role, purpose, and ticket digest; enforce uniqueness and no double-counting. | Incorrect application policy can still define poor approval rules. |
+| Algorithm downgrade | Fix exact required algorithms before signing; verify every required component for each signer. | Unsupported algorithms can limit interoperability and availability. |
+| Envelope substitution / seal recomputation | Require a separate event-owner finalization attestation over the exact sealed envelope digest. | Compromise of the event-owner key can create a new valid attestation. |
+| Copied bearer ticket | Track redemption IDs in a durable ledger; optionally bind ticket to holder key. | Copies can be raced across independent disconnected ledgers. |
+| Replay on one scanner | Atomic check-and-record keyed by ticket ID and usage policy. | Storage rollback or corruption can restore spent state. |
+| Global replay across isolated scanners | Shared local state, pre-allocated per-scanner quotas, or synchronization. | No global uniqueness guarantee exists without coordination. |
+| Expiry bypass | Mandatory signed absolute expiry; injected clock; explicit bounded skew. | Compromised or manipulated device clocks remain a limitation. |
+| Stale revocation | Signed status data with version / freshness metadata and visible stale-state result. | Offline verifiers cannot know about a revocation they have not received. |
+| Malformed CBOR / resource exhaustion | Strict deterministic profile, size / depth / count limits, duplicate-key rejection, early bounds checks. | Implementation bugs remain possible; fuzzing is required. |
+| Unknown-version reinterpretation | Strict protocol dispatch; unknown versions and critical fields fail closed. | Old clients may be unable to process newer legitimate tickets. |
+| Secret leakage | Public-only ticket schema; provider handles for private operations; redacted logs. | Applications may leak secrets outside the SDK boundary. |
+| Ticket / QR phishing | Display verified event and issuer context only after verification; show verification state clearly. | Users may ignore warnings or trust an unverified visual design. |
+
+## 6. Key management and lifecycle risks
+
+- Event-owner keys should be dedicated to an event or event-authority scope and held by Majik Key or another protected provider.
+- A key handle is not a key export. Ticket documents must never contain private keys, seeds, mnemonics, recovery phrases, passphrases, or unlocked exports.
+- Staff keys must be enrolled and authorized by the event authority. Removing a staff member requires a new authenticated roster / policy version.
+- Event key rotation must include an authenticated transition from a previously trusted key or require a new out-of-band trust setup.
+- Key compromise procedures must define suspension, replacement, and status distribution. Offline verifiers remain exposed until they receive updated trusted state.
+- Signature algorithms and their identifiers must come from the supported Majik Signature registry. Do not infer algorithm support from untrusted ticket fields.
+
+## 7. Offline time and redemption assumptions
+
+A signed timestamp does not make a verifier's wall clock trustworthy. The verifier should accept an injected clock and explicit skew policy, but deployments must protect or monitor device time where ticket expiry matters.
+
+A local redemption ledger can enforce one-time and limited use within its own storage boundary. Two offline scanners with separate stores can both accept the same copied ticket. The product must not describe this as globally single-use. Pre-allocated quotas or shared local state reduce this risk but introduce operational and recovery requirements.
+
+## 8. Privacy and logging
+
+- Prefer opaque ticket, event, issuer, and holder identifiers.
+- Avoid placing unnecessary names, emails, phone numbers, or itinerary details in QR-readable ticket data.
+- Store only the data required for verification, audit, and the selected profile.
+- Do not log private-key references in a way that exposes provider secrets; never log private key bytes or passphrases.
+- Treat ticket contents and redemption receipts as potentially sensitive personal or operational data.
+- Define retention, export, and deletion behavior for local ledgers and synchronization systems before production use.
+
+## 9. Security review gates
+
+Before V1 is frozen, review:
+- Event-key provisioning, delegation, rotation, compromise, and recovery.
+- Exact role and signer-policy semantics.
+- Majik Signature V2 envelope, seal, signature expiration, and finalization-attestation contracts.
+- Canonicalization and deterministic-CBOR parser behavior.
+- Expiry and clock-skew semantics.
+- Local ledger atomicity, rollback, and concurrent redemption.
+- Offline revocation freshness and synchronization conflicts.
+- Fuzzing and adversarial test coverage.
+
+This document is not a substitute for independent cryptographic review, secure implementation review, or deployment-specific threat analysis.

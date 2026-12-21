@@ -1,0 +1,213 @@
+# MajikTicket Architecture and Design
+
+**Status:** Phase 0 architecture proposal. The source tree and API contracts are provisional until Phase 1 review.
+
+## 1. Architectural objectives
+
+MajikTicket should be a small, protocol-centered library with offline-first verification and an explicit stateful redemption boundary. Ticket profiles add domain claims without duplicating the cryptographic and file-format core.
+
+The architecture must preserve five separations:
+
+1. **Domain model vs. wire format:** typed ticket values do not own CBOR encoding.
+2. **Parsing vs. verification:** parsing establishes structure, not authenticity.
+3. **Verification vs. redemption:** cryptographic / policy verification does not consume a ticket.
+4. **Event authority vs. actor identity:** the event-owner key is mandatory and distinct from issuer / staff keys.
+5. **Core vs. infrastructure:** local storage, clock, key providers, trust stores, and optional sync are injected ports.
+
+## 2. Layered architecture
+
+~~~text
+Public API
+  MajikTicket / Draft / Factory / Issuer / Verifier / Redeemer
+             |
+Domain and Policy
+  ticket profiles / validity / usage / signer policy / result model
+             |
+Protocol Boundary
+  version-neutral dispatcher / protocol handler contract
+             |
+MJKTIX V1 Handler
+  V1 schema / validation / canonicalization / proofs / wire mapping
+             |
+Core Infrastructure
+  deterministic CBOR / bounds / errors / shared primitives
+             |
+Adapters and Ports
+  Majik Key / Majik Signature / clock / trust resolver / redemption store
+             |
+Optional Applications
+  MajikEvent orchestration / CLI / scanner UI / local sync / cloud adapter
+~~~
+
+The core parser, verifier, and local redeemer must not make a network request. Application integrations decide where trust bundles and redemption state are stored.
+
+## 3. Package dependency direction
+
+The intended direction is:
+
+~~~text
+MajikEvent
+  | composes
+  +---- MajikKey
+  |
+  +---- MajikTicket
+           |
+           +---- EventAuthorityProvider
+           +---- SignerProvider
+           +---- TrustResolver
+           +---- ClockProvider
+           +---- RedemptionStore
+           +---- Majik Key adapter
+           +---- Majik Signature adapter
+~~~
+
+MajikEvent may compose MajikKey and MajikTicket. MajikTicket must not import MajikEvent. It defines a narrow event-authority interface that MajikEvent implements. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows test doubles or another compatible event orchestrator.
+
+A dedicated event key should be created or loaded through Majik Key. The event class retains a key handle / provider reference, not a raw seed in ticket data or routine public objects. A signer adapter asks Majik Key to sign; it never extracts the private key to implement signing itself.
+
+## 4. Core module responsibilities
+
+### Domain
+
+Defines immutable ticket drafts and finalized ticket values, event and issuer descriptors, signer roles, validity, usage policy, holder policy, ticket profiles, verification results, redemption receipts, and typed errors.
+
+### Factory
+
+Provides one validated path for creating drafts and parsing supported representations. It delegates version selection and wire decoding to protocol handlers. JSON parsing, CBOR parsing, and generic file parsing must converge on the same normalized domain validation.
+
+### Issuer
+
+Coordinates the issuance lifecycle. It freezes the ticket's canonical claims and required signer policy before collecting signatures. It requires the event-owner and issuer signatures, resolves additional staff / holder requirements, and refuses finalization until every required proof is present and valid.
+
+### Verifier
+
+Uses independently supplied trust configuration and context. It verifies the event owner, issuer, staff signers, required algorithms, holder proofs, envelope seal, and finalization attestation; evaluates time and profile rules; and reports trust-data freshness. It does not update redemption state.
+
+### Redeemer
+
+Consumes a verified ticket through an injected durable redemption store. It must perform an atomic check-and-record operation for the ticket ID and usage allowance. It returns a receipt and remaining allowance. It must not claim that its local result is globally unique when disconnected scanners do not share state.
+
+### Ticket-profile registry
+
+Maps profile identifiers and versions to schemas, validators, and typed projections. Unknown critical profiles fail closed. A profile must not alter common signature, event-trust, expiry, or usage invariants.
+
+### Protocol dispatcher
+
+Reads only the version discriminator fields needed for safe dispatch, bounds the document before deeper processing, and delegates to one isolated handler. It never tries another version after a failed parse or verification.
+
+### Adapters
+
+- **Majik Key adapter:** key creation / reference resolution and signing provider operations.
+- **Majik Signature adapter:** multi-algorithm signature envelopes, signature verification, envelope sealing, seal verification, signature expiration, and finalization-attestation signing / verification.
+- **Trust adapter:** local event-owner trust anchors, event manifests / roster snapshots, delegation, and cached status data.
+- **Storage adapter:** atomic redemption store, receipt storage, and optional ledger export / synchronization.
+- **Clock adapter:** current-time source and explicit skew configuration.
+
+## 5. Event authority and signer policy
+
+The event-owner key is the root signer for the ticket context. It must sign every ticket payload and the finalization attestation. Issuer and staff signers are distinct actor identities authorized by the event owner.
+
+The signer policy is captured before the first signature is created. It must identify mandatory roles, required signer identities or groups, threshold semantics, exact algorithm requirements, and relevant roster / policy version. A signer cannot add a new requirement or change the algorithm set after seeing other signatures.
+
+For offline verification, the event-owner trust anchor must be provisioned independently. The event-authenticated roster / manifest binds issuer and staff keys to signer IDs and roles. A ticket may carry the roster version / digest and public descriptors needed for local verification, but those descriptors are trusted only after the event-owner signature is valid.
+
+A single key or signer identity must not satisfy two distinct required signer slots unless a future explicit policy defines and authenticates that role overlap. V1 should default to distinct event-owner and issuer identities.
+
+## 6. Validity, cryptographic expiration, and usage state
+
+The signed ticket payload carries validFrom (optional) and expiresAt (mandatory). The verifier evaluates these claims using an injected clock and bounded skew policy.
+
+Majik Signature validUntil applies to cryptographic signature acceptance. It is not the ticket's business expiry. The implementation must define a consistent mapping that keeps each required signature valid at least through the ticket's expiry. A longer crypto-validity period may support audit verification; it never extends redemption eligibility.
+
+The signed usage policy is immutable. Actual redemptions are recorded separately. The store needs a transaction / atomic consume contract so concurrent local scanners cannot exceed the ticket's maximum count within the store's coordination scope.
+
+## 7. Offline verification and redemption
+
+Offline verification uses the ticket, event trust anchor, authenticated roster / manifest, and any locally cached status / revocation evidence. It does not depend on remote APIs.
+
+Offline redemption adds state. A local store can prevent duplicate use on that device or among scanners sharing that store. Independent disconnected stores cannot coordinate a global count. The API and CLI must report the coordination scope and avoid implying otherwise.
+
+Optional cloud synchronization can exchange event manifests, status records, redemption receipts, and ledger deltas. It is an adapter layered above the core and must define conflict handling, receipt deduplication, and stale-state behavior.
+
+## 8. Protocol-versioned implementation model
+
+The proposed layout follows an isolated handler pattern:
+
+~~~text
+src/
+  index.ts
+  cli.ts
+  adapters/
+    majik-key/
+    majik-signature/
+    trust/
+    redemption-store/
+    clock/
+  core/
+    cbor/
+    errors/
+    bounds/
+    types/
+  protocol/
+    protocol-handler.ts
+    dispatch.ts
+    v1/
+      index.ts
+      handler.ts
+      types.ts
+      payload.ts
+      validator.ts
+      canonical.ts
+      proofs.ts
+      wire.ts
+  profiles/
+    registry.ts
+    event-entry/
+    queue/
+    boarding/
+    reservation/
+    claim/
+  services/
+    factory.ts
+    issuer.ts
+    verifier.ts
+    redeemer.ts
+  cli-core/
+    program.ts
+    commands/
+    operations.ts
+    io.ts
+    output.ts
+test/
+  unit/
+  protocol/
+  security/
+  cli/
+~~~
+
+This is a target responsibility map, not a commitment that every directory or class must be created in Phase 1. Avoid empty abstractions; add a module when its contract or implementation has a clear consumer.
+
+Each protocol generation owns its own payload types, validator, canonicalization, proof interpretation, and wire mapper. Shared code may provide bounds, generic results, and provider interfaces only when their semantics are truly version-neutral.
+
+## 9. DRY and dependency rules
+
+- One shared validator per logical schema boundary; avoid duplicate rules in CLI and API layers.
+- One CBOR codec boundary with protocol-versioned mappers.
+- One signature adapter for all service methods.
+- One canonical payload builder used by issuance and verification.
+- One policy evaluator used by detailed and boolean verification methods.
+- One atomic redemption-store operation used by every caller.
+- No profile-specific custom CBOR parsing.
+- No duplicated cryptographic primitives.
+- No network calls from parser, verifier, or local redeemer.
+- No private-key exports from provider adapters.
+- No MajikEvent import from MajikTicket.
+- No silent default to a weaker algorithm or older protocol.
+
+## 10. CLI architecture
+
+The CLI is a thin Commander presentation layer over the same factory, issuer, verifier, and redeemer services. It handles argument parsing, safe local I/O, human / JSON output, and exit codes. It must not create a second implementation of ticket signing, verification, or usage enforcement.
+
+The CLI core should accept injected handlers so command registration and argument validation can be tested without live keys or file-system side effects. An unimplemented operation returns a typed not-implemented failure and must not claim success.
+
+See CLI.md for the proposed commands and safety requirements.

@@ -1,0 +1,171 @@
+# MajikTicket Development and Security Checklist
+
+This is the working release and review gate for MajikTicket. Items are not complete merely because they are described in a plan. Check an item only after its implementation or review evidence exists.
+
+## Phase 0 — Repository and design foundation
+
+- [ ] Product scope includes event, queue, boarding, reservation, claim, and extensible ticket profiles.
+- [ ] Terminology separates event owner, issuer, staff co-signer, holder, verifier, and redeemer.
+- [ ] Every finalized ticket requires a MajikEvent event-owner signature.
+- [ ] Every finalized ticket requires a separate ticket-issuer signature.
+- [ ] Staff signer policy supports explicit required identities and carefully defined group / threshold behavior.
+- [ ] Recipient acceptance is optional by default and explicitly configurable.
+- [ ] Business expiry, signature expiration, and redemption count are distinct.
+- [ ] Every finalized ticket has an absolute expiresAt timestamp.
+- [ ] Offline verification and offline redemption limitations are documented.
+- [ ] MajikEvent / MajikKey / MajikTicket dependency direction avoids cycles.
+- [ ] MJKTIX V1 format and CBOR-first encoding are specified as a draft.
+- [ ] Protocol, payload, container, profile, and signature-envelope versions are distinct.
+- [ ] Architecture, lifecycle, threat model, API surface, CLI direction, and phase decisions are documented.
+- [ ] Contributor guide and PR template are present.
+
+## Domain model and API contracts
+
+- [ ] MajikTicketDraft cannot be mistaken for a valid issued ticket.
+- [ ] MajikTicket is immutable after finalization.
+- [ ] Typed ticket profiles share the common root protocol.
+- [ ] Event, issuer, and signer identities use stable identifiers.
+- [ ] Public-key descriptors are distinct from trusted key configuration.
+- [ ] Issuer and staff authorization derives from an event-authenticated roster or manifest.
+- [ ] A single signer cannot satisfy multiple distinct signer requirements by duplicate records.
+- [ ] Holder and recipient-acceptance semantics are explicit.
+- [ ] Bearer and bound-holder modes are explicit.
+- [ ] Ticket validity and usage policy are immutable signed claims.
+- [ ] Extensions are namespaced, bounded, and versioned.
+- [ ] Unknown critical profile fields fail closed.
+- [ ] Provider ports are narrow and dependency-injected.
+- [ ] The library does not import the future MajikEvent package.
+- [ ] Public APIs have JSDoc and stable typed errors.
+
+## Cryptography and trust
+
+- [ ] The event-owner public key is trusted independently of the ticket.
+- [ ] Every finalized ticket contains the mandatory event-owner signature.
+- [ ] Every finalized ticket contains the mandatory issuer signature.
+- [ ] Staff signatures satisfy the event's authenticated policy.
+- [ ] Signer purpose is bound to the exact canonical ticket payload.
+- [ ] Signature records cannot be reinterpreted as another signer role or purpose.
+- [ ] Exact required algorithms are selected by policy and enforced for every required signer.
+- [ ] Unsupported algorithms, partial hybrid signatures, and weaker fallback fail closed.
+- [ ] Majik Key handles / providers perform private-key operations without exporting private bytes.
+- [ ] Majik Signature owns signing, verification, envelope, sealing, and signature-expiration primitives.
+- [ ] Every finalized ticket has a valid Majik Signature envelope seal.
+- [ ] Every finalized ticket has a separate event-owner-signed finalization attestation.
+- [ ] The attestation binds the exact sealed envelope, ticket ID, versions, policy, and algorithm set.
+- [ ] Signature expiration cannot extend ticket business validity.
+- [ ] Every signature remains cryptographically valid at least through ticket expiry, subject to the frozen V1 rule.
+- [ ] Key rotation, signer delegation, compromise, and retirement have authenticated procedures.
+- [ ] Embedded public keys are never treated as trust anchors without an authenticated chain.
+
+## Ticket validity and redemption
+
+- [ ] Every finalized ticket has a mandatory absolute expiresAt.
+- [ ] Relative validity input is normalized to absolute UTC expiry before signing.
+- [ ] validFrom and expiresAt boundaries are checked using an injected clock.
+- [ ] Clock-skew tolerance is explicit, bounded, and testable.
+- [ ] Single-use tickets allow one successful redemption.
+- [ ] Limited-use tickets enforce a positive maximum redemption count.
+- [ ] Unlimited-use tickets remain bounded by mandatory expiry and profile policy.
+- [ ] Redemption state is stored outside the immutable ticket document.
+- [ ] Local redemption updates are atomic.
+- [ ] Duplicate presentations are detected within the configured coordination scope.
+- [ ] Redemption receipts are bound to ticket ID, event, verifier, and redemption ID.
+- [ ] Offline multi-scanner limitations are explained to deployers.
+- [ ] Synchronization merges deduplicate receipts and report conflicts rather than silently discarding them.
+- [ ] Cancellation and revocation use authenticated status evidence, not in-place ticket mutation.
+- [ ] Stale trust / revocation state is visible in verification results.
+
+## MJKTIX and CBOR serialization
+
+- [ ] .mjktix uses the MJKTIX format identifier.
+- [ ] Normative V1 binary is one RFC 8949 core-deterministic CBOR data item.
+- [ ] JSON is secondary and cannot create an alternate signed interpretation.
+- [ ] Canonical payload construction is domain-separated and versioned.
+- [ ] Schema-defined binary fields map to CBOR byte strings consistently.
+- [ ] Duplicate map keys and ambiguous encodings are rejected.
+- [ ] Input bytes, nesting depth, map / array size, strings, and byte strings are bounded.
+- [ ] Unknown protocol versions fail closed.
+- [ ] Unknown critical fields and unsupported critical extensions fail closed.
+- [ ] Parser does not retry under older or weaker semantics.
+- [ ] Golden vectors cover valid and invalid documents.
+- [ ] Cross-runtime deterministic output is tested.
+- [ ] Private-key and secret-field exclusions are enforced.
+
+## Offline operation and storage
+
+- [ ] Core parsing makes no network calls.
+- [ ] Core cryptographic verification makes no network calls.
+- [ ] Local redemption can use an injected durable storage adapter.
+- [ ] Storage interface defines atomicity and concurrency expectations.
+- [ ] Storage rollback / restore behavior is considered.
+- [ ] Scanner identity and local clock assumptions are explicit.
+- [ ] Trust bundles can be provisioned without a cloud account.
+- [ ] Online synchronization is an optional adapter, not a required dependency.
+- [ ] Stale trust / revocation data is reported rather than silently treated as current.
+
+## CLI and packaging
+
+- [ ] Commander is used for command routing only.
+- [ ] CLI commands call the same library services as the TypeScript API.
+- [ ] Planned executable name is mjktix.
+- [ ] A secondary majik-ticket alias is considered.
+- [ ] Key options accept safe local handles / provider references, never secret bytes.
+- [ ] Inspect output clearly identifies unverified claims.
+- [ ] Verify and redeem are distinct commands.
+- [ ] Unimplemented commands never report success or create misleading output.
+- [ ] Machine-readable output and stable exit codes are documented.
+- [ ] Package exports and runtime support are tested before release.
+
+## Unit tests — Vitest is mandatory
+
+- [ ] Model construction and immutability.
+- [ ] Ticket-profile validation.
+- [ ] Validity and expiry boundary tests.
+- [ ] Usage-policy validation.
+- [ ] Event-owner / issuer / staff signer-policy tests.
+- [ ] Duplicate signer identity and signer-purpose substitution tests.
+- [ ] Holder acceptance tests.
+- [ ] Algorithm allowlist and downgrade tests.
+- [ ] Signature-expiration mapping tests.
+- [ ] Seal and finalization-attestation tests.
+- [ ] Deterministic-CBOR round-trip tests.
+- [ ] JSON normalization tests.
+- [ ] Strict version-dispatch tests.
+- [ ] Typed error and result tests.
+- [ ] Commander routing / handler-injection tests.
+- [ ] Redemption ledger atomicity and concurrency tests.
+
+## Adversarial and security-focused tests — release gate
+
+- [ ] Replace the event key in an untrusted ticket.
+- [ ] Omit or corrupt the event-owner signature.
+- [ ] Attempt issuer-only acceptance without the mandatory event signature.
+- [ ] Attempt staff signer substitution or unauthorized roster entry.
+- [ ] Reuse one key to satisfy multiple distinct signer identities.
+- [ ] Remove one algorithm from a hybrid signature set.
+- [ ] Change the algorithm set after the first signature.
+- [ ] Alter ticket claims and recompute an unkeyed seal.
+- [ ] Alter the finalization attestation or bind it to a different envelope.
+- [ ] Replay a ticket against the same local ledger.
+- [ ] Race concurrent redemptions against a single-use ticket.
+- [ ] Exceed a limited-use ticket's maximum count.
+- [ ] Present before validFrom or at / after expiresAt.
+- [ ] Present with a manipulated local clock.
+- [ ] Present against stale event roster or revocation evidence.
+- [ ] Parse oversized, deeply nested, malformed, duplicate-key, and non-deterministic CBOR.
+- [ ] Attempt unknown-version and unknown-critical-extension downgrade.
+- [ ] Attempt private-key, seed, mnemonic, or reusable-secret injection into serialization.
+- [ ] Corrupt or roll back local redemption storage.
+- [ ] Confirm disconnected scanners cannot be represented as globally coordinated without an explicit mechanism.
+
+## Documentation and release
+
+- [ ] README reflects actual implementation status.
+- [ ] MJKTIX_SPEC.md matches the implemented wire format and test vectors.
+- [ ] Architecture matches actual module boundaries.
+- [ ] Lifecycle matches actual state transitions.
+- [ ] Threat model describes remaining risks and mitigations.
+- [ ] API reference and CLI reference match exported behavior.
+- [ ] Examples use synthetic data and safe key references.
+- [ ] Release notes identify protocol and package versions independently.
+- [ ] No unsupported claims of anti-copy, anti-tamper, global offline single-use, or legal identity verification are published.

@@ -1,0 +1,466 @@
+# MJKTIX — MajikTicket Document and Container Specification
+
+**File extension:** .mjktix  
+**Format identifier:** MJKTIX  
+**Proposed media type:** application/vnd.majikah.mjktix (proposal only; registration not asserted)  
+**Specification version:** 0.1 (design draft)  
+**Proposed current protocol:** MJKTIX V1  
+**Proposed payload schema:** 1  
+**Proposed container version:** 1  
+**Status:** Phase 0 proposal. The schema, exact Majik Signature proof mapping, deterministic-CBOR wire mapping, and conformance vectors are not frozen.
+
+## 1. Purpose and scope
+
+MJKTIX defines a portable, versioned ticket document for authorizing a bounded action. It is intended for event admission, queues, boarding, reservations, claim stubs, access passes, and future ticket profiles.
+
+A ticket describes:
+- Which event authority owns the ticket.
+- Which actor issued it.
+- Which additional staff signatures are required.
+- What profile-specific action or access is granted.
+- When the ticket becomes valid and when it expires.
+- How many times it may be redeemed.
+- Whether it is bearer-based or holder-bound.
+- Which recipient-acceptance policy applies.
+- Which signature algorithms and signer roles are mandatory.
+
+The ticket's authenticity is established by proofs over a canonical payload and by verifier-supplied event trust. Parsing a ticket is not verification. Verification is not redemption.
+
+MajikTicket is a protocol and SDK, not a ticket marketplace, payment processor, identity provider, trusted clock, or guaranteed global replay-prevention service.
+
+## 2. Normative language and terminology
+
+The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**, and **MAY** express proposed protocol requirements. Because this document is a draft, implementations should not claim MJKTIX V1 conformance until the specification is frozen and conformance vectors are published.
+
+- **Event owner:** authority represented by the event's dedicated MajikEvent key.
+- **Issuer:** actor responsible for issuing a particular ticket.
+- **Staff signer:** additional event-authorized co-signer.
+- **Holder:** party presenting or using the ticket.
+- **Verifier:** parses and evaluates authenticity / eligibility.
+- **Redeemer:** verifier that also consumes allowance in a durable ledger.
+- **Ticket profile:** schema and meaning of the ticket-specific claims.
+- **Trust anchor:** event-owner public key provisioned independently of the ticket.
+- **Canonical payload:** deterministic byte representation authenticated by ticket signatures.
+- **Redemption:** stateful recording that a ticket has been used.
+
+## 3. Document model
+
+The outer document is conceptually:
+
+~~~ts
+interface MjktixDocumentV1 {
+  format: "MJKTIX";
+  protocolVersion: 1;
+  containerVersion: 1;
+  payload: MajikTicketPayloadV1; // schema: MJKTIX-PAYLOAD, schemaVersion: 1
+  proofs: TicketProofBundleV1;
+}
+~~~
+
+The versions are separate:
+- protocolVersion selects MJKTIX V1 security and processing semantics.
+- payload.schemaVersion selects the logical ticket payload schema.
+- containerVersion selects the outer file / encoding rules.
+- payload.profile.version selects the profile-specific claims schema.
+- The embedded Majik Signature protocol / envelope version selects the signature representation and processing rules.
+
+A future protocol generation receives its own isolated handler and explicit dispatch path. No parser may reinterpret an unsupported version using an older or weaker handler.
+
+## 4. Mandatory secret exclusion
+
+A .mjktix document MUST NOT contain private or secret key material of any kind. This includes event-owner, issuer, staff, and holder private signing keys; KEM / key-agreement private keys; seeds; mnemonics; recovery phrases; passphrases; unlocked account exports; symmetric content keys; derived shared secrets; reusable activation secrets; and raw key-vault backups.
+
+This prohibition applies to ticket payloads, proof bundles, public metadata, profile claims, extensions, JSON exports, CBOR fields, and transport encodings.
+
+A ticket MAY contain public-key descriptors, public-key fingerprints, key IDs, algorithm IDs, signatures, signed policy descriptors, and public verification evidence. Embedded public keys are not trusted solely because the file contains them. The event-owner key must be resolved from independently trusted event configuration; actor keys must be authorized through event-authenticated policy / roster material.
+
+Parsers and serializers MUST use explicit allowlisted schemas and reject secret-field injection at security-relevant boundaries. Extensions MUST contain public, bounded data only. The SDK cannot reliably infer whether arbitrary application-defined text is secret, so extension authors remain responsible for supplying non-secret values.
+
+## 5. Proposed V1 payload schema
+
+The following is a logical shape, not a frozen wire-level TypeScript declaration:
+
+~~~ts
+interface MajikTicketPayloadV1 {
+  schema: "MJKTIX-PAYLOAD";
+  schemaVersion: 1;
+
+  ticketId: string;
+
+  event: {
+    eventId: string;
+    eventKeyId: string;
+    eventPolicyVersion: number;
+    signerRosterDigest: string;
+  };
+
+  issuer: {
+    issuerId: string;
+    signerId: string;
+    keyId: string;
+  };
+
+  profile: {
+    id: string;
+    version: number;
+  };
+
+  issuedAt: string;
+  validity: {
+    validFrom?: string;
+    expiresAt: string; // REQUIRED
+  };
+
+  usage:
+    | { mode: "single" }
+    | { mode: "limited"; maximumRedemptions: number }
+    | { mode: "unlimited" };
+
+  holder:
+    | { mode: "bearer" }
+    | {
+        mode: "bound";
+        subjectId: string;
+        keyBindingFingerprint?: string;
+      };
+
+  recipientPolicy:
+    | { mode: "none" }
+    | { mode: "required"; holderKeyBindingFingerprint: string };
+
+  signingPolicy: {
+    policyId: string;
+    policyVersion: number;
+    requiredRoles: ["event-owner", "issuer"];
+    additionalStaff:
+      | { mode: "none" }
+      | { mode: "explicit"; signerIds: string[] }
+      | { mode: "all"; groupId: string }
+      | { mode: "threshold"; groupId: string; minimum: number };
+    requiredAlgorithms: string[];
+  };
+
+  profileData: Record<string, JsonValue>;
+  extensions?: TicketExtensionV1[];
+}
+
+interface TicketProofBundleV1 {
+  signatureEnvelope: MajikSignatureEnvelopeV2;
+  finalizationAttestation?: TicketFinalizationAttestationV1;
+}
+
+interface TicketExtensionV1 {
+  namespace: string;
+  critical: boolean;
+  value: JsonValue;
+}
+~~~
+
+The event, issuer, and signingPolicy descriptors are authenticated claims. The verifier still resolves the event-owner trust anchor independently and validates actor authorization against the event-authenticated roster / manifest. The signerRosterDigest binds the ticket to the exact roster snapshot used during issuance.
+
+For acceptance-required tickets, the holder key binding must be established before the proof policy is finalized. A bearer ticket with no known holder key cannot claim to contain a pre-issuance holder acceptance.
+
+### 5.1 Event and event key
+
+Every ticket MUST identify its event and the event key ID required to sign it. Each event should use an event-scoped key or key set managed through Majik Key. The private key / seed is never embedded in the ticket.
+
+The event-owner public key MUST be obtained from independently provisioned trust material. A ticket-supplied event key may be used as a display / lookup hint but cannot establish trust on its own.
+
+### 5.2 Issuer and staff signer identities
+
+The issuer descriptor identifies the actor who issued the ticket. Every finalized ticket MUST carry a distinct issuer-purpose signature in addition to the event-owner signature.
+
+Additional staff signers are authorized by the event's signed roster / policy. A staff signature does not satisfy the event-owner or issuer role. Signer IDs must be unique and must map to the expected public-key descriptor and role.
+
+V1 should require the event-owner and issuer signing identities to be distinct. One public key cannot be counted twice to satisfy two distinct required signer identities.
+
+### 5.3 Ticket profile
+
+The profile ID and version select a typed schema for profileData. Proposed initial profile IDs include:
+- event-entry
+- queue
+- boarding
+- reservation
+- claim
+- access
+
+Profile data is bounded and authenticated as part of the canonical payload. Profiles cannot relax common ticket requirements. An unknown critical profile MUST fail closed. Unknown non-critical extensions may be retained as opaque public data only if their bounds and canonical representation are well-defined.
+
+### 5.4 Validity
+
+Every finalized ticket MUST contain an absolute validity.expiresAt timestamp. There is no perpetual ticket in the V1 proposal.
+
+validFrom is optional; when absent, the ticket becomes eligible according to the event's defined issuance-time rule. Timestamps must use a single canonical UTC representation. The verifier must reject malformed timestamps and invalid intervals.
+
+An API may accept a relative duration such as validForSeconds, but it MUST resolve that duration into an absolute expiresAt before canonicalization and signing. The relative input is not carried as an alternative authority in the finalized ticket.
+
+The verifier evaluates validity with an injected clock and explicit bounded skew configuration. A local timestamp is not a trusted clock.
+
+### 5.5 Usage policy and redemption state
+
+The proposed usage modes are:
+- single: exactly one successful redemption is permitted.
+- limited: at most maximumRedemptions successful redemptions are permitted; the maximum is a positive safe integer.
+- unlimited: repeated redemptions are permitted until expiresAt, subject to the profile and event policy.
+
+Usage policy is immutable and signed. Actual redemption count MUST NOT be stored by editing the ticket. It is maintained in a durable redemption ledger keyed by event and ticket ID.
+
+A verifier without a redemption store can authenticate the ticket and evaluate its time / profile policy, but it cannot assert that a single-use or limited-use allowance remains unspent. A redeemer must perform an atomic check-and-record operation.
+
+A local ledger enforces usage only within its shared state boundary. Independent disconnected scanners cannot globally enforce a one-time or N-use limit without coordination. Implementations MUST expose this limitation and MUST NOT imply otherwise.
+
+### 5.6 Holder and recipient policy
+
+holder.mode = bearer means the ticket is not cryptographically bound to a specific holder. Possession is sufficient for the holder dimension, subject to all other verification and redemption checks.
+
+holder.mode = bound associates the ticket with an opaque subject identifier and optional public-key binding. A bound ticket requires the verifier's configured holder proof / binding policy.
+
+recipientPolicy.mode = none is the default. required requires an acceptance signature over a purpose-specific statement bound to the exact ticket payload digest and holder key binding.
+
+Holder acceptance, proof of possession, and real-world identity proof are separate. Holder acceptance MUST NOT create or expand ticket rights.
+
+## 6. Canonical signed payload
+
+All security-relevant ticket claims MUST be authenticated. The canonical payload includes the format and protocol context, ticket ID, event identity and policy version, issuer identity, profile ID / version and profile data, validity, usage policy, holder / recipient policy, signer policy, required algorithms, and every critical extension.
+
+The exact canonicalization algorithm and domain-separation labels are Phase 2 decisions. It must be deterministic across supported runtimes and must not depend on object insertion order, locale, platform time formatting, or non-canonical JSON stringification.
+
+The signature statement must bind at least:
+- A MJKTIX-specific domain-separation label.
+- Protocol and payload schema versions.
+- Ticket ID and event ID.
+- The canonical payload digest.
+- Signer ID, role, and signature purpose.
+- The exact required algorithm policy.
+
+A signature for one purpose (event owner, issuer, staff approval, holder acceptance, or finalization) MUST NOT be reinterpreted as a different purpose.
+
+## 7. Signature and trust model
+
+### 7.1 Mandatory event-owner proof
+
+Every finalized ticket MUST include a valid event-owner signature from the event's designated MajikEvent key. The verifier MUST compare the event key ID / public-key identity against independently trusted event configuration.
+
+This requirement is unconditional. No issuer, staff, recipient, embedded key, or cloud service signature can substitute for the event-owner proof.
+
+### 7.2 Mandatory issuer proof
+
+Every finalized ticket MUST include a separate issuer-purpose signature. The issuer's key and role must be authorized by the event owner through the roster / manifest snapshot associated with the ticket.
+
+### 7.3 Additional staff signers
+
+Staff signature requirements are fixed by the authenticated signing policy before signatures are collected. Proposed policy shapes:
+- None beyond mandatory event-owner and issuer roles.
+- Explicit signer set.
+- All members of a named authorized group.
+- Threshold of distinct active signers from a named group.
+
+Thresholds count distinct authorized signer IDs and their distinct key bindings, not raw records. A single key cannot satisfy multiple signer identities by aliasing. Event-owner and issuer roles remain mandatory regardless of staff policy.
+
+The precise signer-allowlist / threshold representation must be aligned with the Majik Signature V2 envelope contract during Phase 1 / Phase 3.
+
+### 7.4 Algorithm agility and issuer-selected requirements
+
+The event-owner policy selects an exact required algorithm set from algorithms supported by the targeted Majik Signature release. The proposed V1 default is the Majik Signature Hybrid Standard profile (Ed25519 + ML-DSA-87), subject to confirmation against the supported registry at implementation time.
+
+The exact selected set is fixed before the first signer signs. Every required signer must complete every algorithm in the set. The verifier MUST reject:
+- Missing algorithm components.
+- Partial hybrid signatures.
+- An algorithm not allowed by event policy.
+- Silent fallback to a weaker algorithm.
+- A signer-specific reduction of the required set.
+- Unknown critical algorithm identifiers.
+
+The list of identifiers is protocol data, not an instruction to implement cryptographic primitives in MajikTicket. Majik Signature owns algorithm execution and verification.
+
+### 7.5 Signature expiration
+
+Ticket business expiry and Majik Signature signature expiration are separate:
+
+- validity.expiresAt determines whether the ticket may be redeemed.
+- Each required Majik Signature record has a cryptographic validUntil bound.
+- A signature remaining cryptographically valid after the ticket expires does not permit redemption.
+- A signature expiring before the ticket's business expiry must not make an otherwise eligible ticket unverifiable during its promised validity.
+
+The proposed V1 invariant is that each required signature's validUntil is present and is not earlier than the ticket's expiresAt. A policy may set it later for post-expiry audit verification. Final semantics must be verified against Majik Signature's actual expiry-verification behavior before this section is frozen.
+
+### 7.6 Envelope seal and finalization attestation
+
+Every finalized ticket MUST carry a Majik Signature V2 multi-signature envelope and a valid envelope seal. The envelope contains the event-owner, issuer, required staff, and optional required holder signature records.
+
+The seal is an integrity commitment over the current envelope. It is not a signature, does not identify the sealer, and is not physical write protection.
+
+Every finalized ticket MUST also carry a separate event-owner-signed finalization attestation over the exact sealed envelope and ticket context. The attestation must bind at least:
+- MJKTIX protocol, schema, and container versions.
+- Ticket ID and event ID.
+- Canonical payload digest.
+- Sealed-envelope digest, including the seal.
+- Seal hash / seal timestamp where provided by the Majik Signature contract.
+- Event key ID / sealedBy identity.
+- Exact required algorithm set and signer-policy digest.
+- Finalization timestamp.
+
+The attestation is stored beside, not inside, the envelope it authenticates, avoiding recursive hashing. Replacing the envelope and recomputing an unkeyed seal must invalidate the event-owner attestation.
+
+The exact V2 method names, byte mapping, envelope policy, and timestamp semantics must be checked against the targeted Majik Signature SDK. MJKTIX must not assume behavior that the adapter has not verified.
+
+### 7.7 Key rotation and delegation
+
+Event-owner key rotation must be authenticated by the previously trusted event key or an independently trusted event organization root. A new key cannot become trusted merely because a new ticket announces it.
+
+Issuer and staff key enrollment, role changes, and removal must be covered by an event-authenticated roster / manifest version. Old finalized tickets must remain verifiable under their historical signer snapshot, subject to explicit revocation / compromise policy.
+
+The event-manifest and key-transition representation is not finalized in this draft.
+
+## 8. JSON representation
+
+JSON is a secondary authoring and inspection form. It may be used for unsigned ticket drafts, diagnostic output, and tooling interoperability.
+
+JSON is not the normative .mjktix file and must not create a second signed interpretation. Binary and JSON parsers must normalize into the same typed model, run shared validation, and use the same canonical payload builder.
+
+JSON object key order is not a source of signature meaning. Floating-point values should be excluded from security-relevant numeric fields; use bounded safe integers and canonical timestamp strings.
+
+## 9. CBOR and .mjktix representation
+
+### 9.1 Normative binary representation
+
+MJKTIX V1 is proposed as exactly one RFC 8949 core-deterministic CBOR data item representing MjktixDocumentV1.
+
+The file contains no ZIP wrapper, archive directory, JSON prefix, or alternate binary mode. The CBOR map carries the format marker and explicit version fields. The format identifier is MJKTIX.
+
+The file is the complete document. A transport such as QR or NFC may carry the bytes directly or use a separately documented encoding, but must not change the authenticated ticket semantics.
+
+### 9.2 Deterministic encoding profile
+
+The V1 CBOR profile must define and test:
+- Core-deterministic map-key ordering.
+- Definite-length encoding rules.
+- Integer representation and safe-integer constraints.
+- Text normalization requirements, if any.
+- Byte-string mapping for public keys, signatures, fingerprints, and digests.
+- Timestamp representation.
+- Duplicate map-key rejection.
+- Floating-point exclusion or precise allowed representations.
+- Maximum document size, depth, map / array entries, string lengths, and byte-string lengths.
+
+No implementation may rely on a decoder's permissive defaults without post-decode conformance validation. The exact profile will be frozen in Phase 2.
+
+### 9.3 Document and signature mapping
+
+The normalized TypeScript model may represent public binary material as Base64url or typed byte arrays according to the approved API. The wire mapper converts only schema-defined binary fields to CBOR byte strings. It must not guess that arbitrary strings are binary data.
+
+The Majik Signature envelope must be mapped according to its supported public serialization contract. MajikTicket must not independently re-encode or reinterpret signature internals.
+
+### 9.4 Parsing and version dispatch
+
+A parser must:
+1. Enforce a maximum input size before allocation-heavy processing.
+2. Decode one CBOR data item using bounded limits.
+3. Reject trailing data or multiple top-level items.
+4. Reject malformed / duplicate / disallowed CBOR constructs.
+5. Read only the minimum version discriminator fields required for dispatch.
+6. Select exactly one protocol and container handler.
+7. Validate the complete V1 schema and proof structure.
+8. Return a parsed but untrusted ticket value.
+
+An unknown protocol or container version fails closed. The parser must not retry a different handler after a failure.
+
+## 10. Factory, verification, and redemption contracts
+
+The factory should offer unambiguous operations such as:
+- Create a validated unsigned draft.
+- Parse a JSON-compatible object.
+- Parse JSON text.
+- Parse CBOR bytes.
+- Parse complete .mjktix bytes.
+- Serialize to canonical CBOR / .mjktix.
+- Produce secondary inspection JSON.
+
+The verifier must return a structured result and evaluate event trust, mandatory signer roles, additional signer policy, exact algorithms, envelope seal, finalization attestation, holder policy, profile rules, validity, and cached status data.
+
+The redeemer additionally requires a durable redemption store. It atomically checks and consumes the allowed usage count and records a receipt. A stateless verifier must never claim that a ticket is unused merely because its signatures are valid.
+
+## 11. Bounded input and parser hardening
+
+V1 implementation must define hard ceilings for:
+- Total file bytes.
+- CBOR nesting depth.
+- Total map / array entries.
+- Text-string and byte-string length.
+- Number of extensions and profile-specific fields.
+- Number of signers and signature records.
+- Public-key and signature byte lengths.
+- Ticket profile data size.
+
+Applications may configure stricter limits but cannot raise protocol hard ceilings. Oversized, malformed, ambiguous, or deeply nested documents fail before expensive cryptographic verification.
+
+## 12. Validity, redemption, revocation, and offline use
+
+A valid ticket may be expired, not-yet-valid, revoked, or already consumed. Verification and redemption results must preserve these distinctions.
+
+Redemption state is external to the immutable ticket. A local ledger can coordinate use across the devices that share it. Independent disconnected devices cannot enforce a single global allowance.
+
+Revocation and cancellation require authenticated status records or lists. An offline verifier can only apply the status data it has received; it must expose freshness and cannot infer that the latest status is known.
+
+The exact status-record, receipt, and ledger synchronization formats are later-phase decisions.
+
+## 13. Extensions and unknown fields
+
+Extensions are namespaced and carry a criticality flag. Unknown critical extensions fail closed. Unknown non-critical extensions may be preserved only when their bounds, encoding, and canonical signed representation are unambiguous.
+
+Extensions contain public data only. They cannot contain private keys, seeds, mnemonics, passphrases, reusable secrets, or unbounded opaque structures.
+
+The core protocol owns common invariants. A profile or extension cannot override event-owner signature, issuer signature, exact algorithm policy, expiry, secret exclusion, or immutable usage claims.
+
+## 14. Versioning and compatibility
+
+The following versions are independent:
+- MJKTIX protocol version.
+- Payload schema version.
+- Container version.
+- Ticket profile version.
+- Majik Signature envelope / protocol version.
+
+A protocol version defines security semantics and a handler. New optional payload fields do not automatically require a new protocol generation if the schema's compatibility rules explicitly permit them. A change to required signer roles, canonicalization, proof purpose, algorithm semantics, expiry semantics, or redemption meaning may require a new protocol or payload schema version.
+
+Every parser uses strict version dispatch. No downgrade or cross-version retry is allowed. Legacy support must be explicit and isolated.
+
+## 15. Required conformance vectors
+
+Before V1 freeze, publish vectors for:
+- Valid event-owner + issuer ticket.
+- Valid ticket with additional staff co-signers.
+- Required holder acceptance.
+- Each supported usage mode.
+- Ticket before, at, and after expiry boundaries.
+- Exact multi-algorithm signature policy.
+- Missing / duplicate / unauthorized signer.
+- Signer-role substitution and threshold duplication.
+- Invalid seal and invalid finalization attestation.
+- Altered payload and altered envelope.
+- Unknown version and critical extension.
+- Duplicate map keys, trailing data, malformed and oversized CBOR.
+- Deterministic re-encoding across supported runtimes.
+- Duplicate and exhausted redemption attempts using a reference ledger.
+
+## 16. Open specification decisions
+
+The following remain open and must be resolved before V1 is frozen:
+
+1. Exact V1 field names, required fields, and CBOR integer / text map keys.
+2. Whether profile data is represented as a typed map or a profile-specific tagged structure.
+3. Canonicalization and domain-separation values.
+4. Exact event manifest / signer roster / key-transition representation.
+5. Whether staff all-of / threshold policy snapshots are embedded, referenced, or both.
+6. Exact distinction and public representation of issuer versus staff co-signer roles.
+7. Exact Majik Signature V2 signer allowlist, algorithm rule, seal, finalization, and expiry adapter contracts.
+8. Whether signature validUntil is mandatory per signer and exact archival-verification semantics.
+9. How holder key binding and acceptance are established for bound and bearer tickets.
+10. Hard parser and profile bounds.
+11. Redemption receipt structure, ledger transactions, quota allocation, and multi-device conflict policy.
+12. Signed revocation / cancellation and freshness representation.
+13. Whether a signed event manifest is embedded in tickets or provisioned separately for offline verification.
+14. Transport encoding for QR / barcode / NFC without changing the normative .mjktix bytes.
+15. Proposed media-type registration and any future registry requirements.
+
+Until these decisions are closed, MJKTIX V1 is a design draft, not a stable interoperability contract.

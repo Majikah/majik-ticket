@@ -1,0 +1,120 @@
+# Phase 0 — Repository and Design Decisions
+
+**Status:** Proposed design baseline for review. These decisions establish direction for the API and protocol phases; they do not claim that MJKTIX V1 or the TypeScript API is stable.
+
+This document consolidates the intended behavior across the README, Master Plan, MJKTIX specification, architecture, lifecycle, threat model, API surface, and CLI direction.
+
+## 1. Product scope
+
+MajikTicket is a provider-neutral ticket SDK and portable ticket-document protocol. It supports event admission and other ticket-shaped actions such as queue access, boarding, reservations, access passes, and claim stubs. Majikah maintains the SDK but is not the implicit event owner, issuer, trust authority, or ticket marketplace.
+
+The canonical file extension is **.mjktix**. The proposed media type is application/vnd.majikah.mjktix; no registration status is asserted.
+
+## 2. Trust roles are separate
+
+The initial baseline distinguishes:
+
+1. **Event owner:** the dedicated MajikEvent event-scoped key. Its signature is mandatory on every finalized ticket.
+2. **Issuer:** the actor authorizing the particular ticket issuance. A separate issuer signature is mandatory.
+3. **Staff co-signers:** additional event-authorized signers required by the event's explicit, all-of, or threshold policy.
+4. **Holder:** the party presenting the ticket. Holder acceptance is optional by default and can be required by policy.
+
+A staff signature never replaces the event-owner signature. An issuer signature never silently replaces the event-owner signature. Duplicate signature records or one key reused under multiple signer identifiers cannot inflate a threshold.
+
+## 3. MajikEvent and MajikKey composition
+
+The planned MajikEvent SDK creates or loads a dedicated event identity through Majik Key. A key handle / provider is used for signing; private material remains within Majik Key's key-management boundary and is never included in ticket files or routine public objects.
+
+MajikEvent orchestrates MajikTicket through an event-authority interface. MajikTicket must not import MajikEvent, preventing a circular dependency. A compatible application may provide the authority interface without using the MajikEvent SDK.
+
+The event-owner key is independently provisioned to offline verifiers. Event key rotation and recovery must retain an authenticated transition from previously trusted event identity material.
+
+## 4. Signer policy
+
+The event policy selects the exact required algorithm set and the required signer identities / roles. The initial V1 proposal uses the same exact algorithm set for every required ticket signer; every required signer must satisfy every component. The issuer cannot silently reduce the event's algorithm requirements on an individual ticket.
+
+The base required roles are event owner and issuer. Additional staff signers may be selected explicitly, by group all-of, or by group threshold. Signer descriptors and authorization must be authenticated by the event-owner trust root, typically through a signed event manifest or roster snapshot.
+
+## 5. Recipient acceptance
+
+Recipient acceptance is not mandatory for ordinary bearer tickets. A ticket may instead be holder-bound. A strict policy may require an acceptance signature over the exact canonical ticket digest.
+
+When acceptance is required before finalization, an eligible recipient key must be enrolled or bound before the signer allowlist and proof policy are frozen. Acceptance, proof of possession, and real-world identity verification remain separate claims.
+
+## 6. Ticket validity and usage
+
+Every finalized ticket MUST have an absolute expiresAt. Optional validFrom prevents early use. A relative duration is normalized to an absolute UTC expiry before signing.
+
+The proposed usage modes are single redemption, a fixed maximum count, or repeated redemption until expiry. The ticket's signed usage policy is immutable. A separate durable redemption ledger tracks consumed uses; a ticket file is never rewritten to decrement a counter.
+
+A ticket with valid signatures can still be expired, revoked, not yet valid, or already consumed. Verification and stateful redemption are distinct operations.
+
+## 7. Offline-first boundary
+
+Parsing, cryptographic verification, and locally coordinated redemption must work without a cloud service. A durable local ledger can enforce limits within its coordination scope.
+
+Two disconnected scanners with no shared state cannot guarantee a globally enforced one-time or N-use limit. Deployments must choose shared local state, one designated scanner, pre-allocated quotas, or a synchronization / online model. This limitation must be stated in API results and deployment documentation rather than hidden.
+
+## 8. Cryptographic integration and finalization
+
+Majik Key manages key identity and private-key operations. Majik Signature provides signature, verification, multi-algorithm envelope, seal, and signature-expiration operations. MajikTicket must use narrow adapters and not reimplement cryptographic primitives.
+
+Every finalized ticket requires:
+- Event-owner signature.
+- Issuer signature.
+- All additional signatures required by the authenticated policy.
+- Holder acceptance when required.
+- Majik Signature envelope seal after all required signatures.
+- A separate event-owner-signed finalization attestation over the exact sealed envelope.
+
+The seal is not a signature or physical write protection. The attestation binds the sealed envelope to the event, ticket, policy, and version context.
+
+Business expiry and Majik Signature validUntil are distinct. The ticket's expiresAt always controls redemption eligibility. The proposed rule requires each signature to remain cryptographically valid at least through business expiry; a longer signature-validity period may support post-expiry audit verification. The exact mapping must be validated against Majik Signature before V1 freeze.
+
+## 9. Serialization and versioning
+
+MJKTIX V1 is proposed as one RFC 8949 core-deterministic CBOR data item. JSON is a secondary authoring / inspection representation. No ZIP wrapper or ambiguous binary fallback is planned.
+
+The following versions are independent:
+- MJKTIX protocol version.
+- Ticket payload schema version.
+- Container version.
+- Ticket profile version.
+- Majik Signature envelope / protocol version.
+
+Every parser uses strict version dispatch. Unknown versions, unknown critical fields, unsupported algorithm requirements, and malformed CBOR fail closed. A future version receives an isolated handler; the parser must not retry with weaker semantics.
+
+## 10. Architecture direction
+
+The intended dependency direction is:
+
+~~~text
+MajikEvent → MajikTicket → event-authority / signer-provider interfaces
+~~~
+
+MajikEvent may compose MajikKey and MajikTicket. MajikTicket depends on Majik Key and Majik Signature through adapters, and on an injected storage interface for local redemption. The core does not require a cloud API, database vendor, or network transport.
+
+## 11. Decisions deferred to later phases
+
+| Decision | Owner phase | Reason / required evidence |
+|---|---|---|
+| Exact TypeScript signatures, generics, and error codes | Phase 1 | Requires complete domain and test-contract review. |
+| Whether API subclasses or profile composition are primary | Phase 1 | Must balance ergonomics with schema evolution. |
+| Event-manifest / signer-roster wire format | Phase 1–2 | Must support offline trust, rotation, and role authorization. |
+| Exact envelope signer representation and purpose mapping | Phase 1–3 | Must be verified against Majik Signature V2 APIs. |
+| Exact algorithm registry identifiers and support matrix | Phase 1–3 | Must match the SDK registry rather than hard-coded assumptions. |
+| Signature validUntil mapping and archival verification behavior | Phase 1–3 | Must match actual Majik Signature verification semantics. |
+| Final CBOR field mapping and canonicalization | Phase 2 | Requires encoder / decoder and conformance vectors. |
+| Hard parser limits and maximum ticket size | Phase 2 | Must be justified by profile needs and resource bounds. |
+| Precise threshold and group roster snapshot semantics | Phase 1–3 | Must prevent role ambiguity, duplicate identities, and roster races. |
+| Holder acceptance timing and holder-key enrollment | Phase 1–3 | Depends on bearer / bound-holder product workflows. |
+| Local redemption-store transaction contract | Phase 1–5 | Must establish atomicity and crash behavior. |
+| Global offline quota / multi-scanner conflict policy | Phase 5–6 | Requires a defined coordination deployment model. |
+| Revocation freshness and signed status distribution | Phase 4–6 | Depends on offline event lifecycle and sync model. |
+| Event key recovery and rotation chain | Phase 1–6 | Requires trust-root and operational key management design. |
+| CLI exact options, command semantics, and exit codes | Phase 1–7 | Commands are scaffolded before operations are implemented. |
+| Media-type registration | Release planning | Registration is separate from proposing a type string. |
+
+## 12. Phase 0 acceptance criteria
+
+Phase 0 is accepted when the repository's scope, trust roles, offline boundary, lifecycle, security model, CBOR-first file proposal, architecture, API surface, CLI direction, contributor workflow, roadmap, and open decisions have been reviewed together. This is a documentation baseline only; it does not imply runtime or wire-format conformance.
