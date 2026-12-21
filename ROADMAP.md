@@ -8,14 +8,15 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 **Status:** Proposed in the initial documentation PR.
 
 - [ ] Review the broad ticket scope: event, queue, boarding, reservation, claim, and access profiles.
-- [ ] Approve the mandatory event-owner signature and separate issuer signature.
+- [ ] Approve the mandatory generic ticket-authority signature and separate issuer signature.
 - [ ] Approve team signer policies and the treatment of duplicate / overlapping signer roles.
 - [ ] Approve bearer and holder-bound ticket behavior and recipient-acceptance options.
 - [ ] Review definite expiry, usage modes, local redemption state, and offline limitations.
-- [ ] Review the MajikEvent / MajikKey / MajikTicket dependency direction.
+- [ ] Approve the dependency direction: MajikEvent → MajikTicket; MajikEvent implements generic authority/provider ports and MajikTicket never imports MajikEvent.
 - [ ] Review the MJKTIX V1 protocol, payload, container, and CBOR proposal.
 - [ ] Review signature-expiration mapping, envelope sealing, and finalization attestation.
-- [ ] Review offline trust provisioning, key rotation, and revocation assumptions.
+- [ ] Review offline authority-trust provisioning, key rotation, revocation, and authority-context freshness assumptions.
+- [ ] Approve append-only, authority-signed event schedule amendments and the distinction between event-context updates and ticket-level amendments.
 - [ ] Review architecture, API surface, lifecycle, CLI, and threat model.
 - [ ] Record unresolved questions with the phase that must resolve them.
 - [ ] Confirm Phase 0 does not introduce runtime implementation or CI workflows.
@@ -30,10 +31,11 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Define immutable draft and ticket-value semantics.
 - [ ] Define root MajikTicket and typed profile extension / subclass strategy.
 - [ ] Define factory, issuer, verifier, redeemer, and profile-registry contracts.
-- [ ] Define event-authority, signer-provider, clock, trust-resolver, and redemption-store ports.
-- [ ] Define mandatory event-owner / issuer / staff signature-purpose semantics.
+- [ ] Define ticket-authority, signer-provider, authority-context resolver, clock, trust-resolver, and redemption-store ports.
+- [ ] Define mandatory authority / issuer / staff signature-purpose semantics and event-owner-to-authority role mapping.
 - [ ] Define recipient acceptance and holder-binding contracts.
 - [ ] Define exact algorithm-policy and signer-allowlist contracts.
+- [ ] Define immutable base-ticket semantics, authority-context revision references, and the signed amendment/replacement boundary.
 - [ ] Define business-expiry and cryptographic-signature-expiry result semantics.
 - [ ] Define typed errors, detailed verification results, and authorization results.
 - [ ] Define hard protocol limits and stricter application limits.
@@ -43,14 +45,14 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Add API, type-contract, validator, and CLI tests.
 - [ ] Document public exports and provisional API stability.
 
-**Exit:** a complete typed scaffold can be compiled and tested without live event keys, ticket data, network services, or a concrete CBOR codec.
+**Exit:** a complete typed scaffold can be compiled and tested without live authority keys, ticket data, network services, or a concrete CBOR codec.
 
 ## Phase 2 — MJKTIX V1 schema and deterministic CBOR
 
 **Goal:** freeze the V1 logical payload and implement strict, deterministic binary serialization.
 
 - [ ] Resolve V1 open decisions in MJKTIX_SPEC.md.
-- [ ] Approve exact protocol / payload / container / profile version fields.
+- [ ] Approve exact protocol / payload / container / profile version fields, including generic authority identity and profile-scoped event identity.
 - [ ] Approve canonical payload construction and domain separation.
 - [ ] Implement deterministic RFC 8949 core-deterministic CBOR encoding.
 - [ ] Implement strict CBOR parsing and V1 wire mapping.
@@ -59,18 +61,19 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Reject duplicate map keys, disallowed indefinite-length items, non-deterministic encodings, and unknown critical fields.
 - [ ] Add positive, negative, cross-runtime, and golden-vector tests.
 - [ ] Implement .mjktix file read / write APIs.
+- [ ] Define versioned representations and digest rules for authority-context updates and any ticket-amendment document; never mutate finalized ticket bytes.
 
 **Exit:** a V1 ticket document round-trips to one canonical CBOR representation and passes malformed-input and conformance suites.
 
 ## Phase 3 — Event authority and multi-party ticket issuance
 
-**Goal:** issue finalized tickets with mandatory event-owner and issuer signatures plus policy-controlled co-signatures.
+**Goal:** issue finalized tickets with mandatory authority and issuer signatures plus policy-controlled co-signatures.
 
 - [ ] Implement Majik Key and Majik Signature adapters against verified SDK contracts.
-- [ ] Implement event-owner key references without exporting secret material.
+- [ ] Implement authority key references without exporting secret material.
 - [ ] Implement authenticated event signer-roster / policy resolution.
 - [ ] Implement ticket draft validation and issuer signing.
-- [ ] Enforce the mandatory event-owner signature on every ticket.
+- [ ] Enforce the mandatory authority signature on every ticket.
 - [ ] Enforce the distinct issuer signature.
 - [ ] Implement explicit, all-of, and threshold staff signer requirements.
 - [ ] Enforce unique signer identities and purpose-specific statements.
@@ -78,7 +81,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Implement optional / required holder acceptance.
 - [ ] Revalidate every proof and policy before finalization.
 - [ ] Apply the Majik Signature envelope seal.
-- [ ] Create and verify the separate event-owner finalization attestation.
+- [ ] Create and verify the separate authority finalization attestation.
 - [ ] Add key-rotation and delegated-signer tests.
 
 **Exit:** finalized V1 tickets cannot be produced unless every mandatory and policy-required proof is present and valid.
@@ -88,8 +91,9 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 **Goal:** verify a ticket without a required network connection and return detailed, explainable results.
 
 - [ ] Implement strict V1 version dispatch.
-- [ ] Resolve event-owner trust from independently provisioned local trust material.
-- [ ] Verify event-owner, issuer, and policy-required staff signatures.
+- [ ] Resolve authority trust from independently provisioned local trust material.
+- [ ] Verify authority, issuer, and policy-required staff signatures.
+- [ ] Resolve and validate current authority-context revision chains, reporting stale, missing, forked, or invalid update state.
 - [ ] Verify exact algorithm requirements and reject partial / downgraded proofs.
 - [ ] Verify envelope seal and finalization attestation.
 - [ ] Verify holder acceptance and holder-binding rules.
@@ -122,17 +126,18 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Goal:** manage event authority, staff roster, key rotation, revocation, and multi-device operations.
 
-- [ ] Specify the event manifest / trust-bundle format.
+- [ ] Specify the authority manifest / trust-bundle format.
 - [ ] Define event-key generation, backup, rotation, compromise, recovery, and retirement.
 - [ ] Define event-signed staff enrollment, role changes, and signer removal.
 - [ ] Define issuer delegation and roster-version handling.
-- [ ] Define signed revocation and cancellation records.
+- [ ] Define signed revocation, cancellation, and authority-context update records.
+- [ ] Decide whether a later protocol version supports separately signed, allow-listed ticket expiry amendments or requires replacement tickets when expiry is exceeded.
 - [ ] Define freshness and stale-state policy for offline verifiers.
 - [ ] Define redemption-ledger export, merge, deduplication, and conflict handling.
 - [ ] Add optional local-network and cloud synchronization adapters without making them core dependencies.
 - [ ] Define audit and privacy-retention behavior.
 
-**Exit:** organizer-controlled event trust and status can be distributed and updated while preserving offline operation and clear staleness warnings.
+**Exit:** organizer-controlled authority trust and status can be distributed and updated while preserving offline operation and clear staleness warnings.
 
 ## Phase 7 — CLI, integrations, and adversarial hardening
 
