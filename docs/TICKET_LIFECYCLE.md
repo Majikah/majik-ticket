@@ -5,7 +5,7 @@
 ## 1. Lifecycle at a glance
 
 ~~~text
-Create / configure event authority
+Create / configure ticket authority
               |
               v
         Create ticket draft
@@ -57,39 +57,39 @@ Not every ticket has holder acceptance, and the signature collection order may v
 
 1. The organizer creates a MajikEvent instance.
 2. MajikEvent creates or loads a dedicated event-scoped signing key through Majik Key. Private material remains within Majik Key's key-management boundary.
-3. The event owner defines event identity, event validity, permitted issuer / staff signers, staff roles, signer groups, and the exact algorithm policy.
-4. MajikEvent produces or updates an authenticated event manifest / roster.
-5. The event-owner public key is provisioned to each offline verifier through an independently trusted setup process. The verifier must not accept a new event key merely because a ticket contains it.
+3. The ticket authority defines event identity, event validity, permitted issuer / staff signers, staff roles, signer groups, and the exact algorithm policy.
+4. MajikEvent produces or updates an authenticated authority manifest / roster.
+5. The authority public key is provisioned to each offline verifier through an independently trusted setup process. The verifier must not accept a new authority key merely because a ticket contains it.
 
-The event manifest and trust-bundle format are later design gates. The event owner must authenticate every signer roster version and every key transition.
+The authority manifest and trust-bundle format are later design gates. The ticket authority must authenticate every signer roster version and every key transition.
 
 ## 3. Ticket draft and policy freeze
 
 The issuer creates a draft with:
-- Ticket ID and event ID.
+- Ticket ID and ticket-authority ID; event ID and schedule revision are event-entry profile claims.
 - Ticket profile and profile version.
 - Profile-specific claims.
 - Mandatory absolute expiry and optional not-before time.
 - Usage mode: single, fixed-count, or unlimited-until-expiry.
 - Bearer or holder-bound policy.
 - Recipient-acceptance policy.
-- Required issuer, event-owner, and staff signer policy.
-- Exact required algorithm set and event roster / policy version.
+- Required issuer, authority, and staff signer policy.
+- Exact required algorithm set and authority roster / policy version.
 - Namespaced public extensions, if any.
 
 Relative durations may be accepted as input but must be normalized to an absolute expiresAt before signing. The ticket's security-relevant claims and proof policy are immutable after the first signature is collected.
 
 ## 4. Required signatures and co-signing
 
-The event-owner signature is mandatory on every finalized ticket. It authenticates the ticket claims and the applicable policy snapshot.
+The authority signature is mandatory on every finalized ticket. It authenticates the ticket claims and the applicable policy snapshot.
 
-The issuer signature is separately mandatory and identifies the actor responsible for issuing the ticket. Staff co-signers may be required by event policy.
+The issuer signature is separately mandatory and identifies the actor responsible for issuing the ticket. Staff co-signers may be required by authority policy.
 
 Examples:
-- **Standard entry:** event owner + issuer.
-- **Two-person approval:** event owner + issuer + one named staff approver.
-- **All managers:** event owner + issuer + all authorized signers in a designated group.
-- **Threshold approval:** event owner + issuer + at least K distinct staff signers from an authenticated group.
+- **Standard entry:** ticket authority + issuer.
+- **Two-person approval:** ticket authority + issuer + one named staff approver.
+- **All managers:** ticket authority + issuer + all authorized signers in a designated group.
+- **Threshold approval:** ticket authority + issuer + at least K distinct staff signers from an authenticated group.
 
 The signer requirements and exact algorithm set are frozen before signatures are collected. Each signature is bound to the same canonical ticket payload and a purpose / role statement. A signer cannot be counted twice using duplicate records or aliases.
 
@@ -109,18 +109,18 @@ Acceptance does not prove legal identity, prevent copying, or alter ticket claim
 
 Before finalization, the issuer must:
 1. Re-parse and revalidate the ticket payload.
-2. Resolve the event-owner key and authenticated event signer roster.
-3. Verify the mandatory event-owner and issuer signatures.
+2. Resolve the authority key and authenticated event signer roster.
+3. Verify the mandatory authority and issuer signatures.
 4. Verify all required staff signatures and any required holder acceptance.
 5. Verify that every required signer completed every algorithm in the exact policy set.
 6. Verify the validity interval, usage policy, profile, and policy version.
 7. Apply the Majik Signature envelope seal after all required signature records are present.
-8. Create a separate event-owner-signed finalization attestation over the exact sealed envelope and relevant ticket context.
+8. Create a separate authority-signed finalization attestation over the exact sealed envelope and relevant ticket context.
 9. Serialize the finalized document as deterministic CBOR.
 
-The seal is not a signature and is not write protection. The finalization attestation is what cryptographically binds the event owner's authority to the exact sealed envelope.
+The seal is not a signature and is not write protection. The finalization attestation is what cryptographically binds the ticket authority's authority to the exact sealed envelope.
 
-A finalized ticket is immutable. A change to its claims, signer policy, validity, usage, or proofs requires a new ticket ID and a separate replacement / supersession relationship.
+A finalized ticket is immutable. A change to its claims, signer policy, usage, holder binding, or proof bundle is never made in place. The ordinary event-reschedule path is a separately signed authority-context update, not a ticket change. If a change exceeds the ticket's immutable validity boundary, V1 requires a replacement ticket with a new ID and a signed supersession relationship.
 
 ## 7. Distribution and presentation
 
@@ -130,11 +130,11 @@ A scanner first treats the input as untrusted bytes. Parsing checks format and s
 
 ## 8. Verification
 
-The verifier independently resolves the event trust anchor and relevant event roster / manifest. It then checks:
+The verifier independently resolves the authority trust anchor and relevant authority roster / manifest. It then checks:
 - Container and protocol version.
 - Bounded deterministic-CBOR structure and schema.
-- Event identity and trusted event-owner key.
-- Mandatory event-owner signature.
+- Event identity and trusted authority key.
+- Mandatory authority signature.
 - Mandatory issuer signature and issuer authorization.
 - Required staff signatures and signer uniqueness.
 - Exact algorithm requirements, including all components of hybrid profiles.
@@ -168,12 +168,29 @@ The local store enforces the limit only within its own shared state boundary. Tw
 - Majik Signature's signature validUntil is a separate cryptographic bound. It must not be treated as the ticket's business expiry.
 - Revocation or cancellation is represented by an authenticated status record / list, not by editing the original ticket.
 - Offline verifiers can only apply revocation data they possess. The age and scope of that data must be visible.
-- A replacement or amended ticket receives a new ID and a signed relationship to the prior ticket.
+- A replacement ticket receives a new ID and a signed relationship to the prior ticket. A future ticket-amendment record, if approved, is a separate signed document and never rewrites the base ticket.
 - A ticket already redeemed remains historically redeemed even if it later expires or is revoked; audit records must preserve the sequence of events.
+
+## 11. Event rescheduling and authority-context updates
+
+A normal postponement or date/time change is a change to event context, not a change to each issued ticket.
+
+1. The organizer calls the future MajikEvent reschedule/update operation on the existing event identity. The `eventId` and dedicated event-owner key remain stable.
+2. MajikEvent creates a new signed schedule-amendment record. It includes a new monotonic schedule revision, the prior revision and digest, issue/effective timestamps, and the replacement schedule. Additional staff approvals follow the authenticated event policy.
+3. MajikEvent retains the prior amendment history and publishes the new record (or a verifiable chain / checkpoint) to scanners and trusted clients.
+4. The event-entry ticket profile identifies the event and the schedule revision at issuance. MajikTicket asks the injected authority-context resolver for the latest authenticated event context.
+5. A verifier uses the latest valid schedule while reporting whether its local update state is current, stale, incomplete, missing, or invalid. Offline scanners must be provisioned with updates before entry; stale state must never be silently described as current.
+
+The schedule amendment does not change the ticket's `expiresAt`, usage count, holder binding, or other signed entitlement claims. Organizers should set `expiresAt` to the last permitted admission instant, including a deliberate grace period, rather than equating it mechanically with the original event start.
+
+If the rescheduled event remains within the ticket's signed validity window, existing tickets stay usable without reissuance. If it moves beyond `expiresAt`, V1 rejects the expired ticket; only affected tickets need a replacement with a new ticket ID and an authenticated supersession link. A future ticket-scoped expiry amendment may remove that edge case, but must be a separate signed amendment document with digest chaining and a frozen signer policy. It must not be appended to or substituted into the original file.
+
+A cancellation is a separate signed event-status update, not a schedule amendment and not a ticket rewrite.
+
 
 ## 11. Failure and immutability rules
 
-- Missing event-owner signature: reject finalization and verification.
+- Missing authority signature: reject finalization and verification.
 - Missing issuer signature: reject finalization and verification.
 - Missing policy-required staff or holder proof: remain pending; never report finalized.
 - Unsupported / partially satisfied algorithm set: fail closed.
