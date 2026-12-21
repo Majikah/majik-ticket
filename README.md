@@ -11,7 +11,7 @@ The canonical binary file extension is **.mjktix**.
 ## Design goals
 
 - Treat a ticket as a portable, verifiable authorization to perform a defined action, not as an event-only admission pass.
-- Require a signature from the ticket's dedicated **MajikEvent event-owner key** on every finalized ticket.
+- Require a mandatory ticket-authority signature on every finalized ticket; for an event ticket, MajikEvent's dedicated event-owner key fulfills that role.
 - Require a separate ticket-issuer signature, with policy-controlled additional staff co-signatures.
 - Make recipient acceptance optional by default and mandatory when an issuer's policy requires it.
 - Support one-time redemption, a fixed redemption count, and repeated use within a bounded validity period.
@@ -29,16 +29,22 @@ The canonical binary file extension is **.mjktix**.
 
 | Concept | Meaning |
 |---|---|
-| **Event owner** | Authority represented by the dedicated MajikEvent key. Its signature is mandatory on every ticket. |
-| **Issuer** | Authenticated person, service, or organizational actor that issues a particular ticket. Its signature is independently required. |
-| **Staff co-signer** | Additional event-authorized signer whose signature is required or optional under event policy. |
+| **Ticket authority** | The organization or scoped authority that authorizes the ticket entitlement. Its authority-role signature is mandatory on every finalized ticket. |
+| **Event owner** | For an event-entry ticket, the organizer represented by the event-scoped MajikEvent key. This key fulfills the generic ticket-authority signer role. |
+| **Issuer** | Authenticated person, service, or organizational actor that issues a particular ticket. Its signature is independently required and distinct from the authority signature. |
+| **Staff co-signer** | Additional authority-authorized signer whose signature is required or optional under authority policy. |
 | **Holder** | Person or party presenting or using the ticket. A ticket may be bearer-based or holder-bound. |
 | **Verifier** | Scanner or application that parses a ticket and evaluates authenticity and policy. |
 | **Redeemer** | Verifier that also records consumption against a durable redemption ledger. |
 | **Ticket profile** | Typed interpretation of ticket-specific claims, such as event entry, queue position, boarding, or item claim. |
 
-MajikEvent is a planned higher-level SDK that composes Majik Key and orchestrates event identity, team management, ticket issuance, and verification. MajikTicket should remain independently testable: it consumes narrow event-authority and signing-provider interfaces rather than importing the future MajikEvent package. This avoids a circular package dependency.
+MajikEvent is a planned higher-level SDK that composes Majik Key and MajikTicket to provide event-scoped identity, team management, ticket issuance, event updates, and organizer workflows. MajikTicket defines generic `TicketAuthorityProvider` and authority-context resolver ports; MajikEvent implements those ports. MajikTicket must never import MajikEvent, including type-only imports. The dependency direction is **MajikEvent → MajikTicket**. Event-specific schedule behavior stays in MajikEvent, while ticket serialization, proof validation, policy evaluation, ticket amendments, and redemption remain in MajikTicket.
 
+## Authority updates and event rescheduling
+
+A finalized `.mjktix` document is immutable. A normal event postponement or date change should not create a new MajikEvent or require every ticket to be reissued. MajikEvent will publish a separately signed, append-only event-schedule amendment tied to the same permanent `eventId`, with a monotonic revision and a digest link to the previous revision. Ticket verifiers resolve the current authenticated event context through an injected authority-context interface. Existing tickets remain associated with the same event and their original signatures remain untouched.
+
+The event update cannot silently extend a ticket's mandatory `expiresAt`. Ticket expiry should cover the intended admission window, including a reasonable end/grace period. If the rescheduled event moves beyond that signed expiry, the conservative V1 behavior is to issue a replacement ticket for only the affected ticket(s), linked to the original. A future, separately signed ticket-amendment record may support narrowly allow-listed expiry extensions. In no case should signatures be appended to or replaced inside an already-finalized `.mjktix` file. See [Authority updates and amendments](docs/AUTHORITY_UPDATES.md).
 ## Non-goals and security boundaries
 
 MajikTicket is not, by itself, a ticket marketplace, payment processor, identity provider, certificate authority, trusted clock, physical access-control controller, airline reservation system, queue-management service, or cloud synchronization service.
@@ -62,17 +68,18 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 - [Threat model](docs/THREAT_MODEL.md)
 - [CLI design](docs/CLI.md)
 - [MJKTIX document and container specification](MJKTIX_SPEC.md)
+- [Authority updates and amendments](docs/AUTHORITY_UPDATES.md)
 
 ## Initial security baseline
 
-1. Every finalized ticket MUST include a valid event-owner signature from the event's designated MajikEvent key.
+1. Every finalized ticket MUST include a valid ticket-authority signature. For the event-entry profile, the dedicated MajikEvent event-owner key fulfills this mandatory authority role.
 2. Every finalized ticket MUST include a separate ticket-issuer signature. Staff co-signatures follow the authenticated policy snapshot.
 3. A holder signature is not required unless the issuer explicitly enables recipient acceptance.
-4. The event-owner public key must be trusted independently of the ticket. An embedded public key is not a trust anchor by itself.
+4. The authority public key must be trusted independently of the ticket. An embedded public key is not a trust anchor by itself.
 5. The ticket's signed validity interval and usage policy are immutable claims. Every ticket MUST carry an absolute expiresAt.
 6. Redemption counts and replay detection are mutable operational state and MUST NOT be represented by rewriting the signed ticket.
-7. Each required signer must satisfy the exact algorithm requirements fixed by event policy. Partial hybrid signatures and silent fallback are not accepted.
-8. Every finalized ticket requires a Majik Signature envelope seal and a separate event-owner-signed finalization attestation over the sealed envelope.
+7. Each required signer must satisfy the exact algorithm requirements fixed by authority policy. Partial hybrid signatures and silent fallback are not accepted.
+8. Every finalized ticket requires a Majik Signature envelope seal and a separate authority-signed finalization attestation over the sealed envelope.
 9. Private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, and reusable secrets MUST never be serialized into .mjktix files.
 10. Unknown protocol versions, unsupported critical extensions, malformed CBOR, and unsupported signature requirements fail closed. No downgrade retry is permitted.
 
