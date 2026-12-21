@@ -46,13 +46,14 @@ The core parser, verifier, and local redeemer must not make a network request. A
 The intended direction is:
 
 ~~~text
-MajikEvent
-  | composes
+MajikEvent (higher-level event SDK)
+  | composes / implements MajikTicket ports
   +---- MajikKey
   |
   +---- MajikTicket
            |
-           +---- TicketAuthorityProvider
+           +---- TicketAuthorityProvider (port)
+           +---- AuthorityContextResolver (port)
            +---- SignerProvider
            +---- TrustResolver
            +---- ClockProvider
@@ -61,7 +62,7 @@ MajikEvent
            +---- Majik Signature adapter
 ~~~
 
-MajikEvent composes MajikKey and MajikTicket. MajikTicket defines generic authority and context-resolver ports and must never import MajikEvent, including through type-only imports. MajikEvent implements those ports. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows queue, transport, reservation, and other applications to supply their own authority implementations.
+MajikEvent composes MajikKey and MajikTicket and implements the generic authority ports declared by MajikTicket. MajikTicket must never import MajikEvent, including through type-only imports. This rule applies to runtime imports, type-only imports, path aliases, and build-time package references. MajikEvent implements those ports. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows queue, transport, reservation, and other applications to supply their own authority implementations.
 
 A dedicated authority key should be created or loaded through Majik Key. For event tickets, MajikEvent retains a Majik Key handle / provider reference for its event-owner key; it never places a raw seed in ticket data or routine public objects. A signer adapter asks Majik Key to sign; it never extracts the private key to implement signing itself.
 
@@ -69,7 +70,7 @@ A dedicated authority key should be created or loaded through Majik Key. For eve
 
 ### Domain
 
-Defines immutable ticket drafts and finalized ticket values, event and issuer descriptors, signer roles, validity, usage policy, holder policy, ticket profiles, verification results, redemption receipts, and typed errors.
+Defines immutable ticket drafts and finalized ticket values, authority and issuer descriptors, signer roles, validity, usage policy, holder policy, ticket profiles, verification results, redemption receipts, and typed errors.
 
 ### Factory
 
@@ -89,7 +90,7 @@ Consumes a verified ticket through an injected durable redemption store. It must
 
 ### Ticket-profile registry
 
-Maps profile identifiers and versions to schemas, validators, and typed projections. Unknown critical profiles fail closed. A profile must not alter common signature, event-trust, expiry, or usage invariants.
+Maps profile identifiers and versions to schemas, validators, and typed projections. Unknown critical profiles fail closed. A profile must not alter common signature, authority-trust, expiry, or usage invariants.
 
 ### Protocol dispatcher
 
@@ -104,7 +105,7 @@ Reads only the version discriminator fields needed for safe dispatch, bounds the
 - **Storage adapter:** atomic redemption store, receipt storage, and optional ledger export / synchronization.
 - **Clock adapter:** current-time source and explicit skew configuration.
 
-## 5. Event authority and signer policy
+## 5. Ticket authority and signer policy
 
 The authority key is the root signer for the ticket context. It must sign every ticket payload and the finalization attestation. Issuer and staff signers are distinct actor identities authorized by the ticket authority.
 
