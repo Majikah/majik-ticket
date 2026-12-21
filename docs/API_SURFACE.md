@@ -35,11 +35,11 @@ These are typed views / specializations of the common ticket model, not separate
 | MajikTicketVerifier | Verify format, authority trust, signatures, signer policy, algorithm requirements, seal, attestation, time, profile, and holder policy. |
 | MajikTicketRedeemer | Evaluate stateful use limits and atomically record a redemption through an injected store. |
 | TicketProfileRegistry | Resolve known profile handlers and reject unsupported critical profiles. |
-| TicketAuthorityProvider | Supply event ID, trusted event-key descriptor, authority policy / roster snapshot, and event signing operation. |
+| TicketAuthorityProvider | Supply authority ID, trusted authority-key descriptor, authority policy / roster snapshot, and authority signing operation. |
 | SignerProvider | Resolve signer identity and request signatures without exporting private-key bytes. |
 | RedemptionStore | Persist and atomically consume ticket redemption allowance. |
 | ClockProvider | Supply current time for deterministic, testable validity checks. |
-| TrustResolver | Resolve event and delegated signer trust from local trusted configuration. |
+| TrustResolver | Resolve authority and delegated signer trust from local trusted configuration. |
 
 ## 3. Proposed model outline
 
@@ -49,7 +49,7 @@ The logical model is expected to include:
 - TicketValidity: issued-at, optional not-before, mandatory expires-at.
 - TicketUsagePolicy: single, limited-count, or unlimited-until-expiry mode.
 - TicketSigningPolicy: mandatory authority and issuer roles plus optional staff requirements.
-- TicketAlgorithmPolicy: exact event-selected required algorithm identifiers.
+- TicketAlgorithmPolicy: exact authority-selected required algorithm identifiers.
 - TicketHolderPolicy: bearer, bound-holder, or required recipient acceptance.
 - TicketProfileData: typed profile claims, bounded and schema-versioned.
 - TicketProofBundle: Majik Signature envelope, holder acceptance when required, and finalization attestation.
@@ -66,14 +66,13 @@ Conceptual usage (not a frozen API):
 const draft = MajikTicketFactory.createDraft({
   authorityId: "authority-opaque-id",
   profile: { id: "event-entry", version: 1 },
-  profileData: { eventId: "event-opaque-id", scheduleRevisionAtIssue: 1 },
-  profile: { id: "event-entry", version: 1 },
+  profileData: { eventId: "event-opaque-id", scheduleRevisionAtIssue: 1, admission: "general" },
   validity: {
     notBefore: "2027-04-01T09:00:00Z",
     expiresAt: "2027-04-01T18:00:00Z"
   },
   usage: { mode: "single" },
-  claims: { admission: "general" }
+  // Profile-specific claims are validated by the registered profile handler.
 });
 
 const pending = await issuer.issue(draft);
@@ -98,12 +97,12 @@ The planned MajikEvent package should compose Majik Key and MajikTicket:
 
 - MajikEvent creates or loads the event-scoped key through Majik Key.
 - MajikEvent maintains its authority manifest, key identity, roster, and signing policy.
-- MajikEvent supplies an TicketAuthorityProvider to MajikTicket.
+- MajikEvent implements MajikTicket's `TicketAuthorityProvider` and `AuthorityContextResolver` ports.
 - MajikTicket calls the provider for authority signing and consumes validated context snapshots from the resolver, but it does not depend on the MajikEvent package.
 - Ticket issuer and staff keys are resolved through signer-provider interfaces backed by Majik Key or an application-managed provider.
 - The authority signature remains mandatory regardless of the selected staff policy.
 
-The root authority key and every actor's own signer key remain separate roles. A staff signer cannot satisfy the authority role.
+The root authority key and every actor's own signer key remain separate roles. Event owner is the event-profile name for the root authority signer; it is not a separate additional signing role. A staff signer cannot satisfy the authority role.
 
 ### 5.1 Event rescheduling and ticket amendments
 
