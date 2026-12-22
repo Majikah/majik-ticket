@@ -1,6 +1,6 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** Complete for the currently declared Node.js `>=22.12.0` target. PRs #6–#11 and #14–#17 deliver the V1 codec, profile/policy digest matrix, typed display metadata, immutable replacement, and portable fixed-byte CBOR vectors. The maintainer confirmed clean install, typecheck, build, and the full Vitest suite pass on 2026-12-22. Additional runtime targets are not declared or claimed.  
+**Status:** The V1 implementation candidate and maintainer validation are delivered for the currently declared Node.js `>=22.12.0` target. PRs #6–#11 and #14–#17 deliver the V1 codec, profile/policy digest matrix, typed display metadata, immutable replacement, and portable fixed-byte CBOR vectors. The maintainer confirmed clean install, typecheck, build, and the full Vitest suite pass on 2026-12-22. Remaining release/security checklist gates (including secret-field exclusion) stay open; additional runtime targets are not declared or claimed.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
 **Goal:** freeze one interoperable V1 logical payload and binary representation, then establish a reproducible conformance baseline before advancing to cryptographic issuance.
 
