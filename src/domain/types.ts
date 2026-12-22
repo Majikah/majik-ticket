@@ -7,7 +7,7 @@ import type {
   SignerId,
   TicketId,
 } from "../identity/ids.js";
-import type { TicketDigest } from "../identity/digests.js";
+import type { AuthorityKeyFingerprint, TicketDigest } from "../identity/digests.js";
 import type {
   TicketProfileDataFor,
   TicketProfileDescriptor,
@@ -113,7 +113,7 @@ export interface TicketSupersessionReference {
 export interface TicketAuthorityIdentity {
   readonly authorityId: AuthorityId;
   readonly keyId: AuthorityKeyId;
-  readonly publicKeyFingerprint: TicketDigest;
+  readonly publicKeyFingerprint: AuthorityKeyFingerprint;
   readonly publicKey: Uint8Array;
   readonly algorithmCapabilities: readonly KeyId[];
 }
