@@ -74,7 +74,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Duplicate presentations are detected within the configured coordination scope.
 - [ ] Redemption receipts are bound to authority ID, ticket ID, verifier, and redemption ID.
 - [ ] Offline multi-scanner limitations are explained to deployers.
-- [ ] Event schedule updates are independently signed and validated through a monotonic predecessor-linked revision chain.\n- [ ] Synchronization merges deduplicate receipts and report conflicts rather than silently discarding them.
+- [ ] Event schedule updates are independently signed and validated through a monotonic predecessor-linked revision chain.
+- [ ] Synchronization merges deduplicate receipts and report conflicts rather than silently discarding them.
 - [ ] Cancellation and revocation use authenticated status evidence, not in-place ticket mutation.
 - [ ] Event schedule updates are monotonic, chained to the prior revision digest, and report offline freshness.
 - [ ] A rescheduled date outside the ticket's signed expiry is rejected unless a separately authorized ticket amendment or replacement is provided.
@@ -146,7 +147,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 - [ ] Replace the authority key in an untrusted ticket.
 - [ ] Omit or corrupt the authority signature.
-- [ ] Attempt issuer-only acceptance without the mandatory event signature.
+- [ ] Attempt issuer-only acceptance without the mandatory authority signature.
 - [ ] Attempt staff signer substitution or unauthorized roster entry.
 - [ ] Reuse one key to satisfy multiple distinct signer identities.
 - [ ] Remove one algorithm from a hybrid signature set.
