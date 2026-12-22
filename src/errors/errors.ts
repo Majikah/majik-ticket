@@ -10,6 +10,7 @@ export const MAJIK_TICKET_ERROR = Object.freeze({
   INVALID_POLICY: "INVALID_POLICY",
   INVALID_PROFILE_DATA: "INVALID_PROFILE_DATA",
   UNSUPPORTED_PROTOCOL_VERSION: "UNSUPPORTED_PROTOCOL_VERSION",
+  UNSUPPORTED_CONTAINER_VERSION: "UNSUPPORTED_CONTAINER_VERSION",
   PROTOCOL_NOT_DETECTED: "PROTOCOL_NOT_DETECTED",
   AMBIGUOUS_PROTOCOL: "AMBIGUOUS_PROTOCOL",
   UNSUPPORTED_PROFILE: "UNSUPPORTED_PROFILE",
@@ -93,6 +94,17 @@ export class UnsupportedProtocolVersionError extends MajikTicketError {
       MAJIK_TICKET_ERROR.UNSUPPORTED_PROTOCOL_VERSION,
       `Unsupported ${format} protocol version: ${version}`,
       { details: { format, version } },
+    );
+  }
+}
+
+/** Error raised when a container version is not supported for a known protocol. */
+export class UnsupportedContainerVersionError extends MajikTicketError {
+  constructor(format: string, protocolVersion: number, containerVersion: number) {
+    super(
+      MAJIK_TICKET_ERROR.UNSUPPORTED_CONTAINER_VERSION,
+      `Unsupported ${format} container version ${containerVersion} for protocol version ${protocolVersion}.`,
+      { details: { format, protocolVersion, containerVersion } },
     );
   }
 }

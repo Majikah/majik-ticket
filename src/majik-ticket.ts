@@ -51,7 +51,7 @@ export class MajikTicket {
   constructor(options: MajikTicketOptions = {}) {
     this.#profiles = options.profiles ?? createDefaultTicketProfileRegistry();
     this.#protocols = new TicketProtocolRegistry(
-      options.protocols ?? [new MajikTicketV1Protocol()],
+      options.protocols ?? [new MajikTicketV1Protocol(this.#profiles)],
     );
     this.#dispatcher = new TicketProtocolDispatcher(this.#protocols);
     this.#factory = options.factory ?? new MajikTicketFactory({
@@ -91,13 +91,13 @@ export class MajikTicket {
     return this.#dispatcher.detect(input);
   }
 
-  /** Parse only through the detected protocol. The Phase 1 V1 parser is a contract stub. */
-  parse(input: unknown): Promise<MajikTicketDocument> {
+  /** Parse one binary ticket using its exact format/protocol/container version tuple. */
+  parse(input: Uint8Array | ArrayBuffer): Promise<MajikTicketDocument> {
     return this.#dispatcher.parse(input);
   }
 
-  /** Serialize through the document's exact protocol handler. */
-  serialize(document: MajikTicketDocument): Promise<Uint8Array> {
-    return this.#dispatcher.serialize(document);
+  /** Serialize through the document protocol and its sole registered container version. */
+  serialize(document: MajikTicketDocument, containerVersion?: number): Promise<Uint8Array> {
+    return this.#dispatcher.serialize(document, containerVersion);
   }
 }
