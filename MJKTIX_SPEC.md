@@ -7,7 +7,7 @@
 **Proposed current protocol:** MJKTIX V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 V1 implementation candidate delivered and maintainer-validated on the currently declared Node.js `>=22.12.0` runtime. The logical schema, deterministic-CBOR codec, binary mapper/dispatcher, JSON normalization, profile/policy payload-digest matrix, typed display metadata, immutable replacement, and portable fixed-byte vectors are implemented. No additional JavaScript runtimes are declared or claimed. Cryptographic issuance and verification remain Phase 3/4 work. Do not claim full MJKTIX V1 conformance until the specification is frozen and the complete conformance suite passes.
+**Status:** Phase 2 V1 implementation candidate delivered and maintainer-validated on the currently declared Node.js `>=22.12.0` runtime. The logical schema, deterministic-CBOR codec, binary mapper/dispatcher, JSON normalization, profile/policy payload-digest matrix, typed display metadata, immutable replacement, and portable fixed-byte vectors are implemented. No additional JavaScript runtimes are declared or claimed. The V1 issuance coordinator, signer-proof collection, envelope policy/seal, and separate authority finalization attestation are implemented in Phase 3. Consumer-side authenticity verification and the concrete authority trust-store / manifest-verification lifecycle remain Phase 4 / host integration work. Do not claim full MJKTIX V1 conformance until the specification is frozen and the complete conformance suite passes.
 
 ## 1. Purpose and scope
 
@@ -88,6 +88,7 @@ type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string
 interface TicketExtensionV1 {
   namespace: string;
   name: string;
+  version?: number; // omitted means V1
   critical: boolean;
   value: JsonValue;
 }
@@ -151,11 +152,11 @@ Authority and issuer signer IDs and key IDs MUST be distinct. The exact supporte
 
 ### 5.3 Holder and transfer policy
 
-Bearer tickets use `mode: bearer` and `acceptance: none`. Bound tickets carry an opaque holder reference, an algorithm-tagged public-key fingerprint, and optional or required acceptance. Transfer policy is separate from holder binding and is immutable once signed. The proof-of-possession and acceptance collection workflow remains Phase 3/4 work.
+Bearer tickets use `mode: bearer` and `acceptance: none`. Bound tickets carry an opaque holder reference, an algorithm-tagged public-key fingerprint, and optional or required acceptance. Transfer policy is separate from holder binding and is immutable once signed. The V1 issuance coordinator collects optional or required bound-holder acceptance through an injected holder resolver (Phase 3). Consumer-side holder proof verification and enrollment/trust policy remain Phase 4 / host integration work.
 
 ### 5.4 Extensions and metadata
 
-Extensions are an ordered-on-wire array normalized by `(namespace, name)`, with duplicate pairs rejected. Each extension has a namespace, name, criticality flag, and bounded public JSON value. Unknown critical extensions fail closed. Unknown non-critical extensions may be preserved only when their bounded representation is unambiguous.
+Extensions are an ordered-on-wire array normalized by `(namespace, name)`, with duplicate pairs rejected. Each extension has a namespace, name, criticality flag, optional positive schema version (omitted means V1), and bounded public JSON value. Unknown critical extensions fail closed. Unknown non-critical extensions may be preserved only when their bounded representation is unambiguous.
 
 Top-level `metadata` is optional display/inspection information only. It is not part of the signed payload, not a source of authority or eligibility claims, and not included in the ticket document digest. Applications MUST NOT display it as authenticated issuer data unless they separately authenticate it.
 
@@ -187,7 +188,7 @@ UTF8("MajikTicket/MJKTIX/V1/document\0") || deterministicCBOR(documentWithoutMet
 
 The document digest also uses `hash:sha3-512`. It is calculated only after the proof map is complete. It is not the payload digest and must not be substituted for it.
 
-Signature purposes, Majik Signature envelope canonicalization, envelope policy hashing, seal semantics, signature expiry, and the separate finalization-attestation transcript are governed by the Majik Signature SDK and Phase 3 adapter contract. MJKTIX does not redefine those internal signature transcripts.
+Signature purposes, Majik Signature envelope canonicalization, envelope policy hashing, seal semantics, signature expiry, and the separate finalization-attestation transcript are governed by the Majik Signature SDK and Phase 3 coordinator contract. MajikTicket defines the purpose/role binding and its own domain-separated ticket transcripts but does not redefine Majik Signature's internal signature transcripts.
 
 ## 7. Signature and trust model
 
@@ -211,7 +212,7 @@ Staff signature requirements are fixed by the authenticated signing policy befor
 
 Thresholds count distinct authorized signer IDs and their distinct key bindings, not raw records. A single key cannot satisfy multiple signer identities by aliasing. Authority and issuer roles remain mandatory regardless of staff policy.
 
-The signer-allowlist / threshold policy must be mapped to the Majik Signature V2 envelope contract by the Phase 3 adapter. The V1 wire representation of the ticket policy is specified in §9.2; cryptographic enforcement remains a Phase 3/4 responsibility.
+The Phase 3 coordinator maps the signer allowlist and issuer-selected exact algorithm set to the Majik Signature V2 envelope policy. Explicit and all-of requirements are enforced against the authenticated roster; threshold policy accepts any K distinct signers from the named authenticated N-member group. The V1 wire representation is specified in §9.2.
 
 ### 7.4 Algorithm agility and authority-selected requirements
 
@@ -236,7 +237,7 @@ Ticket business expiry and Majik Signature signature expiration are separate:
 - A signature remaining cryptographically valid after the ticket expires does not permit redemption.
 - A signature expiring before the ticket's business expiry must not make an otherwise eligible ticket unverifiable during its promised validity.
 
-The proposed V1 invariant is that each required signature's validUntil is present and is not earlier than the ticket's expiresAt. A policy may set it later for post-expiry audit verification. Final semantics must be verified against Majik Signature's actual expiry-verification behavior before this section is frozen.
+The implemented V1 invariant is that every required signature record, including the separate finalization attestation, has a cryptographic `validUntil` exactly equal to the ticket's `expiresAt`. The coordinator verifies this before finalization, and the V1 serializer/parser reject a record with a different expiry. This conservative rule prevents a signature from expiring during the ticket's promised business validity and does not extend business validity.
 
 ### 7.6 Envelope seal and finalization attestation
 
@@ -256,7 +257,7 @@ Every finalized ticket MUST also carry a separate authority-signed finalization 
 
 The attestation is stored beside, not inside, the envelope it authenticates, avoiding recursive hashing. Replacing the envelope and recomputing an unkeyed seal must invalidate the authority attestation.
 
-The envelope and signature-record byte artifacts are delegated to the public Majik Signature V2 `toCBOR()` / `fromCBOR()` APIs. Envelope policy construction, signature-expiry semantics, timestamp mapping, and finalization-attestation creation remain Phase 3 adapter requirements. MJKTIX MUST NOT depend on private Majik Signature internals.
+The envelope and signature-record byte artifacts are delegated to the public Majik Signature V2 `toCBOR()` / `fromCBOR()` APIs. Phase 3 implements envelope policy construction, timestamp/expiry mapping, sealing, and separate authority finalization-attestation creation through public SDK APIs. MJKTIX MUST NOT depend on private Majik Signature internals.
 
 ### 7.7 Key rotation and delegation
 
@@ -368,7 +369,7 @@ The `holderPolicy` map uses 0=`mode` and 1=`acceptance`. For `bearer`, acceptanc
 
 The `profileData` map is validated by the selected profile version. Its text keys are ordered by bytewise lexicographic order of their deterministic CBOR encodings, as specified in RFC 8949 §4.2.1. For the built-in `event-entry` profile only, `eventId` is encoded as a 16-byte UUID byte string; the JSON authoring representation remains the canonical lowercase UUIDv4 string. Other string-valued profile claims remain text strings. Nested profile maps follow the same deterministic ordering and value restrictions.
 
-Each `extensions` array entry is a fixed map: 0=`namespace` (text), 1=`name` (text), 2=`critical` (boolean), and 3=`value` (bounded JSON-compatible CBOR value). Entries are sorted by UTF-8 `namespace`, then UTF-8 `name`; duplicate `(namespace, name)` pairs are rejected.
+Each `extensions` array entry is normalized by UTF-8 `namespace`, then UTF-8 `name`; duplicate `(namespace, name)` pairs are rejected. For extension version 1 (implicit or explicit), the V1 fixed map remains byte-compatible: 0=`namespace` (text), 1=`name` (text), 2=`critical` (boolean), and 3=`value` (bounded JSON-compatible CBOR value). For extension versions greater than 1, key 3 is the positive `version` and key 4 is the bounded `value`. Parsers accept the legacy four-key V1 map and the explicit five-key versioned map; an absent key 3 version is interpreted only as V1.
 
 The `transferPolicy` map uses 0=`mode`. `non-transferable` has no further fields. `transferable` uses key 1=`requiresHolderAcceptance` (boolean) and optional key 2=`maxTransfers` (positive safe integer).
 
@@ -546,8 +547,8 @@ The following decisions remain open and are assigned to later phases:
 
 1. The authority manifest/trust-bundle wire format and whether it is separately provisioned or embedded by a future protocol.
 2. Key rotation, delegation, recovery, revocation, cancellation, and authority-context update record formats.
-3. Cryptographic proof collection, exact envelope policy setup, signature `validUntil` requirements, and finalization-attestation signing transcript; Phase 3.
-4. Holder enrollment, proof-of-possession, acceptance workflow, and how holder keys are resolved; Phases 3–4.
+3. Consumer-side verification of authority, issuer, staff and holder records, envelope seal, and finalization-attestation binding against independent trust; Phase 4.
+4. Holder enrollment and proof-of-possession policy beyond the V1 pre-finalization bound-holder acceptance port; Phases 4–6.
 5. Current authority-context trust and freshness evaluation; Phase 4.
 6. Redemption receipts, atomic store transactions, quotas, and multi-device synchronization; Phase 5.
 7. Transport profiles for QR, barcode, and NFC; Phase 7.

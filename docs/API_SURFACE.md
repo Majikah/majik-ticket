@@ -1,6 +1,6 @@
 # MajikTicket API Surface
 
-**Status:** Phase 1 contracts and the Phase 2 V1 implementation candidate are delivered. The maintainer confirmed clean install, typecheck, build, and full Vitest suite pass on the declared Node.js `>=22.12.0` runtime. No additional JavaScript runtime is claimed. Phase 3 now includes a MajikKey-backed signer/authority provider; issuance orchestration, envelope finalization, and trusted verification remain incomplete.
+**Status:** Phase 1 contracts and Phase 2 V1 document implementation candidate are delivered. PR #20 adds the V1 multi-party issuance coordinator and Majik Signature V2 envelope finalization. The currently declared runtime remains Node.js `>=22.12.0`; no additional JavaScript runtime is claimed. Consumer-side verification and the concrete authority trust/key lifecycle remain separate phases.
 
 ## 1. Root orchestrator
 
@@ -30,9 +30,9 @@ Built-in profile data is typed and validated through `TicketProfileRegistry`. Ev
 
 ## 3. Service and provider boundaries
 
-The implementation exports `MajikTicketFactory`, `MajikTicketIssuer`, `MajikTicketVerifier`, and `MajikTicketRedeemer`. Issuer and verifier services delegate to injected implementation ports; without those Phase 3/4 implementations they fail explicitly. The redeemer requires a successful verification result for the same ticket and delegates atomic usage consumption to `RedemptionStore`.
+The implementation exports `MajikTicketFactory`, `MajikTicketIssuer`, `MajikTicketIssuanceSnapshotFactory`, and `MajikTicketIssuanceCoordinator`, as well as the Phase 4 verifier and Phase 5 redeemer service contracts. `MajikTicketIssuanceCoordinator` implements `TicketIssuerPort` and owns V1 pending-proof collection, finalization, envelope sealing, and authority attestation.
 
-The infrastructure ports are `TicketAuthorityProvider`, `SignerProvider`, `TrustResolver`, `AuthorityContextResolver`, `ClockProvider`, and `RedemptionStore`. Private-key material is not part of any ticket or provider result.
+The narrow infrastructure ports include `TicketAuthorityProvider`, `SignerProvider`, `TrustResolver`, `AuthorityContextResolver`, `AuthoritySignerRosterResolver`, `HolderSignerResolver`, `ClockProvider`, and `RedemptionStore`. MajikTicket accepts public-key descriptors separately from trust configuration. Private-key material is not part of any ticket or provider result.
 
 ## 4. Identity and algorithm agility
 
@@ -44,7 +44,7 @@ The infrastructure ports are `TicketAuthorityProvider`, `SignerProvider`, `Trust
 
 ## 5. Scope boundary
 
-Phase 2 supplies the deterministic-CBOR core, strict MJKTIX V1 binary mapper/dispatcher, JSON normalization/inspection, adversarial parser tests, and fixed profile/policy payload-digest vectors. Parsing and structural proof consistency do not establish cryptographic authenticity. Cryptographic issuance, signer proof collection, ticket-signature verification, trust-manifest verification, and global redemption coordination remain later phases.
+Phase 2 supplies the deterministic-CBOR core, strict MJKTIX V1 mapper/dispatcher, JSON normalization/inspection, adversarial parser tests, and payload-digest vectors. PR #20 supplies an end-to-end V1 issuance coordinator, authenticated-roster resolver boundary, proof collection, cryptographic V2 record verification, envelope policy/seal, and separate authority finalization attestation. Parsing remains distinct from consumer-side authenticity verification; durable redemption and the concrete trust-anchor / signed-manifest lifecycle remain later phases.
 
 
 ## Majik Key signing provider
@@ -58,12 +58,28 @@ Phase 2 supplies the deterministic-CBOR core, strict MJKTIX V1 binary mapper/dis
 - The V2 signed `contentType` includes the requested ticket purpose. It is an application marker, not a trust assertion or a claim that the proposed MJKTIX media type is registered.
 - The bound MajikKey must already be unlocked. The adapter does not call raw private-key getters and does not unlock or lock accounts implicitly.
 
-This provider is only the key-operation boundary. It does not authenticate a signer roster, establish trust, construct an envelope policy, collect a complete proof set, seal an envelope, create the finalization attestation, or finalize a ticket. See [Phase 3 execution plan](PHASE_3_PLAN.md).
+This provider is only the key-operation boundary. It returns signer public-key descriptors, optional principal/scope/activation metadata, and bound-holder resolution, but it does not authenticate a roster or establish a trust anchor. The issuance coordinator combines the provider with injected roster and trust resolvers. See [Phase 3 execution plan](PHASE_3_PLAN.md).
 
 ## V1 issuance snapshot and signing transcript
 
 `MajikTicketIssuanceSnapshotFactory` captures a validated `MajikTicketDraft` as an immutable V1 issuance snapshot. Its injected `ClockProvider` supplies `issuedAt`; the draft's `createdAt` remains an authoring timestamp. The factory reuses `buildCanonicalTicketPayloadBytes()` and calculates one SHA3-512 `MajikHash` over those exact bytes.
 
-Call `snapshot.toCanonicalPayloadBytes()` for a defensive copy of the canonical V1 payload, `snapshot.payloadDigest` for its digest, and `snapshot.toDocumentData()` for detached data. `snapshot.createSignatureTranscript("ticket-authority" | "ticket-issuer")` creates a versioned, domain-separated deterministic-CBOR transcript that binds the purpose, role, policy-selected signer ID/key ID, exact algorithm set, and shared payload digest. The returned transcript's `toSignatureRequest()` method produces the request accepted by the signer-provider ports.
+Call `snapshot.toCanonicalPayloadBytes()` for a defensive copy of the canonical V1 payload, `snapshot.payloadDigest` for its digest, and `snapshot.toDocumentData()` for detached data. `snapshot.createSignatureTranscript()` creates purpose-specific, domain-separated transcripts for authority, issuer, staff, and holder roles. All reuse the same canonical payload digest and exact policy algorithms. The finalization attestation is separate and binds the sealed envelope and proof context.
 
-The current builder is deliberately limited to mandatory authority and issuer signatures. It does not authenticate the signer roster or build staff, holder, envelope-seal, or finalization-attestation proofs.
+## Authority roster and holder ports
+
+`AuthoritySignerRosterResolver.resolveRoster(authorityId, expected)` returns an explicit `authenticated`, `missing`, `stale`, or `invalid` result. The `authenticated` state is a trust assertion by the host integration; that implementation must verify the roster signature and key-transition chain against an independently configured trust anchor. MajikTicket recomputes `createAuthoritySignerRosterDigest()`, verifies the returned authority/version/digest/validity window, checks every descriptor, and cross-checks selected signers against `TrustResolver` and `SignerProvider`.
+
+`HolderSignerResolver.resolveHolderSigner(holderRef, expectedFingerprint)` resolves an enrolled public holder descriptor for bound-holder acceptance. The configured signer provider must return the same descriptor and fingerprint. Bearer tickets do not use this port.
+
+## V1 issuance coordinator
+
+`MajikTicketIssuanceCoordinator` is constructed with `SignerProvider`, `TicketAuthorityProvider`, `TrustResolver`, and `AuthoritySignerRosterResolver`, plus optional holder resolver, clock, profile registry, or snapshot factory. Its main methods are:
+
+- `issue(draft)`: freezes the V1 payload, resolves trust and roster policy, establishes the envelope policy, collects the mandatory issuer and authority signatures, and returns a pending handle.
+- `collectSignature(pending, signerId)`: collects one authorized staff or holder signature and returns a new pending handle; the prior handle is consumed.
+- `finalize(pending)`: revalidates authorization, verifies all proofs, seals the envelope, produces the authority finalization attestation, and returns an immutable but still consumer-unverified `FinalizedTicket`.
+
+Threshold staff policy accepts any K distinct signers from the authenticated N-member group. The coordinator rejects incomplete mandatory/policy-required proof sets, mismatched identities, duplicate signer slots, unsupported/incomplete algorithms, signature-purpose substitution, expiry beyond ticket validity, and invalid envelope policy/seal state.
+
+A host may compose it through the existing `MajikTicketIssuer` facade or inject it directly as the `TicketIssuerPort` implementation. MajikTicket has no MajikEvent import; MajikEvent implements the generic ports in its own package.

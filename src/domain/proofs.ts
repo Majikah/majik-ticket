@@ -48,4 +48,6 @@ export interface PendingTicket {
   readonly draft: unknown;
   readonly collectedProofs: readonly TicketSignerProofReference[];
   readonly missingPurposes: readonly TicketSignaturePurpose[];
+  /** Outstanding required signer IDs; threshold policies may list eligible alternatives. */
+  readonly missingSignerIds?: readonly SignerId[];
 }

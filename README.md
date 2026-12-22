@@ -102,6 +102,6 @@ These are proposed design requirements for the first protocol generation. Exact 
 
 ## Development status
 
-Phase 1 delivered the TypeScript domain model, public API, provider ports, protocol handler contracts, validators, error model, and Commander command shell. Phase 2 freezes and implements the MJKTIX V1 deterministic-CBOR document boundary. Cryptographic issuance, verification, local redemption storage, authority trust lifecycle, and operational CLI commands remain separate roadmap phases.
+Phase 1 delivered the TypeScript domain model, public API, provider ports, protocol handler contracts, validators, error model, and Commander command shell. Phase 2 delivered the MJKTIX V1 deterministic-CBOR document boundary and maintainer validation on the declared Node.js runtime. Phase 3 now includes the Majik Key signing provider, immutable canonical issuance snapshots, authenticated-roster resolver boundary, multi-party proof collection, Majik Signature V2 envelope policy/seal, and separate authority finalization attestation (PRs #18–#20). Consumer-side authenticity verification, concrete trust-store / manifest-signature and key-lifecycle integrations, durable redemption storage, and operational CLI commands remain separate roadmap phases.
 
 No command or API should claim an operation succeeded until its underlying service has completed and its result has been checked.

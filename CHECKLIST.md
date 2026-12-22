@@ -26,25 +26,25 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Domain model and API contracts
 
-- [ ] MajikTicketDraft cannot be mistaken for a valid issued ticket.
-- [ ] MajikTicket is immutable after finalization.
-- [ ] Typed ticket profiles share the common root protocol.
-- [ ] Authority, issuer, and signer identities use stable identifiers; eventId remains profile-specific for event tickets.
-- [ ] EventId and TicketId are distinct UUIDv4-branded types generated with a CSPRNG.
-- [ ] EventId remains stable across rescheduling and operational-key rotation and is independent of authority keys.
-- [ ] AuthorityId, eventId, key IDs, TicketId, and content digests are distinct types.
-- [ ] TicketId is generated before signing and is immutable thereafter.
-- [ ] Public-key descriptors are distinct from trusted key configuration.
-- [ ] Issuer and staff authorization derives from an authority-authenticated roster or manifest.
-- [ ] A single signer cannot satisfy multiple distinct signer requirements by duplicate records.
-- [ ] Holder and recipient-acceptance semantics are explicit.
-- [ ] Bearer and bound-holder modes are explicit.
-- [ ] Ticket validity and usage policy are immutable signed claims.
-- [ ] Extensions are namespaced, bounded, and versioned.
-- [ ] Unknown critical profile fields fail closed.
-- [ ] Provider ports are narrow and dependency-injected.
-- [ ] The library does not import the future MajikEvent package, even for types; MajikEvent implements TicketAuthorityProvider / AuthorityContextResolver ports.
-- [ ] Public APIs have JSDoc and stable typed errors.
+- [x] MajikTicketDraft is distinct from parsed and structurally finalized ticket values; a draft has no proof bundle and cannot be verified or redeemed (existing domain model; reinforced by PR #20).
+- [x] MajikTicket documents and finalized values are immutable snapshots; finalization returns a new value and never mutates an issued ticket.
+- [x] Typed EventTicket, QueueTicket, BoardingPass, ReservationTicket, ClaimTicket, and AccessPass projections share the common root protocol.
+- [x] Authority, issuer, and signer identities use stable identifiers; eventId remains profile-specific for event tickets.
+- [x] EventId and TicketId are distinct UUIDv4-branded types generated with a CSPRNG.
+- [x] EventId is independent of authority keys and remains stable across rescheduling and operational-key rotation.
+- [x] AuthorityId, EventId, key IDs, TicketId, signer IDs, and content digests remain distinct types.
+- [x] TicketId is generated before signing and is immutable thereafter.
+- [x] Public signer-key descriptors are separate from independently trusted authority/signer configuration (PR #20).
+- [x] Issuer and staff authorization is accepted only through an injected resolver returning an authenticated, digest-matching authority roster (PR #20); actual manifest verification remains the resolver's responsibility.
+- [x] Signer IDs, key IDs, and MajikKey fingerprints are unique across the selected signing roles; duplicate records cannot satisfy multiple requirements (PR #20).
+- [x] Holder identity and recipient-acceptance semantics are explicit.
+- [x] Bearer and bound-holder modes are explicit.
+- [x] Ticket validity and usage policy are immutable signed claims.
+- [x] Extensions are namespaced, bounded, and versioned; implicit V1 encoding remains byte-compatible and later versions are explicit (PR #20).
+- [x] Unknown critical profile fields fail closed.
+- [x] Provider ports are narrow and dependency-injected.
+- [x] MajikTicket has no MajikEvent dependency, including type-only imports. MajikEvent can implement `TicketAuthorityProvider`, `AuthorityContextResolver`, `AuthoritySignerRosterResolver`, and `HolderSignerResolver` (PR #20).
+- [x] Public issuance APIs and new resolver ports include JSDoc and stable typed errors (PR #20).
 
 ## Display metadata and event metadata
 
@@ -65,27 +65,26 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Cryptography and trust
 
-- [ ] The authority public key is trusted independently of the ticket.
-- [ ] Every finalized ticket contains the mandatory authority signature.
-- [ ] Every finalized ticket contains the mandatory issuer signature, distinct from the authority signature.
-- [ ] Staff signatures satisfy the ticket authority's authenticated policy.
-- [ ] Signer purpose is bound to the exact canonical ticket payload for every required role.
-- [x] Freeze one canonical V1 issuance payload and SHA3-512 digest before signing; bind mandatory authority/issuer purpose, role, signer ID, key ID, and exact algorithms into domain-separated transcripts (PR #19).
-- [ ] Signature records cannot be reinterpreted as another signer role or purpose.
-- [ ] Exact required algorithms are selected by policy and enforced for every required signer.
-- [ ] Unsupported algorithms, partial hybrid signatures, and weaker fallback fail closed.
+- [x] The issuance coordinator requires an authority result from an injected `TrustResolver` independent of ticket-embedded descriptors and matches it to the configured authority signer (PR #20). The concrete trust store remains an integration.
+- [x] Every finalized ticket produced by the coordinator contains the mandatory authority signature (PR #20).
+- [x] Every finalized ticket contains a distinct mandatory issuer signature (PR #20).
+- [x] Staff signatures satisfy authenticated explicit, all-of, and K-of-N threshold policy from the resolved authority roster (PR #20).
+- [x] Authority, issuer, staff, and holder purpose is bound to the same frozen canonical V1 payload via domain-separated transcripts (PRs #19–#20).
+- [x] Freeze one canonical V1 issuance payload and SHA3-512 digest before signing; bind signer purpose, role, signer ID, key ID, and exact algorithms into domain-separated transcripts (PRs #19–#20).
+- [x] V1 proof references and records are checked for matching role, purpose marker, signer fingerprint, and algorithm set; records cannot be reinterpreted under another role or purpose (PR #20).
+- [x] Exact required algorithms are selected by ticket policy, checked against authenticated signer capabilities, bound to the issuer's envelope policy commitment, and enforced for every required signer (PR #20).
+- [x] Unsupported algorithms, incomplete hybrid sets, and weaker fallback fail closed through Majik Signature's algorithm registry and exact-set verification (PR #20).
 - [x] Majik Key handles / providers perform private-key operations without exporting private bytes (PR #18; signing delegated to Majik Signature V2).
-- [ ] Majik Signature owns signing, verification, envelope, sealing, signature-expiration, and MajikHash digest primitives.
-- [ ] All digest-bearing fields use MajikHash with explicit algorithm identifiers; no parallel digest registry or implicit fallback exists.
-- [ ] Digest inputs use canonical bytes and purpose-specific domain separation.
-- [ ] The existing MajikKey.fingerprint format is not silently reinterpreted as MajikHash.
-- [ ] Every finalized ticket has a valid Majik Signature envelope seal.
-- [ ] Every finalized ticket has a separate authority-signed finalization attestation.
-- [ ] The attestation binds the exact sealed envelope, ticket ID, versions, policy, and algorithm set.
-- [ ] Signature expiration cannot extend ticket business validity.
-- [ ] Every signature remains cryptographically valid at least through ticket expiry, subject to the frozen V1 rule.
-- [ ] Key rotation, signer delegation, compromise, and retirement have authenticated procedures.
-- [ ] Embedded public keys are never treated as trust anchors without an authenticated chain.
+- [x] Majik Signature owns V2 signing, record verification, envelope policy, sealing, signature-expiration, and MajikHash digest primitives (PR #20).
+- [x] All digest-bearing fields use MajikHash with explicit algorithm identifiers; no parallel digest registry or implicit fallback exists.
+- [x] Digest inputs use canonical bytes and purpose-specific domain separation.
+- [x] The existing MajikKey.fingerprint format is not silently reinterpreted as MajikHash.
+- [x] Every finalized ticket has a valid Majik Signature V2 envelope seal (PR #20).
+- [x] Every finalized ticket has a separate authority-signed finalization attestation (PR #20).
+- [x] The attestation binds the exact sealed envelope, ticket ID, protocol/container versions, roster version/digest, policy algorithms, signer proofs, expiry, and seal values (PR #20).
+- [x] Signature `validUntil` is fixed to ticket `expiresAt`; the V1 serializer and parser reject signature/attestation records whose validity does not cover ticket expiry (PR #20).
+- [ ] Key rotation, signer delegation, compromise, and retirement have concrete authenticated procedures and lifecycle tests (external authority/trust integration; Phase 6).
+- [x] Embedded public keys are not trusted by themselves; issuance requires an independently resolved trust anchor and exact match to authenticated roster/provider descriptors (PR #20). Consumer-side authenticity verification remains Phase 4.
 
 ## Ticket validity and redemption
 
@@ -163,14 +162,14 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Domain-separation and digest-scope golden-vector tests.
 - [ ] Validity and expiry boundary tests.
 - [ ] Usage-policy validation.
-- [ ] Authority / issuer / staff signer-policy tests.
+- [x] Authority / issuer / staff signer-policy tests for mandatory signatures, explicit staff, all-of groups, K-of-N alternatives, and authenticated roster failure (PR #20).
 - [ ] Event schedule amendment chain, rollback, stale-context, and fork detection tests.
 - [ ] Ticket amendment/replacement linkage and expiry-boundary tests.
-- [ ] Duplicate signer identity and signer-purpose substitution tests.
-- [ ] Holder acceptance tests.
-- [ ] Algorithm allowlist and downgrade tests.
-- [ ] Signature-expiration mapping tests.
-- [ ] Seal and finalization-attestation tests.
+- [x] Duplicate signer identity and signer-purpose substitution tests (PRs #18, #20).
+- [x] Required and optional bound-holder acceptance workflow tests (PR #20).
+- [x] Algorithm allowlist and downgrade tests, including exact algorithm matching (PRs #18, #20).
+- [x] Signature-expiration mapping to ticket expiry (PR #20).
+- [x] Envelope seal and separate authority finalization-attestation tests (PR #20).
 - [x] Deterministic-CBOR round-trip tests (PR #7).
 - [x] Portable deterministic-CBOR fixed-byte conformance vectors (PR #17).
 - [x] JSON normalization tests (PR #10).

@@ -1,6 +1,6 @@
 # MajikTicket Issuance, Presentation, and Redemption Lifecycle
 
-**Status:** Phase 0-approved lifecycle baseline. Exact state types, transitions, and API method signatures remain Phase 1 work.
+**Status:** The V1 lifecycle is implemented through the MajikTicket domain and issuance coordinator (PRs #18–#20). Consumer-side verification, concrete authority trust provisioning, and durable redemption remain later phases.
 
 ## 1. Lifecycle at a glance
 
@@ -61,7 +61,7 @@ Not every ticket has holder acceptance, and the signature collection order may v
 4. MajikEvent produces or updates an authenticated authority manifest / roster.
 5. The authority public key is provisioned to each offline verifier through an independently trusted setup process. The verifier must not accept a new authority key merely because a ticket contains it.
 
-The authority manifest and trust-bundle format are later design gates. The ticket authority must authenticate every signer roster version and every key transition.
+The ticket library now consumes an authority-authenticated roster through `AuthoritySignerRosterResolver` and independently checks the authority and selected signer descriptors through `TrustResolver`. The host integration must authenticate every roster version and key transition against an independently provisioned trust anchor; the concrete manifest-signature verifier, root trust store, revocation, and key-transition procedure remain host / Phase 6 work.
 
 ## 3. Ticket draft and policy freeze
 
@@ -93,7 +93,7 @@ Examples:
 - **All managers:** ticket authority + issuer + all authorized signers in a designated group.
 - **Threshold approval:** ticket authority + issuer + at least K distinct staff signers from an authenticated group.
 
-The signer requirements and exact algorithm set are frozen before signatures are collected. Each signature is bound to the same canonical ticket payload and a purpose / role statement. A signer cannot be counted twice using duplicate records or aliases.
+The signer requirements and exact algorithm set are frozen before signatures are collected by `MajikTicketIssuanceCoordinator`. Authority, issuer, staff, and holder statements are bound to the same canonical payload with distinct domain-separated purpose/role transcripts. The issuer establishes the Majik Signature V2 envelope policy before signing; the coordinator verifies exact algorithm sets and rejects duplicate signer IDs, key IDs, and fingerprints. Explicit and all-of policies require each configured signer; threshold accepts any K distinct eligible signers from the authenticated N-member group.
 
 ## 5. Holder acceptance
 
@@ -109,7 +109,7 @@ Acceptance does not prove legal identity, prevent copying, or alter ticket claim
 
 ## 6. Finalization
 
-Before finalization, the issuer must:
+Before finalization, `MajikTicketIssuanceCoordinator` performs the following checks and operations:
 1. Re-parse and revalidate the ticket payload.
 2. Resolve the authority key and authority-authenticated signer roster.
 3. Verify the mandatory authority and issuer signatures.
@@ -118,9 +118,9 @@ Before finalization, the issuer must:
 6. Verify the validity interval, usage policy, profile, and policy version.
 7. Apply the Majik Signature envelope seal after all required signature records are present.
 8. Create a separate authority-signed finalization attestation over the exact sealed envelope and relevant ticket context.
-9. Serialize the finalized document as deterministic CBOR.
+9. Construct the immutable `FinalizedTicket` with the complete proof bundle; deterministic V1 CBOR serialization repeats structural purpose, role, identity, envelope policy/seal, and expiry checks.
 
-The seal is not a signature and is not write protection. The finalization attestation is what cryptographically binds the ticket authority's authority to the exact sealed envelope.
+The seal is not a signature and is not write protection. The finalization attestation cryptographically binds the authority to the exact sealed envelope, ticket ID, canonical payload digest, policy/roster references, signer proofs, algorithm set, and expiry. The ticket is still marked unverified until a consumer runs Phase 4 verification against its own trusted authority configuration.
 
 A finalized ticket is immutable. A change to its claims, signer policy, usage, holder binding, or proof bundle is never made in place. The ordinary event-reschedule path is a separately signed authority-context update, not a ticket change. If a change exceeds the ticket's immutable validity boundary, V1 requires a replacement ticket with a new ID and a signed supersession relationship.
 

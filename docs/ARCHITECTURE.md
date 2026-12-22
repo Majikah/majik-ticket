@@ -1,6 +1,6 @@
 # MajikTicket Architecture and Design
 
-**Status:** Phase 1/2 implementation candidate delivered; Phase 3 includes the MajikKey signing-provider adapter (PR #18) and immutable V1 issuance snapshot/signing transcript (PR #19). Issuance orchestration, authenticated roster resolution, envelope finalization, trust resolution, and cryptographic verification remain phase-gated.
+**Status:** Phase 1/2 implementation candidate delivered. Phase 3 includes the Majik Key signing provider (PR #18), immutable issuance snapshot/transcripts (PR #19), and the V1 multi-party issuance coordinator (PR #20). Consumer-side cryptographic authenticity verification, the concrete authority trust store / manifest verifier, and durable redemption remain separate phases.
 
 ## 1. Architectural objectives
 
@@ -54,6 +54,8 @@ MajikEvent (higher-level event SDK)
            |
            +---- TicketAuthorityProvider (port)
            +---- AuthorityContextResolver (port)
+           +---- AuthoritySignerRosterResolver (port)
+           +---- HolderSignerResolver (port)
            +---- SignerProvider
            +---- TrustResolver
            +---- ClockProvider
@@ -62,7 +64,7 @@ MajikEvent (higher-level event SDK)
            +---- Majik Signature adapter
 ~~~
 
-MajikEvent composes MajikKey and MajikTicket and implements the generic authority ports declared by MajikTicket. MajikTicket must never import MajikEvent, including through type-only imports, path aliases, or build-time package references. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows queue, transport, reservation, and other applications to supply their own authority implementations.
+MajikEvent composes MajikKey and MajikTicket and implements the generic authority, roster-resolution, holder-resolution, and trust ports declared by MajikTicket. MajikTicket must never import MajikEvent, including through type-only imports, path aliases, or build-time package references. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows queue, transport, reservation, and other applications to supply their own authority implementations.
 
 A dedicated authority key should be created or loaded through Majik Key. For event tickets, MajikEvent retains a Majik Key handle / provider reference for its event-owner key; it never places a raw seed in ticket data or routine public objects. A signer adapter asks Majik Key to sign; it never extracts the private key to implement signing itself.
 
@@ -78,7 +80,7 @@ Provides one validated path for creating drafts and parsing supported representa
 
 ### Issuer
 
-Coordinates the issuance lifecycle. It freezes the ticket's canonical claims and required signer policy before collecting signatures. PR #19 supplies `MajikTicketIssuanceSnapshotFactory`, which captures the V1 issue timestamp separately from draft creation time, calculates one canonical payload digest, and creates domain-separated authority/issuer transcripts bound to that digest. The complete coordinator must still require the mandatory authority and issuer signatures, resolve authenticated staff / holder requirements, and refuse finalization until every required proof is present and valid.
+Coordinates the V1 issuance lifecycle through `MajikTicketIssuanceCoordinator` (PR #20), which implements `TicketIssuerPort`. It freezes the canonical claims, resolves an authenticated signer-roster result and independently trusted authority/signer descriptors, collects mandatory authority and issuer signatures, and applies explicit, all-of, K-of-N staff and optional/required bound-holder requirements. Every role signs a purpose-specific transcript over the same canonical payload. Before finalization it re-resolves authorization, verifies every V2 record, applies and verifies the issuer envelope policy and seal, then creates a separate authority-signed finalization attestation. A finalized ticket remains `unverified` to consumers until Phase 4 verification. The concrete trust store and roster-signature/key-transition verifier are host-injected integrations, not embedded in this service.
 
 ### Verifier
 
@@ -98,8 +100,8 @@ Reads only the version discriminator fields needed for safe dispatch, bounds the
 
 ### Adapters
 
-- **Majik Key adapter:** `MajikKeySigningProvider` resolves public signer/authority identities and delegates selected-algorithm signing through the Majik Signature V2 API. The adapter does not export private key bytes (PR #18).
-- **Majik Signature adapter:** owns V2 signature records and multi-algorithm signing. The initial provider adapter binds purpose to the signed V2 `contentType` marker and records an opaque V2 artifact (PR #18). Envelope policy construction, proof collection, sealing, finalization attestation, and verification remain open.
+- **Majik Key adapter:** `MajikKeySigningProvider` resolves detached public verification-key descriptors and authority identities and delegates selected-algorithm signing through Majik Signature V2. The adapter does not export private key bytes; it can resolve a bound holder by application reference and fingerprint (PRs #18/#20).
+- **Majik Signature adapter:** owns V2 signature records, exact multi-algorithm signing/verification, envelope policy, seal, and MajikHash primitives. The coordinator uses signed purpose markers and V2 envelope operations; it never reimplements the cryptographic formats (PR #20).
 - **Trust adapter:** local authority trust anchors, authority manifests / roster snapshots, delegation, and cached status data.
 - **Authority-context resolver:** supplies authenticated, versioned profile context (for example, the latest event schedule amendment) and reports freshness / completeness. MajikEvent implements the event-specific resolver.
 - **Storage adapter:** atomic redemption store, receipt storage, and optional ledger export / synchronization.

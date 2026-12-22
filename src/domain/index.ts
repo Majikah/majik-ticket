@@ -6,3 +6,4 @@ export * from "./results.js";
 export * from "./types.js";
 export * from "./draft.js";
 export * from "./ticket-document.js";
+export * from "./signature-content-type.js";

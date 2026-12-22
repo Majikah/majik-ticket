@@ -87,20 +87,20 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Implement the initial MajikKey-backed `SignerProvider` / `TicketAuthorityProvider` using Majik Signature V2 (PR #18).
 - [x] Resolve authority public-key references and sign through MajikKey handles without raw private-key export (PR #18).
 - [x] Capture an immutable V1 issuance snapshot and purpose-bound authority/issuer signing transcripts over one canonical payload digest (PR #19).
-- [ ] Implement authenticated authority signer-roster / policy resolution.
-- [ ] Implement ticket draft validation and issuer signing.
-- [ ] Enforce the mandatory authority signature on every ticket.
-- [ ] Enforce the distinct issuer signature.
-- [ ] Implement explicit, all-of, and threshold staff signer requirements.
-- [ ] Enforce unique signer identities and purpose-specific statements.
-- [ ] Enforce the exact selected multi-algorithm set for each required signer.
-- [ ] Implement optional / required holder acceptance.
-- [ ] Revalidate every proof and policy before finalization.
-- [ ] Apply the Majik Signature envelope seal.
-- [ ] Create and verify the separate authority finalization attestation.
-- [ ] Add key-rotation and delegated-signer tests.
+- [x] Enforce authenticated authority signer-roster resolution through an injected resolver; recompute the canonical roster digest and match the ticket authority/version/reference (PR #20). The actual manifest-signature and trust-chain verifier is supplied by the host integration.
+- [x] Implement the V1 draft-to-pending issuance coordinator and mandatory issuer signing (PR #20).
+- [x] Enforce the mandatory authority signature on every finalized ticket (PR #20).
+- [x] Enforce a distinct mandatory issuer signature (PR #20).
+- [x] Implement explicit, all-of, and K-of-N threshold staff signer requirements (PR #20).
+- [x] Enforce unique signer IDs, key IDs, public-key fingerprints, and purpose-specific statements (PR #20).
+- [x] Enforce the exact selected multi-algorithm set for every signer through Majik Signature V2 (PR #20).
+- [x] Implement optional / required bound-holder acceptance; bearer mode does not add a holder signature (PR #20).
+- [x] Re-resolve trust/roster state and re-verify every collected proof before finalization (PR #20).
+- [x] Apply and verify the Majik Signature V2 envelope policy commitment and seal (PR #20).
+- [x] Create and verify a separate authority-signed finalization attestation over the sealed envelope (PR #20).
+- [ ] Add authenticated key-rotation, delegation, compromise, and retirement procedures plus lifecycle tests (Phase 6).
 
-**Exit:** finalized V1 tickets cannot be produced unless every mandatory and policy-required proof is present and valid.
+**Exit:** the V1 issuance coordinator refuses to finalize unless all mandatory authority/issuer proofs and all policy-required staff/holder proofs are present, distinct, and cryptographically valid under the injected trust/roster resolutions. Finalized documents remain unverified for consumers until Phase 4 verification is performed.
 
 ## Phase 4 — Offline verification and eligibility evaluation
 

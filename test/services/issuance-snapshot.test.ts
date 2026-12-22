@@ -6,6 +6,7 @@ import { createTicketDigest } from "../../src/identity/digests.js";
 import { MajikTicketFactory } from "../../src/services/factory.js";
 import { MajikTicketIssuanceSnapshotFactory } from "../../src/services/issuance-snapshot.js";
 import { buildCanonicalTicketPayloadBytes } from "../../src/protocol/v1/wire.js";
+import type { TicketSignerIdentity } from "../../src/domain/types.js";
 
 const draftCreatedAt = "2026-12-22T00:00:00.000Z";
 const issuedAt = "2026-12-22T00:00:01.000Z";
@@ -153,13 +154,35 @@ describe("MajikTicketIssuanceSnapshotFactory", () => {
     expect(() => factory.create(draft)).toThrow(/expiresAt must be later than issuedAt/);
   });
 
-  it("does not allow this initial transcript builder to issue staff, holder, or finalization transcripts", () => {
+  it("builds purpose-specific staff and holder transcripts and keeps finalization separate", () => {
     const snapshot = createSnapshot();
-    expect(() => snapshot.createSignatureTranscript("staff-cosign" as never)).toThrow(
-      /Only mandatory authority and issuer transcript purposes are supported/,
-    );
+    const staff: TicketSignerIdentity = {
+      signerId: parseSignerId("door-staff"),
+      role: "staff",
+      keyId: parseAuthorityKeyId("staff-key"),
+      publicKeyFingerprint: "AA==" as never,
+      algorithmCapabilities: ["classic:ed25519", "pq:ml-dsa-87"],
+      verificationKeys: [],
+    };
+    const holder: TicketSignerIdentity = {
+      signerId: parseSignerId("ticket-holder"),
+      role: "holder",
+      keyId: parseAuthorityKeyId("holder-key"),
+      publicKeyFingerprint: "AQ==" as never,
+      algorithmCapabilities: ["classic:ed25519", "pq:ml-dsa-87"],
+      verificationKeys: [],
+    };
+    const staffTranscript = snapshot.createSignatureTranscript("staff-cosign", staff);
+    const holderTranscript = snapshot.createSignatureTranscript("holder-acceptance", holder);
+    expect(staffTranscript.role).toBe("staff");
+    expect(staffTranscript.signerId).toBe(staff.signerId);
+    expect(staffTranscript.purpose).toBe("staff-cosign");
+    expect(holderTranscript.role).toBe("holder");
+    expect(holderTranscript.signerId).toBe(holder.signerId);
+    expect(holderTranscript.purpose).toBe("holder-acceptance");
+    expect(staffTranscript.toBytes()).not.toEqual(holderTranscript.toBytes());
     expect(() => snapshot.createSignatureTranscript("finalization-attestation" as never)).toThrow(
-      /Only mandatory authority and issuer transcript purposes are supported/,
+      /Finalization attestation uses its separate transcript builder/,
     );
   });
 });

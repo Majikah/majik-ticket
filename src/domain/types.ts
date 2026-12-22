@@ -33,6 +33,8 @@ export type {
 
 /** Namespaced profile-independent extension. */
 export interface TicketExtension {
+  /** Extension schema version within its namespace/name pair; omitted means V1. */
+  readonly version?: number;
   readonly namespace: string;
   readonly name: string;
   readonly critical: boolean;
@@ -131,13 +133,25 @@ export interface TicketAuthorityIdentity {
   readonly algorithmCapabilities: readonly KeyId[];
 }
 
-/** Public signer identity descriptor; contains no private key material. */
+/** Public verification-key descriptor; never contains private key material. */
+export interface TicketSignerVerificationKey {
+  readonly id: KeyId;
+  /** Canonical Base64 public-key bytes suitable for Majik Signature verification. */
+  readonly publicKey: string;
+}
+
+/** Public signer identity descriptor, separate from trusted key configuration. */
 export interface TicketSignerIdentity {
   readonly signerId: SignerId;
   readonly role: "authority" | "issuer" | "staff" | "holder";
   readonly keyId: AuthorityKeyId;
   readonly publicKeyFingerprint: AuthorityKeyFingerprint;
   readonly algorithmCapabilities: readonly KeyId[];
+  readonly verificationKeys: readonly TicketSignerVerificationKey[];
+  readonly principalId?: AuthorityId | IssuerId;
+  readonly notBefore?: string;
+  readonly expiresAt?: string;
+  readonly scopes?: readonly string[];
 }
 
 /** Profile context reference resolved independently from the ticket payload. */
@@ -156,6 +170,10 @@ export interface TicketSignatureRequest {
   readonly payload: Uint8Array;
   readonly requiredAlgorithms: readonly KeyId[];
   readonly validUntil?: string;
+  /** Majik Signature V2 issuer-policy commitment, when the envelope requires one. */
+  readonly policyHash?: TicketDigest;
+  /** Canonical signing time selected through the injected clock. */
+  readonly timestamp?: string;
 }
 
 /** Opaque signature response returned by a signer provider. */
