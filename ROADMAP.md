@@ -53,7 +53,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 ## Phase 2 — MJKTIX V1 schema and deterministic CBOR
 
 **Goal:** freeze the V1 logical payload and implement strict, deterministic binary serialization.  
-**Status:** The V1 implementation candidate, profile/policy digest matrix, and typed display-metadata implementation are delivered through PRs #6–#16. Cross-runtime deterministic-byte parity and maintainer-run validation remain before Phase 2 exit.
+**Status:** Complete for the currently declared Node.js `>=22.12.0` target. PR #17 added portable fixed-byte vectors, and the maintainer confirmed clean install, typecheck, build, and the full Vitest suite pass on 2026-12-22. No additional JavaScript runtime is currently declared or claimed.
 
 - [x] Resolve the V1 field and version model against the delivered Phase 1 domain contracts.
 - [x] Define the top-level document, authenticated payload, proof map, and display-only metadata boundary.
@@ -69,7 +69,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Reject duplicate map keys, non-deterministic encodings, unsupported values, and unknown critical extensions.
 - [x] Add positive and negative protocol tests plus the per-profile/policy payload-digest golden-vector matrix.
 - [x] Add runtime-neutral fixed-byte CBOR vectors for integer width boundaries, UTF-8 text, mixed-key ordering, and nested values (PR #17).
-- [ ] Confirm byte-for-byte deterministic output across supported runtimes.
+- [x] Confirm byte-for-byte deterministic output on the currently declared Node.js target using the PR #17 fixed-byte vectors; additional runtime targets remain unclaimed.
 - [x] Implement MJKTIX parse/serialize APIs through the V1 protocol handler.
 - [x] Define generic typed ticket display metadata and the built-in `EventMetadata<TCustom>` contract (PR #14).
 - [x] Integrate `@thezelijah/majik-money` with exact minor-unit metadata serialization (PR #15).
@@ -84,8 +84,8 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Goal:** issue finalized tickets with mandatory authority and issuer signatures plus policy-controlled co-signatures.
 
-- [ ] Implement Majik Key and Majik Signature adapters against verified SDK contracts.
-- [ ] Implement authority key references without exporting secret material.
+- [x] Implement the initial MajikKey-backed `SignerProvider` / `TicketAuthorityProvider` using Majik Signature V2 (PR #18).
+- [x] Resolve authority public-key references and sign through MajikKey handles without raw private-key export (PR #18).
 - [ ] Implement authenticated authority signer-roster / policy resolution.
 - [ ] Implement ticket draft validation and issuer signing.
 - [ ] Enforce the mandatory authority signature on every ticket.
