@@ -5,7 +5,7 @@
 ## 1. Security objectives
 
 MajikTicket is intended to provide:
-- Authenticity of the event authority and ticket issuer.
+- Authenticity of the ticket authority and ticket issuer.
 - Detection of changes to ticket claims and signer policy.
 - Enforcement of required authority, issuer, staff, and optional holder proofs.
 - Exact algorithm-policy enforcement without silent downgrade.
@@ -36,7 +36,7 @@ MajikTicket does not promise that a copied bearer ticket cannot be presented, th
 ## 3. Trust boundaries
 
 1. **Event setup → verifier provisioning:** the authority key must be trusted independently of tickets presented later.
-2. **Event owner → issuer / staff:** issuer and staff keys are trusted only through an authority-authenticated roster or equivalent delegated policy.
+2. **Ticket authority → issuer / staff:** issuer and staff keys are trusted only through an authority-authenticated roster or equivalent delegated policy.
 3. **Issuer → ticket recipient:** a distributed ticket is untrusted until parsed and verified.
 4. **Holder → scanner:** the holder controls the presented bytes and may replay, copy, modify, or withhold context.
 5. **Verifier → redemption store:** cryptographic verification is stateless; usage enforcement requires durable state and atomic operations.
@@ -68,7 +68,7 @@ The model does not assume that a consumer device, local clock, local database, o
 | Fake authority identity | Independently provision the ticket-authority trust anchor; require its signature on every ticket. | Bad initial provisioning can trust the wrong event. |
 | Ticket tampering | Sign the complete canonical security-relevant payload; verify the envelope, seal, and finalization attestation. | Compromised required signer keys can authorize malicious claims. |
 | Issuer-only or staff-only forgery | Require both authority and issuer signatures; enforce additional staff policy. | Compromise of both mandatory signing paths may authorize fraud. |
-| Unauthorized staff signing | Authenticate signer roster, role, scope, validity, and roster version under event authority. | An event administrator can intentionally authorize a malicious signer. |
+| Unauthorized staff signing | Authenticate signer roster, role, scope, validity, and roster version under ticket authority. | An event administrator can intentionally authorize a malicious signer. |
 | Signer-role substitution | Bind signer ID, role, purpose, and ticket digest; enforce uniqueness and no double-counting. | Incorrect application policy can still define poor approval rules. |
 | Algorithm downgrade | Fix exact required algorithms before signing; verify every required component for each signer. | Unsupported algorithms can limit interoperability and availability. |
 | Envelope substitution / seal recomputation | Require a separate authority finalization attestation over the exact sealed envelope digest. | Compromise of the authority key can create a new valid attestation. |
@@ -84,9 +84,9 @@ The model does not assume that a consumer device, local clock, local database, o
 
 ## 6. Key management and lifecycle risks
 
-- Event-owner keys should be dedicated to an event or event-authority scope and held by Majik Key or another protected provider.
+- Ticket-authority keys should be scoped to the relevant authority and held by Majik Key or another protected provider. EventTicket uses a dedicated event-owner key for this authority role.
 - A key handle is not a key export. Ticket documents must never contain private keys, seeds, mnemonics, recovery phrases, passphrases, or unlocked exports.
-- Staff keys must be enrolled and authorized by the event authority. Removing a staff member requires a new authenticated roster / policy version.
+- Staff keys must be enrolled and authorized by the ticket authority. Removing a staff member requires a new authenticated roster / policy version.
 - Event key rotation must include an authenticated transition from a previously trusted key or require a new out-of-band trust setup.
 - Key compromise procedures must define suspension, replacement, and status distribution. Offline verifiers remain exposed until they receive updated trusted state.
 - Signature algorithms and their identifiers must come from the supported Majik Signature registry. Do not infer algorithm support from untrusted ticket fields.
