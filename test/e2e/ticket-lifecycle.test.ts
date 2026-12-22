@@ -1,0 +1,663 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { KeyId, MajikKey } from "@majikah/majik-key";
+import {
+  MajikSignatureEnvelopeV2,
+  MajikSignatureRecordV2,
+} from "@majikah/majik-signature";
+import type { TicketHolderPolicy } from "../../src/domain/policy.js";
+import type { TicketSignerIdentity } from "../../src/domain/types.js";
+import type { TicketUsagePolicy } from "../../src/domain/validity.js";
+import {
+  EventTicket,
+  FinalizedTicket,
+} from "../../src/domain/ticket-document.js";
+import {
+  MAJIK_TICKET_ERROR,
+  OperationNotImplementedError,
+} from "../../src/errors/errors.js";
+import {
+  parseAuthorityId,
+  parseAuthorityKeyId,
+  parseEventId,
+  parseIssuerId,
+  parseRedemptionId,
+  parseSignerId,
+  parseTicketId,
+  parseVerifierId,
+  type IdentifierProvider,
+} from "../../src/identity/ids.js";
+import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-provider.js";
+import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
+import type { AuthoritySignerRosterSnapshot } from "../../src/ports/authority-manifest.js";
+import { createAuthoritySignerRosterDigest } from "../../src/ports/authority-manifest.js";
+import type { ClockProvider } from "../../src/ports/clock.js";
+import type {
+  RedemptionConsumeRequest,
+  RedemptionStore,
+} from "../../src/ports/redemption-store.js";
+import type { TrustResolver } from "../../src/ports/trust.js";
+import type {
+  FailedTicketVerificationResult,
+  TicketVerificationResult,
+  ValidTicketVerificationResult,
+} from "../../src/domain/results.js";
+import { MajikTicket } from "../../src/majik-ticket.js";
+import { MajikTicketFactory } from "../../src/services/factory.js";
+import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
+import { MajikTicketIssuer } from "../../src/services/issuer.js";
+import { MajikTicketRedeemer } from "../../src/services/redeemer.js";
+import { MajikTicketVerifier } from "../../src/services/verifier.js";
+import type { TicketVerifierPort } from "../../src/services/verifier.js";
+
+const PASSPHRASE = "MajikTicket-E2E-Test-Only!";
+const INITIAL_NOW = "2026-12-22T08:00:00.000Z";
+const EXPIRES_AT = "2027-01-01T00:00:00.000Z";
+const REQUIRED_ALGORITHMS = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
+
+const AUTHORITY_ID = parseAuthorityId("e2e-ticket-authority");
+const ISSUER_ID = parseIssuerId("e2e-ticket-issuer");
+const AUTHORITY_SIGNER_ID = parseSignerId("e2e-authority-signer");
+const ISSUER_SIGNER_ID = parseSignerId("e2e-issuer-signer");
+const STAFF_SIGNER_ID = parseSignerId("e2e-staff-signer");
+const AUTHORITY_KEY_ID = parseAuthorityKeyId("e2e-authority-key");
+const ISSUER_KEY_ID = parseAuthorityKeyId("e2e-issuer-key");
+const STAFF_KEY_ID = parseAuthorityKeyId("e2e-staff-key");
+
+let authorityKey: MajikKey | undefined;
+let issuerKey: MajikKey | undefined;
+let staffKey: MajikKey | undefined;
+
+beforeAll(async () => {
+  const mnemonics = await Promise.all([
+    MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
+  ]);
+  [authorityKey, issuerKey, staffKey] = await Promise.all([
+    MajikKey.create(mnemonics[0]!, PASSPHRASE, "MajikTicket E2E authority"),
+    MajikKey.create(mnemonics[1]!, PASSPHRASE, "MajikTicket E2E issuer"),
+    MajikKey.create(mnemonics[2]!, PASSPHRASE, "MajikTicket E2E staff"),
+  ]);
+});
+
+afterAll(() => {
+  authorityKey?.lock();
+  issuerKey?.lock();
+  staffKey?.lock();
+});
+
+interface LifecycleHarnessOptions {
+  readonly staffMode?: "none" | "explicit";
+  readonly expiresAt?: string;
+  readonly notBefore?: string;
+  readonly usage?: TicketUsagePolicy;
+  readonly holderPolicy?: TicketHolderPolicy;
+}
+
+async function createHarness(options: LifecycleHarnessOptions = {}) {
+  let currentTime = INITIAL_NOW;
+  const clock: ClockProvider = {
+    now: () => new Date(currentTime),
+  };
+  const setNow = (value: string) => {
+    currentTime = value;
+  };
+
+  const provider = new MajikKeySigningProvider({
+    signers: [
+      {
+        signerId: AUTHORITY_SIGNER_ID,
+        keyId: AUTHORITY_KEY_ID,
+        role: "authority",
+        key: authorityKey!,
+        algorithms: REQUIRED_ALGORITHMS,
+        principalId: AUTHORITY_ID,
+      },
+      {
+        signerId: ISSUER_SIGNER_ID,
+        keyId: ISSUER_KEY_ID,
+        role: "issuer",
+        key: issuerKey!,
+        algorithms: REQUIRED_ALGORITHMS,
+        principalId: ISSUER_ID,
+      },
+      {
+        signerId: STAFF_SIGNER_ID,
+        keyId: STAFF_KEY_ID,
+        role: "staff",
+        key: staffKey!,
+        algorithms: REQUIRED_ALGORITHMS,
+      },
+    ] satisfies MajikKeySignerBinding[],
+    authorities: [{ authorityId: AUTHORITY_ID, signerId: AUTHORITY_SIGNER_ID }],
+  });
+
+  const resolved = await Promise.all([
+    provider.resolveSigner(AUTHORITY_SIGNER_ID),
+    provider.resolveSigner(ISSUER_SIGNER_ID),
+    provider.resolveSigner(STAFF_SIGNER_ID),
+  ]);
+  const signerIdentities: TicketSignerIdentity[] = resolved.map((identity) => {
+    if (!identity) {
+      throw new Error("E2E fixture could not resolve a configured signer.");
+    }
+    return identity;
+  });
+
+  const rosterBase = {
+    authorityId: AUTHORITY_ID,
+    version: "e2e-roster-v1",
+    issuedAt: "2026-12-21T00:00:00.000Z",
+    expiresAt: "2028-01-01T00:00:00.000Z",
+    signers: signerIdentities,
+    groups: [],
+  };
+  const roster: AuthoritySignerRosterSnapshot = {
+    ...rosterBase,
+    digest: createAuthoritySignerRosterDigest(rosterBase),
+  };
+
+  const trustResolver: TrustResolver = {
+    resolveAuthority: async (authorityId) => {
+      const authority = await provider.resolveAuthority(authorityId);
+      return authority
+        ? { status: "trusted", authority }
+        : { status: "missing", reason: "E2E authority fixture is not provisioned." };
+    },
+    resolveSigner: async (_authorityId, signerId) => {
+      const signer = await provider.resolveSigner(signerId);
+      return signer
+        ? { status: "trusted", signer }
+        : { status: "missing", reason: "E2E signer fixture is not provisioned." };
+    },
+  };
+
+  const coordinator = new MajikTicketIssuanceCoordinator({
+    signerProvider: provider,
+    authorityProvider: provider,
+    trustResolver,
+    rosterResolver: {
+      resolveRoster: async () => ({ status: "authenticated", roster }),
+    },
+    holderSignerResolver: provider,
+    clock,
+  });
+  const factory = new MajikTicketFactory({ clock });
+  const sdk = new MajikTicket({
+    factory,
+    issuer: new MajikTicketIssuer(coordinator),
+  });
+
+  const draft = sdk.createDraft({
+    authorityId: AUTHORITY_ID,
+    issuerId: ISSUER_ID,
+    profile: { id: "event-entry", version: 1 },
+    profileData: {
+      eventId: parseEventId("123e4567-e89b-42d3-a456-426614174001"),
+      scheduleRevisionAtIssue: 1,
+      admissionClass: "general",
+    },
+    validity: {
+      ...(options.notBefore !== undefined ? { notBefore: options.notBefore } : {}),
+      expiresAt: options.expiresAt ?? EXPIRES_AT,
+    },
+    usage: options.usage ?? { mode: "single" },
+    signingPolicy: {
+      authoritySignerId: AUTHORITY_SIGNER_ID,
+      issuerSignerId: ISSUER_SIGNER_ID,
+      authorityKeyId: AUTHORITY_KEY_ID,
+      issuerKeyId: ISSUER_KEY_ID,
+      roster: { version: roster.version, digest: roster.digest },
+      requiredAlgorithms: [...REQUIRED_ALGORITHMS],
+      staff: options.staffMode === "explicit"
+        ? { mode: "explicit", requiredSignerIds: [STAFF_SIGNER_ID] }
+        : { mode: "none" },
+    },
+    ...(options.holderPolicy !== undefined ? { holderPolicy: options.holderPolicy } : {}),
+    extensions: [{
+      namespace: "example.majikah.e2e",
+      name: "fixture",
+      version: 1,
+      critical: false,
+      value: { scenario: "lifecycle" },
+    }],
+  });
+
+  return { sdk, draft, clock, setNow, provider, coordinator };
+}
+
+async function issueCompleteTicket(options: LifecycleHarnessOptions = {}) {
+  const harness = await createHarness(options);
+  let pending = await harness.sdk.issuer.issue(harness.draft);
+  if (options.staffMode === "explicit") {
+    pending = await harness.sdk.issuer.collectSignature(pending, STAFF_SIGNER_ID);
+  }
+  const ticket = await harness.sdk.issuer.finalize(pending);
+  return { ...harness, ticket };
+}
+
+describe("MajikTicket lifecycle E2E", () => {
+  it("creates drafts for every built-in profile with unique UUIDv4 ticket IDs", async () => {
+    const { sdk, draft } = await createHarness();
+    const common = {
+      authorityId: draft.authorityId,
+      issuerId: draft.issuerId,
+      validity: { expiresAt: EXPIRES_AT },
+      usage: { mode: "single" as const },
+      signingPolicy: draft.signingPolicy,
+    };
+
+    const drafts = [
+      draft,
+      sdk.createDraft({
+        ...common,
+        profile: { id: "queue", version: 1 },
+        profileData: { queueId: "queue-01", serviceId: "service-01", claimNumber: "Q-104" },
+      }),
+      sdk.createDraft({
+        ...common,
+        profile: { id: "boarding", version: 1 },
+        profileData: {
+          carrierId: "carrier-01",
+          journeyId: "journey-01",
+          origin: "MNL",
+          destination: "CEB",
+          departureAt: "2027-01-02T09:00:00.000Z",
+          seat: "12A",
+        },
+      }),
+      sdk.createDraft({
+        ...common,
+        profile: { id: "reservation", version: 1 },
+        profileData: {
+          resourceId: "room-01",
+          startsAt: "2027-01-02T09:00:00.000Z",
+          endsAt: "2027-01-02T10:00:00.000Z",
+          locationRef: "building-a",
+        },
+      }),
+      sdk.createDraft({
+        ...common,
+        profile: { id: "claim", version: 1 },
+        profileData: {
+          itemRef: "order-01",
+          collectionLocation: "counter-01",
+          claimWindow: {
+            startsAt: "2027-01-02T09:00:00.000Z",
+            endsAt: "2027-01-02T10:00:00.000Z",
+          },
+        },
+      }),
+      sdk.createDraft({
+        ...common,
+        profile: { id: "access-pass", version: 1 },
+        profileData: {
+          facilityId: "facility-01",
+          zoneIds: ["north", "south"],
+          accessWindow: {
+            startsAt: "2027-01-02T09:00:00.000Z",
+            endsAt: "2027-01-02T10:00:00.000Z",
+          },
+        },
+      }),
+    ];
+
+    expect(drafts.map((value) => value.profile.id)).toEqual([
+      "event-entry",
+      "queue",
+      "boarding",
+      "reservation",
+      "claim",
+      "access-pass",
+    ]);
+    const ticketIds = drafts.map((value) => value.ticketId);
+    expect(new Set(ticketIds).size).toBe(6);
+    for (const id of ticketIds) {
+      expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    }
+    expect(draft.holderPolicy).toEqual({ mode: "bearer", acceptance: "none" });
+    expect(draft.transferPolicy).toEqual({ mode: "non-transferable" });
+    expect(draft.extensions).toHaveLength(1);
+    expect(Object.isFrozen(draft)).toBe(true);
+    expect(Object.isFrozen(draft.toSnapshot())).toBe(true);
+    expect(Object.isFrozen(draft.profileData)).toBe(true);
+    expect("proofs" in draft).toBe(false);
+  });
+
+  it("accepts all usage modes and rejects invalid expiry, not-before, and usage claims", async () => {
+    const { sdk, draft } = await createHarness();
+    const common = draft.toSnapshot();
+
+    const acceptedPolicies: readonly TicketUsagePolicy[] = [
+      { mode: "single" },
+      { mode: "limited", maxRedemptions: 3 },
+      { mode: "unlimited" },
+    ];
+    for (const usage of acceptedPolicies) {
+      expect(() => sdk.createDraft({ ...common, usage } as never)).not.toThrow();
+    }
+
+    expect(() => sdk.createDraft({
+      ...common,
+      validity: { expiresAt: draft.createdAt },
+    } as never)).toThrow(/expiresAt must be later than the draft creation time/);
+
+    expect(() => sdk.createDraft({
+      ...common,
+      validity: { notBefore: EXPIRES_AT, expiresAt: EXPIRES_AT },
+    } as never)).toThrow(/notBefore must be earlier than expiresAt/);
+
+    expect(() => sdk.createDraft({
+      ...common,
+      usage: { mode: "limited", maxRedemptions: 0 },
+    } as never)).toThrow();
+  });
+
+  it("rejects unknown critical profiles instead of silently treating them as a built-in profile", async () => {
+    const { sdk, draft } = await createHarness();
+    expect(() => sdk.createDraft({
+      ...draft.toSnapshot(),
+      profile: { id: "example.invalid/unknown-ticket", version: 1 },
+      profileData: { arbitrary: true },
+    } as never)).toThrow();
+  });
+
+  it("issues with real hybrid signatures, enforces staff collection, seals, attests, and round-trips CBOR and JSON", async () => {
+    const { sdk, draft } = await createHarness({ staffMode: "explicit" });
+    const pending = await sdk.issuer.issue(draft);
+
+    expect(pending.status).toBe("pending");
+    expect(pending.missingSignerIds).toEqual([STAFF_SIGNER_ID]);
+    expect(pending.collectedProofs.map((proof) => proof.purpose)).toEqual([
+      "ticket-authority",
+      "ticket-issuer",
+    ]);
+    await expect(sdk.issuer.finalize(pending)).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+    });
+
+    const complete = await sdk.issuer.collectSignature(pending, STAFF_SIGNER_ID);
+    expect(complete.missingSignerIds).toEqual([]);
+    const ticket = await sdk.issuer.finalize(complete);
+
+    expect(ticket).toBeInstanceOf(FinalizedTicket);
+    expect(ticket.trustState).toBe("unverified");
+    expect(ticket.ticketId).toBe(draft.ticketId);
+    expect(ticket.validity.expiresAt).toBe(EXPIRES_AT);
+    expect(ticket.proofs.signerProofs.map((proof) => proof.role).sort()).toEqual([
+      "authority",
+      "issuer",
+      "staff",
+    ]);
+    expect(ticket.proofs.holderAcceptance).toBeUndefined();
+
+    const envelope = ticket.proofs.signatureEnvelope.value as MajikSignatureEnvelopeV2;
+    expect(envelope).toBeInstanceOf(MajikSignatureEnvelopeV2);
+    expect(envelope.verifyPolicyIntegrity().valid).toBe(true);
+    expect(envelope.verifySeal().valid).toBe(true);
+    expect(envelope.signatures).toHaveLength(3);
+    expect(envelope.signatures.every((record) =>
+      record.validUntil === EXPIRES_AT &&
+      record.algorithms.length === REQUIRED_ALGORITHMS.length &&
+      REQUIRED_ALGORITHMS.every((algorithm) => record.algorithms.includes(algorithm)),
+    )).toBe(true);
+
+    const attestation = ticket.proofs.finalizationAttestation.value as MajikSignatureRecordV2;
+    expect(attestation).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(attestation.validUntil).toBe(EXPIRES_AT);
+    expect(ticket.proofs.finalizationAttestationSigner.signerId).toBe(AUTHORITY_SIGNER_ID);
+
+    const encoded = await sdk.serialize(ticket);
+    const parsed = await sdk.parse(encoded);
+    expect(parsed).toBeInstanceOf(EventTicket);
+    expect(parsed.ticketId).toBe(ticket.ticketId);
+    expect(parsed.validity).toEqual(ticket.validity);
+    expect(parsed.trustState).toBe("unverified");
+    await expect(sdk.serialize(parsed)).resolves.toEqual(encoded);
+
+    const jsonText = JSON.stringify(sdk.serializeJSON(ticket));
+    expect(typeof jsonText).toBe("string");
+    const parsedJson = sdk.parseJSONText(jsonText);
+    expect(parsedJson.ticketId).toBe(ticket.ticketId);
+    expect(parsedJson.trustState).toBe("unverified");
+    await expect(sdk.serialize(parsedJson)).resolves.toEqual(encoded);
+  });
+
+  it("rejects an unauthorized signer and prevents reuse of an already-consumed pending handle", async () => {
+    const { sdk, draft } = await createHarness({ staffMode: "explicit" });
+    const pending = await sdk.issuer.issue(draft);
+
+    await expect(sdk.issuer.collectSignature(pending, ISSUER_SIGNER_ID)).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.UNAUTHORIZED_ISSUER,
+    });
+
+    const next = await sdk.issuer.collectSignature(pending, STAFF_SIGNER_ID);
+    await expect(sdk.issuer.collectSignature(pending, STAFF_SIGNER_ID)).rejects.toThrow();
+    await expect(sdk.issuer.collectSignature(next, STAFF_SIGNER_ID)).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+    });
+    await expect(sdk.issuer.finalize(next)).resolves.toBeInstanceOf(FinalizedTicket);
+  });
+
+  it("allows the final required signature immediately before expiry", async () => {
+    const { sdk, draft, setNow } = await createHarness({ staffMode: "explicit" });
+    const pending = await sdk.issuer.issue(draft);
+    setNow("2026-12-31T23:59:59.999Z");
+
+    const withStaff = await sdk.issuer.collectSignature(pending, STAFF_SIGNER_ID);
+    const ticket = await sdk.issuer.finalize(withStaff);
+    expect(ticket.validity.expiresAt).toBe(EXPIRES_AT);
+    expect(ticket.proofs.finalizationAttestation.value).toBeInstanceOf(MajikSignatureRecordV2);
+  });
+
+  it("rejects issuance at the exact expiresAt boundary", async () => {
+    const { sdk, draft, setNow } = await createHarness();
+    setNow(EXPIRES_AT);
+
+    await expect(sdk.issuer.issue(draft)).rejects.toThrow(/expiresAt must be later than issuedAt/);
+  });
+
+  it("rejects further signature collection at the exact expiresAt boundary", async () => {
+    const { sdk, draft, setNow } = await createHarness({ staffMode: "explicit" });
+    const pending = await sdk.issuer.issue(draft);
+    setNow(EXPIRES_AT);
+
+    await expect(sdk.issuer.collectSignature(pending, STAFF_SIGNER_ID)).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
+    });
+  });
+
+  it("rejects finalization at the exact expiresAt boundary even when all proofs were collected earlier", async () => {
+    const { sdk, draft, setNow } = await createHarness({ staffMode: "explicit" });
+    const pending = await sdk.issuer.issue(draft);
+    const complete = await sdk.issuer.collectSignature(pending, STAFF_SIGNER_ID);
+    setNow(EXPIRES_AT);
+
+    await expect(sdk.issuer.finalize(complete)).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
+    });
+  });
+
+  it("keeps consumer verification an explicit injected boundary and forwards expired outcomes", async () => {
+    const { ticket } = await issueCompleteTicket();
+    const unconfigured = new MajikTicket();
+    await expect(unconfigured.verifier.verify(ticket)).rejects.toBeInstanceOf(
+      OperationNotImplementedError,
+    );
+
+    const verifier: TicketVerifierPort = {
+      verify: vi.fn(async (
+        document: Parameters<TicketVerifierPort["verify"]>[0],
+        context?: Parameters<TicketVerifierPort["verify"]>[1],
+      ) => {
+        const result: TicketVerificationResult = {
+          status: "expired",
+          eligible: false,
+          ticketId: document.ticketId,
+          verifiedAt: (context?.now ?? new Date(INITIAL_NOW)).toISOString(),
+          reasonCode: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
+          message: "The injected E2E verifier reports that the ticket has expired.",
+        };
+        return result;
+      }),
+    };
+    const sdk = new MajikTicket({ verifier: new MajikTicketVerifier(verifier) });
+    const context = { now: new Date(EXPIRES_AT) };
+    const result = await sdk.verifier.verify(ticket, context);
+
+    expect(result.status).toBe("expired");
+    expect(result.eligible).toBe(false);
+    expect(verifier.verify).toHaveBeenCalledWith(ticket, context);
+  });
+});
+
+describe("MajikTicket redemption boundary E2E", () => {
+  it("redeems only after a valid result for the same ticket and passes the signed usage policy to the store", async () => {
+    const { ticket, clock } = await issueCompleteTicket({
+      usage: { mode: "limited", maxRedemptions: 3 },
+    });
+    const requests: RedemptionConsumeRequest[] = [];
+    const store: RedemptionStore = {
+      consume: vi.fn(async (request: RedemptionConsumeRequest) => {
+        requests.push(request);
+        return { status: "redeemed", remainingUses: 2 };
+      }),
+    };
+    const identifiers: IdentifierProvider = {
+      createEventId: () => parseEventId("123e4567-e89b-42d3-a456-426614174002"),
+      createTicketId: () => ticket.ticketId,
+      createRedemptionId: () => parseRedemptionId("123e4567-e89b-42d3-a456-426614174003"),
+    };
+    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers });
+    const sdk = new MajikTicket({ redeemer });
+    const verification: ValidTicketVerificationResult = {
+      status: "valid",
+      eligible: true,
+      ticketId: ticket.ticketId,
+      verifiedAt: INITIAL_NOW,
+      authorityTrusted: true,
+      contextFreshness: "current",
+      satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
+    };
+
+    const result = await sdk.redeemer!.redeem(
+      ticket,
+      verification,
+      parseVerifierId("e2e-gate-scanner"),
+    );
+
+    expect(result).toMatchObject({
+      status: "redeemed",
+      ticketId: ticket.ticketId,
+      remainingUses: 2,
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0]!.usage).toEqual({ mode: "limited", maxRedemptions: 3 });
+    expect(requests[0]!.redeemedAt).toBe(INITIAL_NOW);
+  });
+
+  it("does not reach the redemption store for expired or mismatched verification results", async () => {
+    const { ticket, clock } = await issueCompleteTicket();
+    const consume = vi.fn(async (_request: RedemptionConsumeRequest) => ({
+      status: "redeemed" as const,
+      remainingUses: 0,
+    }));
+    const store: RedemptionStore = { consume };
+    const identifiers: IdentifierProvider = {
+      createEventId: () => parseEventId("123e4567-e89b-42d3-a456-426614174004"),
+      createTicketId: () => ticket.ticketId,
+      createRedemptionId: () => parseRedemptionId("123e4567-e89b-42d3-a456-426614174005"),
+    };
+    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers });
+    const verifierId = parseVerifierId("e2e-gate-scanner");
+    const expired: FailedTicketVerificationResult = {
+      status: "expired",
+      eligible: false,
+      ticketId: ticket.ticketId,
+      verifiedAt: EXPIRES_AT,
+      reasonCode: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
+      message: "Expired.",
+    };
+    await expect(redeemer.redeem(ticket, expired as never, verifierId)).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.REDEMPTION_NOT_AUTHORIZED,
+    });
+
+    const mismatched: ValidTicketVerificationResult = {
+      status: "valid",
+      eligible: true,
+      ticketId: parseTicketId("123e4567-e89b-42d3-a456-426614174099"),
+      verifiedAt: INITIAL_NOW,
+      authorityTrusted: true,
+      contextFreshness: "current",
+      satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
+    };
+    await expect(redeemer.redeem(ticket, mismatched, verifierId)).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.REDEMPTION_NOT_AUTHORIZED,
+    });
+    expect(consume).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["duplicate", MAJIK_TICKET_ERROR.DUPLICATE_REDEMPTION],
+    ["exhausted", MAJIK_TICKET_ERROR.REDEMPTION_EXHAUSTED],
+  ] as const)("maps a store %s outcome without converting it into a success", async (status, reasonCode) => {
+    const { ticket, clock } = await issueCompleteTicket();
+    const store: RedemptionStore = {
+      consume: async () => ({ status, remainingUses: 0 }),
+    };
+    const identifiers: IdentifierProvider = {
+      createEventId: () => parseEventId("123e4567-e89b-42d3-a456-426614174006"),
+      createTicketId: () => ticket.ticketId,
+      createRedemptionId: () => parseRedemptionId("123e4567-e89b-42d3-a456-426614174007"),
+    };
+    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers });
+    const verification: ValidTicketVerificationResult = {
+      status: "valid",
+      eligible: true,
+      ticketId: ticket.ticketId,
+      verifiedAt: INITIAL_NOW,
+      authorityTrusted: true,
+      contextFreshness: "current",
+      satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
+    };
+
+    const result = await redeemer.redeem(
+      ticket,
+      verification,
+      parseVerifierId("e2e-gate-scanner"),
+    );
+    expect(result).toMatchObject({ status, reasonCode, remainingUses: 0 });
+  });
+
+  it("converts redemption-store failures into a typed failure", async () => {
+    const { ticket, clock } = await issueCompleteTicket();
+    const store: RedemptionStore = {
+      consume: async () => {
+        throw new Error("simulated persistence failure");
+      },
+    };
+    const identifiers: IdentifierProvider = {
+      createEventId: () => parseEventId("123e4567-e89b-42d3-a456-426614174008"),
+      createTicketId: () => ticket.ticketId,
+      createRedemptionId: () => parseRedemptionId("123e4567-e89b-42d3-a456-426614174009"),
+    };
+    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers });
+    const verification: ValidTicketVerificationResult = {
+      status: "valid",
+      eligible: true,
+      ticketId: ticket.ticketId,
+      verifiedAt: INITIAL_NOW,
+      authorityTrusted: true,
+      contextFreshness: "current",
+      satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
+    };
+
+    await expect(redeemer.redeem(
+      ticket,
+      verification,
+      parseVerifierId("e2e-gate-scanner"),
+    )).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.REDEMPTION_STORE_ERROR,
+    });
+  });
+});
