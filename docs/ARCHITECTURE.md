@@ -105,6 +105,12 @@ Reads only the version discriminator fields needed for safe dispatch, bounds the
 - **Storage adapter:** atomic redemption store, receipt storage, and optional ledger export / synchronization.
 - **Clock adapter:** current-time source and explicit skew configuration.
 
+### Identifier and digest handling
+
+MajikTicket reuses the public `MajikHash` value object and hash-algorithm registry supplied by Majik Signature. The Majik Signature adapter is the single integration boundary for digest creation, parsing, and serialization; MajikTicket must not introduce a parallel hash registry or custom digest object.
+
+The domain model keeps `TicketId` (CSPRNG-generated 32-byte identity), `EventId` (stable genesis-key `MajikHash` fingerprint), `AuthorityId` (opaque principal identifier), key IDs, and content digests as distinct types. Every digest retains its explicit algorithm ID through JSON and CBOR. Canonical input and domain separation are protocol-versioned, not delegated to object stringification. See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
+
 ## 5. Ticket authority and signer policy
 
 The authority key is the root signer for the ticket context. It must sign every ticket payload and the finalization attestation. Issuer and staff signers are distinct actor identities authorized by the ticket authority.
