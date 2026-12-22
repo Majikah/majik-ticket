@@ -18,6 +18,7 @@ const makeTicket = () => {
     profileData: { queueId: "q1", serviceId: "svc" },
     validity: { issuedAt: "2027-04-01T08:00:00Z", expiresAt: "2027-04-01T18:00:00Z" },
     usage: { mode: "single" },
+    transferPolicy: { mode: "non-transferable" },
     signingPolicy: {
       authoritySignerId: parseSignerId("owner"),
       issuerSignerId: parseSignerId("issuer-signer"),
@@ -33,8 +34,8 @@ const makeTicket = () => {
       signatureEnvelope: artifact,
       envelopeSeal: artifact,
       signerProofs: [
-        { signerId: parseSignerId("owner"), role: "authority", purpose: "ticket-authority", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
-        { signerId: parseSignerId("issuer-signer"), role: "issuer", purpose: "ticket-issuer", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
+        { signerId: parseSignerId("owner"), keyId: parseAuthorityKeyId("owner-key"), role: "authority", purpose: "ticket-authority", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
+        { signerId: parseSignerId("issuer-signer"), keyId: parseAuthorityKeyId("issuer-key"), role: "issuer", purpose: "ticket-issuer", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
       ],
       finalizationAttestation: artifact,
     },
