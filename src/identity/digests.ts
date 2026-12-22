@@ -9,6 +9,9 @@ import {
  * MajikTicket digest alias. This deliberately reuses Majik Signature's
  * immutable value object instead of introducing a second digest registry.
  */
+/** Public-key fingerprint type for one exact authority key descriptor. */
+export type AuthorityKeyFingerprint = MajikHash;
+/** Digest-bearing ticket field backed by Majik Signature's immutable value object. */
 export type TicketDigest = MajikHash;
 export type TicketDigestJSON = MajikHashJSON;
 export type TicketDigestAlgorithm = HashAlgorithmId;
