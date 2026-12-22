@@ -28,9 +28,10 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] MajikTicket is immutable after finalization.
 - [ ] Typed ticket profiles share the common root protocol.
 - [ ] Authority, issuer, and signer identities use stable identifiers; eventId remains profile-specific for event tickets.
-- [ ] EventId is a MajikHash fingerprint of a dedicated genesis identity key and remains stable across operational-key rotation.
+- [ ] EventId and TicketId are distinct UUIDv4-branded types generated with a CSPRNG.
+- [ ] EventId remains stable across rescheduling and operational-key rotation and is independent of authority keys.
 - [ ] AuthorityId, eventId, key IDs, TicketId, and content digests are distinct types.
-- [ ] TicketId is generated as exactly 32 CSPRNG bytes before signing and is immutable thereafter.
+- [ ] TicketId is generated before signing and is immutable thereafter.
 - [ ] Public-key descriptors are distinct from trusted key configuration.
 - [ ] Issuer and staff authorization derives from an authority-authenticated roster or manifest.
 - [ ] A single signer cannot satisfy multiple distinct signer requirements by duplicate records.
@@ -92,7 +93,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] .mjktix uses the MJKTIX format identifier.
 - [ ] Normative V1 binary is one RFC 8949 core-deterministic CBOR data item.
 - [ ] JSON is secondary and cannot create an alternate signed interpretation.
-- [ ] TicketId uses a 32-byte CBOR byte string and 64-character lowercase-hex JSON representation.
+- [ ] EventId and TicketId use 16-byte CBOR byte strings and canonical lowercase UUID JSON strings.
 - [ ] MajikHash CBOR / JSON representations preserve the explicit algorithm ID and digest bytes.
 - [ ] Canonical payload construction is domain-separated and versioned.
 - [ ] Schema-defined binary fields map to CBOR byte strings consistently.
@@ -134,7 +135,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 - [ ] Model construction and immutability.
 - [ ] Ticket-profile validation.
-- [ ] Ticket ID generation, malformed-length rejection, and ID preservation across parse / serialize.
+- [ ] UUIDv4 version / variant validation and ID preservation across parse / serialize.
 - [ ] Event ID stability across rescheduling and operational-key rotation.
 - [ ] MajikHash algorithm-ID preservation, unsupported-algorithm rejection, and no implicit fallback.
 - [ ] Domain-separation and digest-scope golden-vector tests.
