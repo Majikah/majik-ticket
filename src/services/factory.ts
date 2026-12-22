@@ -39,7 +39,8 @@ export class MajikTicketFactory {
       holderPolicy: input.holderPolicy ?? { mode: "bearer", acceptance: "none" },
       extensions: input.extensions ?? [],
       metadata: input.metadata ?? {},
+      transferPolicy: input.transferPolicy ?? { mode: "non-transferable" },
     };
-    return MajikTicketDraft.create(snapshot);
+    return MajikTicketDraft.create(snapshot, this.#profiles);
   }
 }
