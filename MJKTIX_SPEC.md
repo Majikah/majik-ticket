@@ -346,7 +346,7 @@ The nested `staff` map uses 0=`mode`. `none` has no further fields. `explicit` u
 
 The `holderPolicy` map uses 0=`mode` and 1=`acceptance`. For `bearer`, acceptance is exactly `none` and no further fields are allowed. For `bound`, key 2=`holderRef` (text) and key 3=`publicKeyFingerprint` (MajikHash CBOR map) are required; acceptance is `optional` or `required`.
 
-The `profileData` map is validated by the selected profile version. Its text keys are ordered by deterministic-CBOR encoded-key ordering. For the built-in `event-entry` profile only, `eventId` is encoded as a 16-byte UUID byte string; the JSON authoring representation remains the canonical lowercase UUIDv4 string. Other string-valued profile claims remain text strings. Nested profile maps follow the same deterministic ordering and value restrictions.
+The `profileData` map is validated by the selected profile version. Its text keys are ordered by bytewise lexicographic order of their deterministic CBOR encodings, as specified in RFC 8949 §4.2.1. For the built-in `event-entry` profile only, `eventId` is encoded as a 16-byte UUID byte string; the JSON authoring representation remains the canonical lowercase UUIDv4 string. Other string-valued profile claims remain text strings. Nested profile maps follow the same deterministic ordering and value restrictions.
 
 Each `extensions` array entry is a fixed map: 0=`namespace` (text), 1=`name` (text), 2=`critical` (boolean), and 3=`value` (bounded JSON-compatible CBOR value). Entries are sorted by UTF-8 `namespace`, then UTF-8 `name`; duplicate `(namespace, name)` pairs are rejected.
 
@@ -361,7 +361,7 @@ The V1 CBOR profile uses RFC 8949 core deterministic encoding with these restric
 - Definite-length byte strings, text strings, arrays, and maps only.
 - Shortest-form unsigned and negative integer encodings.
 - Fixed-schema maps use the integer keys in the order assigned above. All fixed map keys are below 24, so their deterministic key order is ascending numeric order.
-- Dynamic text-keyed maps sort by the length-first deterministic encoding of each key, then bytewise lexicographic order of the complete encoded key.
+- The keys in every map are sorted by bytewise lexicographic order of their deterministic CBOR encodings, as specified in RFC 8949 §4.2.1. Length-first map-key ordering from §4.2.3 is not used.
 - Duplicate map keys are rejected while decoding, before insertion into a JavaScript `Map` or object.
 - Text is strict UTF-8. Unpaired UTF-16 surrogates are rejected on encoding. No Unicode normalization is performed.
 - Tags, floating-point values, `undefined`, break codes, and unsupported simple values are rejected.
