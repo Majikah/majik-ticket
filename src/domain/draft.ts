@@ -10,7 +10,7 @@ import { TicketProfileId } from "./profiles.js";
  */
 export class MajikTicketDraft<
   P extends TicketProfileId = TicketProfileId,
-  TMetadata extends object = TicketMetadata,
+  TMetadata extends TicketMetadata = TicketMetadata,
 > {
   readonly #snapshot: TicketDraftSnapshot<P, TMetadata>;
 
@@ -23,7 +23,7 @@ export class MajikTicketDraft<
   /** Create a validated draft snapshot. Prefer MajikTicketFactory.createDraft(). */
   static create<
     P extends TicketProfileId,
-    TMetadata extends object = TicketMetadata,
+    TMetadata extends TicketMetadata = TicketMetadata,
   >(
     snapshot: TicketDraftSnapshot<P, TMetadata>,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),

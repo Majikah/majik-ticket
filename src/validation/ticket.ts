@@ -17,6 +17,7 @@ import type {
   TicketSupersessionReference,
   TicketTransferPolicy,
 } from "../domain/types.js";
+import type { TicketProfileId } from "../domain/profiles.js";
 import type { TicketHolderPolicy, TicketSigningPolicy } from "../domain/policy.js";
 import {
   assertCanonicalUtcTimestamp,
@@ -195,8 +196,11 @@ export function validateTicketSupersession(
 }
 
 /** Validate the factory-produced draft snapshot before it can reach an issuer. */
-export function validateTicketDraftSnapshot(
-  snapshot: TicketDraftSnapshot,
+export function validateTicketDraftSnapshot<
+  P extends TicketProfileId,
+  TMetadata extends object,
+>(
+  snapshot: TicketDraftSnapshot<P, TMetadata>,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
 ): void {
   if (!isPlainRecord(snapshot)) {
@@ -251,8 +255,11 @@ export function validateTicketDraftSnapshot(
 }
 
 /** Validate the common logical document envelope; wire parsing is a later phase. */
-export function validateTicketDocumentData(
-  data: TicketDocumentData,
+export function validateTicketDocumentData<
+  P extends TicketProfileId,
+  TMetadata extends object,
+>(
+  data: TicketDocumentData<P, TMetadata>,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
   requireProofs = false,
 ): void {

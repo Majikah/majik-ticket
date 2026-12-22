@@ -83,7 +83,7 @@ export class MajikTicket {
   /** Create an unsigned validated draft and assign its UUIDv4 ticket ID. */
   createDraft<
     P extends TicketProfileId,
-    TMetadata extends object = TicketMetadata,
+    TMetadata extends TicketMetadata = TicketMetadata,
   >(
     input: TicketDraftInput<P, TMetadata>,
   ) {

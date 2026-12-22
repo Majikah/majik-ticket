@@ -26,7 +26,7 @@ export class MajikTicketFactory {
   /** Validate profile claims and create a draft with a CSPRNG-backed UUIDv4. */
   createDraft<
     P extends TicketDraftInput["profile"]["id"],
-    TMetadata extends object = TicketMetadata,
+    TMetadata extends TicketMetadata = TicketMetadata,
   >(
     input: TicketDraftInput<P, TMetadata>,
   ): MajikTicketDraft<P, TMetadata> {

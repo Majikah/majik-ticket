@@ -16,7 +16,7 @@ import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "
  */
 export class MajikTicketDocument<
   P extends TicketProfileId = TicketProfileId,
-  TMetadata extends object = TicketMetadata,
+  TMetadata extends TicketMetadata = TicketMetadata,
 > {
   readonly #data: TicketDocumentData<P, TMetadata>;
 
@@ -68,7 +68,7 @@ export class MajikTicketDocument<
  */
 export class FinalizedTicket<
   P extends TicketProfileId = TicketProfileId,
-  TMetadata extends object = TicketMetadata,
+  TMetadata extends TicketMetadata = TicketMetadata,
 > extends MajikTicketDocument<P, TMetadata> {
   constructor(
     data: FinalizedTicketData<P, TMetadata>,
@@ -83,7 +83,7 @@ export class FinalizedTicket<
 }
 
 /** Event-specific typed view over the common ticket document. */
-export class EventTicket<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"event-entry", TMetadata> {
+export class EventTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"event-entry", TMetadata> {
   constructor(data: TicketDocumentData<"event-entry", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.EVENT_ENTRY, profiles);
   }
@@ -92,35 +92,35 @@ export class EventTicket<TMetadata extends object = TicketMetadata> extends Maji
 }
 
 /** Queue-specific typed view over the common ticket document. */
-export class QueueTicket<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"queue", TMetadata> {
+export class QueueTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"queue", TMetadata> {
   constructor(data: TicketDocumentData<"queue", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.QUEUE, profiles);
   }
 }
 
 /** Boarding-specific typed view over the common ticket document. */
-export class BoardingPass<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"boarding", TMetadata> {
+export class BoardingPass<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"boarding", TMetadata> {
   constructor(data: TicketDocumentData<"boarding", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.BOARDING, profiles);
   }
 }
 
 /** Reservation-specific typed view over the common ticket document. */
-export class ReservationTicket<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"reservation", TMetadata> {
+export class ReservationTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"reservation", TMetadata> {
   constructor(data: TicketDocumentData<"reservation", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.RESERVATION, profiles);
   }
 }
 
 /** Claim-stub typed view over the common ticket document. */
-export class ClaimTicket<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"claim", TMetadata> {
+export class ClaimTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"claim", TMetadata> {
   constructor(data: TicketDocumentData<"claim", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.CLAIM, profiles);
   }
 }
 
 /** Facility access typed view over the common ticket document. */
-export class AccessPass<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"access-pass", TMetadata> {
+export class AccessPass<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"access-pass", TMetadata> {
   constructor(data: TicketDocumentData<"access-pass", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.ACCESS_PASS, profiles);
   }
@@ -129,7 +129,7 @@ export class AccessPass<TMetadata extends object = TicketMetadata> extends Majik
 /** Project a common parsed document into its built-in profile subclass. */
 export function projectTicketProfile<
   P extends TicketProfileId = TicketProfileId,
-  TMetadata extends object = TicketMetadata,
+  TMetadata extends TicketMetadata = TicketMetadata,
 >(
   document: MajikTicketDocument<P, TMetadata>,
 ): MajikTicketDocument<P, TMetadata> {

@@ -40,7 +40,7 @@ export interface TicketExtension {
 /** Input to the draft factory; the ticket ID and creation time are generated. */
 export interface TicketDraftInput<
   P extends TicketProfileId = TicketProfileId,
-  TMetadata extends object = TicketMetadata,
+  TMetadata extends TicketMetadata = TicketMetadata,
 > {
   readonly authorityId: AuthorityId;
   readonly issuerId: IssuerId;
@@ -60,7 +60,7 @@ export interface TicketDraftInput<
 /** Complete, validated draft snapshot generated before signing starts. */
 export interface TicketDraftSnapshot<
   P extends TicketProfileId = TicketProfileId,
-  TMetadata extends object = TicketMetadata,
+  TMetadata extends TicketMetadata = TicketMetadata,
 > extends Omit<
     TicketDraftInput<P, TMetadata>,
     "holderPolicy" | "extensions" | "metadata" | "transferPolicy"
@@ -76,7 +76,7 @@ export interface TicketDraftSnapshot<
 /** Common logical document model; exact JSON/CBOR field mapping remains Phase 2. */
 export interface TicketDocumentData<
   P extends TicketProfileId = TicketProfileId,
-  TMetadata extends object = TicketMetadata,
+  TMetadata extends TicketMetadata = TicketMetadata,
 > {
   readonly format: "MJKTIX";
   readonly protocolVersion: number;
@@ -100,7 +100,7 @@ export interface TicketDocumentData<
 /** A structurally finalized document must have the complete proof bundle. */
 export interface FinalizedTicketData<
   P extends TicketProfileId = TicketProfileId,
-  TMetadata extends object = TicketMetadata,
+  TMetadata extends TicketMetadata = TicketMetadata,
 > extends TicketDocumentData<P, TMetadata> {
   readonly proofs: TicketProofBundle;
 }
