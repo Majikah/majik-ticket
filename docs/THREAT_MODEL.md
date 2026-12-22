@@ -95,10 +95,9 @@ The model does not assume that a consumer device, local clock, local database, o
 
 | Threat | Required mitigation | Residual risk |
 |---|---|---|
-| Duplicate event IDs from key reuse | Require a dedicated genesis identity key per event occurrence; detect and surface duplicate IDs during trusted event provisioning. | A compromised or misconfigured organizer can still provision conflicting event records. |
-| Event identity changes during key rotation | Derive `eventId` from the immutable genesis identity descriptor, not the current operational signer key; authenticate every key transition. | Loss or compromise of the genesis trust root requires an explicit recovery process. |
-| Ticket ID collision or predictability | Generate exactly 32 bytes with a CSPRNG before signing; reject malformed values and do not use timestamps or counters. | Random identifiers have negligible, not mathematically zero, collision probability. |
-| Signature-derived ticket ID | Generate the ID before signing and include it in the signed payload; keep signature / envelope digests separate. | Incorrect application code could still conflate identifier and digest types unless types are enforced. |
+| UUIDv4 collision or predictability | Generate eventId and ticketId with a CSPRNG-backed UUIDv4 implementation; validate version / variant and detect duplicate database records rather than overwriting. | UUIDv4 collisions are negligibly likely at normal scale, not mathematically impossible; weak random sources increase risk. |
+| Event identity change during key rotation | Store eventId independently of authority keys and preserve it across authenticated operational-key transitions. | A compromised authority may still publish misleading event context under its trusted identity. |
+| Signature-derived ticket ID | Generate ticketId before signing and include it in the signed payload; keep signature / envelope digests separate. | Incorrect application code could still conflate identifier and digest types unless types are enforced. |
 | Digest algorithm downgrade or confusion | Reuse `MajikHash`, persist its explicit algorithm ID, enforce a protocol / policy allowlist, and fail closed on unknown or disallowed algorithms. | Unsupported algorithms can reduce interoperability until clients are upgraded. |
 | Cross-domain digest substitution | Hash canonical inputs with purpose- and version-specific domain separation; test each digest scope. | Canonicalization or framing bugs remain possible until independently reviewed. |
 | Fingerprint format confusion | Keep the current `MajikKey.fingerprint` (SHA-256/X25519 account fingerprint) distinct from MJKTIX `MajikHash` fingerprints. | Integrators may still map similarly named fields incorrectly without typed APIs. |
