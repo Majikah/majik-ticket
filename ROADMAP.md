@@ -68,6 +68,8 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Implement JSON normalization and inspection conversion.
 - [x] Reject duplicate map keys, non-deterministic encodings, unsupported values, and unknown critical extensions.
 - [x] Add positive and negative protocol tests plus the per-profile/policy payload-digest golden-vector matrix.
+- [ ] Add typed, extensible EventMetadata and its strict CBOR/JSON display-metadata mapping, including MajikMoney and inline-image representations.
+- [ ] Prove metadata-only updates leave payload bytes, payload digest, and document digest unchanged.
 - [ ] Confirm byte-for-byte deterministic output across supported runtimes.
 - [x] Implement MJKTIX parse/serialize APIs through the V1 protocol handler.
 - [ ] Define versioned external authority-context update and ticket-amendment records in their owning phase.

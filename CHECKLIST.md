@@ -46,6 +46,21 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] The library does not import the future MajikEvent package, even for types; MajikEvent implements TicketAuthorityProvider / AuthorityContextResolver ports.
 - [ ] Public APIs have JSDoc and stable typed errors.
 
+### Event display metadata
+
+- [ ] Add optional eventMetadata to draft and document APIs without placing it in profileData.
+- [ ] Define EventMetadata<TCustom> with required name and startsAt, and typed extension data through TCustom.
+- [ ] Define optional endsAt, doorsOpenAt, timeZone, description, organizerName, color, price, venue, image, admissionLabel, websiteUrl, and metadataSourceUrl.
+- [ ] Use MajikMoney for runtime price values and a canonical minor-unit string plus currency code for JSON/CBOR representation.
+- [ ] Define globally useful venue fields (countryCode, city, streetAddress, area, region, and postalCode) and validate country/currency codes.
+- [ ] Define an unambiguous image representation for HTTPS URL strings, raw Uint8Array data, and Base64 JSON input/output; validate media type and enforce an inline-image limit.
+- [ ] Reserve the eventMetadata member inside the existing outer display-metadata map while preserving the existing general metadata map.
+- [ ] Keep event metadata outside the signed payload and exclude it from the ticket document digest.
+- [ ] Ensure metadata changes preserve the payload digest, proof bundle, and document digest; expose updates through immutable document replacement rather than in-place mutation.
+- [ ] Keep refresh opt-in and outside core parsing/verification. A failed refresh retains the stored local metadata.
+- [ ] Treat event metadata and fetched metadata as unauthenticated display information, never as authority, eligibility, expiry, or redemption evidence.
+- [ ] Enforce total metadata and inline-image byte limits before allocation or decoding.
+
 ## Cryptography and trust
 
 - [ ] The authority public key is trusted independently of the ticket.
@@ -153,6 +168,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Seal and finalization-attestation tests.
 - [ ] Deterministic-CBOR round-trip tests.
 - [ ] JSON normalization tests.
+- [ ] EventMetadata CBOR/JSON round-trip, typed custom-field, price, image, validation, and metadata-only update tests.
+- [ ] Assert changing EventMetadata leaves canonical payload bytes, payload digest, and document digest unchanged.
 - [ ] Strict version-dispatch tests.
 - [ ] Typed error and result tests.
 - [ ] Commander routing / handler-injection tests.

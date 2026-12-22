@@ -55,7 +55,8 @@ interface MjktixDocumentV1 {
   containerVersion: 1;
   payload: MajikTicketPayloadV1; // schema: MJKTIX-PAYLOAD, schemaVersion: 1
   proofs: TicketProofBundleV1;
-  metadata?: TicketMetadata; // bounded display-only data; never authenticated
+  metadata?: TicketMetadata; // bounded general display-only data; never authenticated
+  eventMetadata?: EventMetadata<TCustom>; // typed event display data; never authenticated
 }
 ~~~
 
@@ -157,7 +158,78 @@ Bearer tickets use `mode: bearer` and `acceptance: none`. Bound tickets carry an
 
 Extensions are an ordered-on-wire array normalized by `(namespace, name)`, with duplicate pairs rejected. Each extension has a namespace, name, criticality flag, and bounded public JSON value. Unknown critical extensions fail closed. Unknown non-critical extensions may be preserved only when their bounded representation is unambiguous.
 
-Top-level `metadata` is optional display/inspection information only. It is not part of the signed payload, not a source of authority or eligibility claims, and not included in the ticket document digest. Applications MUST NOT display it as authenticated issuer data unless they separately authenticate it.
+
+Top-level metadata is optional display/inspection information only. It is not part of the signed payload, not a source of authority or eligibility claims, and not included in the ticket document digest. Applications MUST NOT display it as authenticated issuer data unless they separately authenticate it.
+
+The typed eventMetadata API property is carried inside the existing outer metadata map under the reserved text key eventMetadata; this does not add a new outer-document key or a new payload field. Other general metadata keys remain available, but eventMetadata is reserved and MUST NOT be supplied as an ordinary general-metadata key. JSON inspection uses a sibling eventMetadata property and normalizes to the same domain model.
+
+The planned TypeScript shape is:
+
+~~~ts
+interface EventMetadata<
+  TCustom extends Readonly<Record<string, JsonValue>> = Readonly<Record<string, JsonValue>>
+> {
+  name: string;
+  /** Canonical UTC ISO 8601 timestamp with millisecond precision and trailing Z. */
+  startsAt: string;
+  endsAt?: string;
+  doorsOpenAt?: string;
+  /** Optional IANA time-zone identifier for localized display. */
+  timeZone?: string;
+  description?: string;
+  organizerName?: string;
+  /** #RRGGBB */
+  color?: string;
+  price?: MajikMoney;
+  venue?: {
+    name?: string;
+    address: {
+      /** ISO 3166-1 alpha-2 country code. */
+      countryCode: string;
+      city: string;
+      streetAddress?: string;
+      area?: string;
+      /** State, province, or equivalent first-level region. */
+      region?: string;
+      postalCode?: string;
+    };
+  };
+  /** A URL string, or inline image bytes. JSON represents inline bytes as Base64. */
+  image?: string | {
+    encoding: "binary";
+    mediaType: string;
+    data: Uint8Array;
+    alt?: string;
+  };
+  /** Per-ticket display label such as General Admission, VIP, or Table 8. */
+  admissionLabel?: string;
+  /** Public event website; not the machine-readable refresh endpoint. */
+  websiteUrl?: string;
+  /** Optional machine-readable metadata endpoint; never fetched by core operations. */
+  metadataSourceUrl?: string;
+  /** Application-defined, JSON-compatible fields with a caller-supplied type. */
+  custom?: TCustom;
+}
+
+type EventMetadataJSON<TCustom extends Readonly<Record<string, JsonValue>>> =
+  Omit<EventMetadata<TCustom>, "price" | "image"> & {
+    price?: MajikMoneyJSON; // amount is a minor-unit decimal string
+    image?: string | {
+      encoding: "base64";
+      mediaType: string;
+      data: string;
+      alt?: string;
+    };
+  };
+~~~
+
+TCustom is a typed extension point; consumers may also extend the interface structurally. Event-specific seat, section, row, or gate claims that affect admission SHOULD remain in the ticket profile's authenticated profileData. admissionLabel is only a display hint and MUST NOT override those claims.
+
+A price is represented in memory by MajikMoney. Its portable representation uses a decimal integer string in minor units and an ISO 4217 currency code; JSON uses the same string amount and currency code. Inline images are CBOR byte strings and are Base64-encoded in JSON. Image and website URL strings MUST be absolute HTTPS URLs. Proposed V1 bounds are 256 KiB per inline image and 512 KiB for the complete metadata map; the implementation and conformance tests must enforce the final accepted limits.
+
+metadataSourceUrl identifies a machine-readable endpoint distinct from websiteUrl. It is a caller-controlled refresh hint, not a trust anchor. Core parsing, serialization, and verification MUST NOT perform network requests. Refresh is explicit and belongs to an application adapter with HTTPS/redirect/response-size/origin controls. If refresh is unset or fails, applications retain and display the locally stored metadata. Fetched metadata remains unauthenticated unless a separate authentication mechanism is applied.
+
+Because all event metadata is unauthenticated, applications MUST NOT use it to determine ticket validity, event authority, seat entitlement, signature status, or redemption eligibility. The authoritative schedule and admission claims remain in their authenticated protocol/profile or authority-context records. Metadata updates MUST preserve the canonical payload bytes, payload digest, proof bundle, and document digest.
 
 ## 6. Canonical signed payload
 
@@ -297,6 +369,7 @@ interface MajikTicketV1JSON {
   payload: MajikTicketPayloadV1JSON;
   proofs?: TicketProofBundleV1JSON;
   metadata?: TicketMetadata;
+  eventMetadata?: EventMetadataJSON<TCustom>;
 }
 ```
 
@@ -448,7 +521,8 @@ The following values are hard V1 protocol ceilings. Applications may set lower l
 | Majik Signature envelope byte string | 2,097,152 bytes |
 | Finalization-attestation byte string | 262,144 bytes |
 | Encoded `profileData` map | 1,048,576 bytes |
-| Encoded `metadata` map | 65,536 bytes |
+| Encoded `metadata` map (including eventMetadata) | 524,288 bytes |
+| Inline EventMetadata image | 262,144 bytes |
 | Ticket extensions | 64 |
 | Signer-proof references | 128 |
 | Required algorithms per signer | 8 |

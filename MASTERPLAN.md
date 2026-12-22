@@ -24,6 +24,7 @@ The cryptographic foundation is Majik Key plus Majik Signature. A planned MajikE
 - **Definite expiry:** every finalized ticket has an absolute UTC expiration. A relative duration is only an authoring convenience and must be normalized before signing.
 - **Cryptographic agility:** algorithm identifiers and exact required signer algorithms are explicit. The SDK delegates primitives to Majik Signature and must not implement algorithms itself.
 - **CBOR-first:** the normative .mjktix file is one strict deterministic-CBOR document. JSON is an inspection / authoring representation, not an alternative interpretation of the signed binary format.
+- **Mutable display metadata:** event-facing display metadata is stored outside the authenticated payload and excluded from the ticket document digest. It may be refreshed without reissuing the ticket, but it is never a trust, validity, or admission input.
 - **Immutable issuance:** a finalized ticket is never edited in place. Cancellation, revocation, replacement, redemption, and amendment are represented through separate authenticated records or documents.
 - **Separation of concerns:** parsing, cryptographic verification, eligibility evaluation, and stateful redemption are distinct operations.
 - **Fail closed:** unknown versions, unsupported critical extensions, incomplete required signer sets, invalid algorithm sets, ambiguous encodings, and stale or untrusted trust inputs must not be accepted.
@@ -85,6 +86,7 @@ The root domain object is MajikTicket. It represents a portable signed ticket wi
 - Issuance timestamp and validity interval.
 - Explicit usage / redemption policy.
 - Optional holder binding and recipient-acceptance policy.
+- Optional typed EventMetadata for user-facing event identity, schedule display, price, venue, image, and refresh-source information, kept separate from authenticated ticket claims.
 - Public metadata and namespaced profile extensions.
 - Signature proof bundle, seal, and finalization attestation.
 
