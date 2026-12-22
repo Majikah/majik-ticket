@@ -13,7 +13,7 @@ Phase 5 completes the local redemption boundary. It does not create global singl
 ### 2.1 Verification remains a prerequisite
 
 - Redemption requires a `ValidTicketVerificationResult` whose `ticketId` matches the exact `FinalizedTicket`.
-- The redeemer must validate the ticket's signed time window again at the consumption instant. `notBefore` is inclusive; `expiresAt` is exclusive. A ticket that expires after verification but before the atomic consume must not be redeemed.
+- The request carries both the persisted attempt timestamp and a fresh per-call `checkedAt`. The store must resolve an existing redemption ID first: an exact previously committed attempt returns its original result even after expiry. For a new ID, the store must enforce the signed window atomically using `checkedAt`; `notBefore` is inclusive and `expiresAt` is exclusive. A ticket that expires after verification but before a new atomic consume must not be redeemed.
 - The verification result must not be future-dated. Applications should perform verification immediately before redemption so locally cached revocation, trust, holder, and authority-context data are as current as their offline deployment permits.
 - A redemption store is not a verifier. It must not trust ticket-provided keys or attempt to repeat the signature-verification pipeline.
 - A failed, ineligible, expired, revoked, untrusted, or indeterminate verification result must never reach the store.
@@ -38,7 +38,7 @@ The signed `TicketUsagePolicy` is immutable; mutable counts belong only in the r
 
 A caller-provided or otherwise persisted redemption ID is the idempotency key for one logical redemption attempt.
 
-- Repeating an identical request with the same redemption ID must not consume another use. The store should return the original committed result and receipt when that operation is already complete.
+- Repeating an attempt with the same redemption ID and identical stable request fields must not consume another use. The store returns the original committed result and receipt when that operation is already complete; the fresh per-call `checkedAt` is not part of the idempotency identity.
 - Reusing a redemption ID with different authority, ticket digest, verifier, timestamp, or policy context is an identifier collision and must fail explicitly. It must not be silently treated as a new redemption.
 - A new redemption ID for a ticket whose single/limited allowance is already exhausted returns a typed exhausted outcome.
 - Duplicate receipt import is idempotent only when the canonical receipt and signer evidence match an existing entry. Conflicting content for an existing redemption identity must be reported, not overwritten.

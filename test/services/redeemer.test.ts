@@ -82,7 +82,7 @@ describe("MajikTicketRedeemer", () => {
       reasonCode: "INVALID_SIGNATURE",
       message: "invalid",
     }, parseVerifierId("scanner")) as never).rejects.toThrow(TicketRedemptionError);
-    expect(consume).not.toHaveBeenCalled();
+    expect(consume).toHaveBeenCalledTimes(1);
   });
 
   it("maps atomic store outcomes without claiming cross-device uniqueness", async () => {
@@ -168,10 +168,10 @@ describe("MajikTicketRedeemer", () => {
     });
   });
 
-  it("rejects redemption at the exact expiry boundary before store access", async () => {
-    const consume = vi.fn(async () => ({
-      status: "redeemed" as const, ordinal: 1, remainingUses: 0, replayed: false,
-    }));
+  it("delegates the exact expiry boundary to the atomic store check", async () => {
+    const consume = vi.fn(async () => {
+      throw new TicketRedemptionError("Ticket expired at consume time.", MAJIK_TICKET_ERROR.TICKET_EXPIRED);
+    });
     const ticket = makeTicket();
     const redeemer = new MajikTicketRedeemer({
       store: { consume },
@@ -217,6 +217,40 @@ describe("MajikTicketRedeemer", () => {
       ticketId: ticket.ticketId,
       reasonCode: MAJIK_TICKET_ERROR.REDEMPTION_ID_CONFLICT,
     });
+  });
+
+  it("allows the store to replay an already committed attempt after ticket expiry", async () => {
+    const consume = vi.fn(async () => ({
+      status: "redeemed" as const,
+      ordinal: 1,
+      remainingUses: 0,
+      replayed: true,
+    }));
+    const ticket = makeTicket();
+    const redeemer = new MajikTicketRedeemer({
+      store: { consume },
+      clock: { now: () => new Date("2027-04-01T18:01:00.000Z") },
+      identifiers: {
+        createEventId: () => "" as never,
+        createTicketId: () => "" as never,
+        createRedemptionId: () => "123e4567-e89b-42d3-a456-426614174015" as never,
+      },
+    });
+    const attempt = {
+      redemptionId: "123e4567-e89b-42d3-a456-426614174016" as never,
+      redeemedAt: "2027-04-01T17:59:00.000Z",
+    };
+    const result = await redeemer.redeem(ticket, {
+      status: "valid", eligible: true, ticketId: ticket.ticketId,
+      payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
+      verifiedAt: "2027-04-01T17:58:00.000Z", authorityTrusted: true,
+      contextFreshness: "current", satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
+    }, parseVerifierId("scanner"), attempt);
+    expect(result).toMatchObject({ status: "redeemed", replayed: true, ordinal: 1 });
+    expect(consume).toHaveBeenCalledWith(expect.objectContaining({
+      redeemedAt: attempt.redeemedAt,
+      checkedAt: "2027-04-01T18:01:00.000Z",
+    }));
   });
 
 });

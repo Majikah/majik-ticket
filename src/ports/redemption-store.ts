@@ -15,11 +15,15 @@ export interface RedemptionConsumeRequest {
   readonly validity: TicketValidity;
   /** Timestamp fixed by the caller's persisted redemption attempt. */
   readonly redeemedAt: string;
+  /** Current injected-clock timestamp for this consume invocation; unlike redeemedAt it changes on retry. */
+  readonly checkedAt: string;
 }
 
 /**
  * Store result. An exact retry is a successful idempotent result; reusing an
- * ID with different request content is a conflict, never a fresh use.
+ * ID with different stable request content is a conflict, never a fresh use.
+ * Implementations must resolve an existing ID before applying current-time
+ * expiry checks, and must ignore checkedAt when comparing the persisted intent.
  */
 export type RedemptionStoreResult =
   | {
@@ -35,7 +39,11 @@ export type RedemptionStoreResult =
 /**
  * Persistence port only. Implementations must atomically enforce the signed
  * allowance and redemption-ID uniqueness within their documented coordination
- * scope. They must not claim global uniqueness across disconnected stores.
+ * scope. For a new ID they must validate checkedAt against the signed validity
+ * window inside the atomic operation. For an existing ID they must first compare
+ * the stable request fields and return the original commit on an exact retry,
+ * even when the ticket has since expired. They must not claim global uniqueness
+ * across disconnected stores.
  */
 export interface RedemptionStore {
   consume(request: RedemptionConsumeRequest): Promise<RedemptionStoreResult>;

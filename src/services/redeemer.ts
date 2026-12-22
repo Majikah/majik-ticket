@@ -124,19 +124,6 @@ export class MajikTicketRedeemer {
       ? issuedAt
       : Date.parse(ticket.validity.notBefore);
     const expiresAt = Date.parse(ticket.validity.expiresAt);
-    if (nowMs < issuedAt || nowMs < notBefore) {
-      throw new TicketRedemptionError(
-        "Ticket is not yet valid at the redemption time.",
-        MAJIK_TICKET_ERROR.NOT_YET_VALID,
-      );
-    }
-    if (nowMs >= expiresAt) {
-      throw new TicketRedemptionError(
-        "Ticket has expired before redemption.",
-        MAJIK_TICKET_ERROR.TICKET_EXPIRED,
-      );
-    }
-
     const redemptionAttempt = attempt ?? Object.freeze({
       redemptionId: parseRedemptionId(this.#identifiers.createRedemptionId()),
       redeemedAt: now.toISOString(),
@@ -157,8 +144,7 @@ export class MajikTicketRedeemer {
       redeemedAtMs > nowMs ||
       redeemedAtMs < issuedAt ||
       redeemedAtMs < notBefore ||
-      redeemedAtMs >= expiresAt ||
-      redeemedAtMs < Date.parse(verification.verifiedAt)
+      redeemedAtMs >= expiresAt
     ) {
       throw new TicketRedemptionError(
         "The persisted redemption attempt timestamp is outside the verified ticket window.",
@@ -181,6 +167,7 @@ export class MajikTicketRedeemer {
         usage: ticket.usage,
         validity: ticket.validity,
         redeemedAt: redemptionAttempt.redeemedAt,
+        checkedAt: now.toISOString(),
       });
       if (result.status === "redeemed") {
         return Object.freeze({
