@@ -90,14 +90,34 @@ export function assertCanonicalUtcTimestamp(
   }
 }
 
-/** Deep-freeze ordinary objects and arrays; byte arrays remain provider-owned values. */
+/**
+ * Deep-freeze plain data objects and arrays without invoking getters.
+ * Typed byte arrays remain mutable JavaScript primitives and are not used as
+ * direct writable domain fields in the Phase 1 ticket claim model.
+ */
 export function deepFreeze<T>(value: T): T {
   if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
   if (value instanceof Uint8Array || value instanceof Date) return value;
-  for (const child of Object.values(value as Record<string, unknown>)) {
-    deepFreeze(child);
+
+  if (Array.isArray(value)) {
+    for (let index = 0; index < value.length; index++) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
+      if (descriptor && "value" in descriptor) deepFreeze(descriptor.value);
+    }
+    return Object.freeze(value);
   }
-  return Object.freeze(value);
+
+  if (isPlainRecord(value)) {
+    for (const key of Reflect.ownKeys(value)) {
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (descriptor && "value" in descriptor) deepFreeze(descriptor.value);
+    }
+    return Object.freeze(value);
+  }
+
+  // External class instances are opaque adapter values. Do not introspect
+  // them or invoke getters; their owning adapter defines their immutability.
+  return value;
 }
 
 /** Validate a bounded JSON-compatible extension/metadata value. */
@@ -123,7 +143,23 @@ export function assertJsonValue(
         throw new MajikTicketValidationError(`${field} must not contain cycles.`, field);
       }
       ancestors.add(current);
-      for (const entry of current) visit(entry, depth + 1);
+      for (const key of Reflect.ownKeys(current)) {
+        if (key === "length") continue;
+        if (typeof key !== "string" || !/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= current.length) {
+          throw new MajikTicketValidationError(`${field} contains a non-index array property.`, field);
+        }
+        const descriptor = Object.getOwnPropertyDescriptor(current, key);
+        if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+          throw new MajikTicketValidationError(`${field} must not contain array accessors.`, field);
+        }
+      }
+      for (let index = 0; index < current.length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, String(index));
+        if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+          throw new MajikTicketValidationError(`${field} must be a dense data array.`, field);
+        }
+        visit(descriptor.value, depth + 1);
+      }
       ancestors.delete(current);
       return;
     }
