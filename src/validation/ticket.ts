@@ -2,11 +2,15 @@ import { MajikHash } from "@majikah/majik-signature";
 import { MAJIK_TICKET_ERROR, MajikTicketValidationError } from "../errors/errors.js";
 import { parseAuthorityId, parseIssuerId, parseTicketId } from "../identity/ids.js";
 import type {
+  AuthorityContextReference,
   FinalizedTicketData,
   TicketDraftSnapshot,
   TicketDocumentData,
   TicketExtension,
+  TicketSupersessionReference,
+  TicketTransferPolicy,
 } from "../domain/types.js";
+import type { TicketHolderPolicy, TicketSigningPolicy } from "../domain/policy.js";
 import {
   assertCanonicalUtcTimestamp,
   assertJsonValue,
@@ -15,6 +19,10 @@ import {
   isPlainRecord,
 } from "./common.js";
 import { validateTicketHolderPolicy, validateTicketSigningPolicy } from "./policy.js";
+import {
+  createDefaultTicketProfileRegistry,
+  type TicketProfileRegistry,
+} from "../profiles/registry.js";
 
 /** Application-level limits; these are not normative MJKTIX wire limits. */
 export const DEFAULT_TICKET_VALIDATION_LIMITS = Object.freeze({
@@ -31,17 +39,37 @@ export function validateTicketExtension(
   index: number,
 ): void {
   const field = `extensions[${index}]`;
-  if (!isPlainRecord(extension)) throw new MajikTicketValidationError(`${field} must be an object.`, field);
-  assertNonEmptyString(extension.namespace, `${field}.namespace`, DEFAULT_TICKET_VALIDATION_LIMITS.maxExtensionNamespaceLength);
-  assertNonEmptyString(extension.name, `${field}.name`, DEFAULT_TICKET_VALIDATION_LIMITS.maxExtensionNameLength);
-  if (typeof extension.critical !== "boolean") {
-    throw new MajikTicketValidationError(`${field}.critical must be a boolean.`, `${field}.critical`);
+  if (!isPlainRecord(extension)) {
+    throw new MajikTicketValidationError(`${field} must be an object.`, field);
   }
-  assertJsonValue(extension.value, `${field}.value`, DEFAULT_TICKET_VALIDATION_LIMITS.maxJsonDepth);
+  assertNonEmptyString(
+    extension.namespace,
+    `${field}.namespace`,
+    DEFAULT_TICKET_VALIDATION_LIMITS.maxExtensionNamespaceLength,
+  );
+  assertNonEmptyString(
+    extension.name,
+    `${field}.name`,
+    DEFAULT_TICKET_VALIDATION_LIMITS.maxExtensionNameLength,
+  );
+  if (typeof extension.critical !== "boolean") {
+    throw new MajikTicketValidationError(
+      `${field}.critical must be a boolean.`,
+      `${field}.critical`,
+    );
+  }
+  assertJsonValue(
+    extension.value,
+    `${field}.value`,
+    DEFAULT_TICKET_VALIDATION_LIMITS.maxJsonDepth,
+  );
 }
 
 function validateExtensions(extensions: readonly TicketExtension[]): void {
-  if (!Array.isArray(extensions) || extensions.length > DEFAULT_TICKET_VALIDATION_LIMITS.maxExtensions) {
+  if (
+    !Array.isArray(extensions) ||
+    extensions.length > DEFAULT_TICKET_VALIDATION_LIMITS.maxExtensions
+  ) {
     throw new MajikTicketValidationError(
       `extensions must contain at most ${DEFAULT_TICKET_VALIDATION_LIMITS.maxExtensions} entries.`,
       "extensions",
@@ -49,20 +77,35 @@ function validateExtensions(extensions: readonly TicketExtension[]): void {
     );
   }
   const seen = new Set<string>();
-  extensions.forEach((extension, index) => {
+  for (let index = 0; index < extensions.length; index++) {
+    if (!Object.prototype.hasOwnProperty.call(extensions, index)) {
+      throw new MajikTicketValidationError("extensions must be a dense array.", "extensions");
+    }
+    const extension = extensions[index];
     validateTicketExtension(extension, index);
     const key = `${extension.namespace}:${extension.name}`;
-    if (seen.has(key)) throw new MajikTicketValidationError("Extension namespace/name pairs must be unique.", `extensions[${index}]`);
+    if (seen.has(key)) {
+      throw new MajikTicketValidationError(
+        "Extension namespace/name pairs must be unique.",
+        `extensions[${index}]`,
+      );
+    }
     seen.add(key);
-  });
+  }
 }
 
 function validateMetadata(metadata: unknown): void {
   if (metadata === undefined) return;
-  if (!isPlainRecord(metadata)) throw new MajikTicketValidationError("metadata must be a plain object.", "metadata");
+  if (!isPlainRecord(metadata)) {
+    throw new MajikTicketValidationError("metadata must be a plain object.", "metadata");
+  }
   const keys = Object.keys(metadata);
   if (keys.length > DEFAULT_TICKET_VALIDATION_LIMITS.maxMetadataEntries) {
-    throw new MajikTicketValidationError("metadata contains too many entries.", "metadata", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+    throw new MajikTicketValidationError(
+      "metadata contains too many entries.",
+      "metadata",
+      MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED,
+    );
   }
   for (const key of keys) {
     assertNonEmptyString(key, "metadata key", DEFAULT_TICKET_VALIDATION_LIMITS.maxTextLength);
@@ -70,58 +113,220 @@ function validateMetadata(metadata: unknown): void {
   }
 }
 
+/** Validate the profile-independent transfer policy. */
+export function validateTicketTransferPolicy(policy: TicketTransferPolicy): void {
+  if (!isPlainRecord(policy) || typeof policy.mode !== "string") {
+    throw new MajikTicketValidationError("transferPolicy must be an object.", "transferPolicy");
+  }
+  if (policy.mode === "non-transferable") return;
+  if (policy.mode === "transferable") {
+    if (typeof policy.requiresHolderAcceptance !== "boolean") {
+      throw new MajikTicketValidationError(
+        "transferPolicy.requiresHolderAcceptance must be a boolean.",
+        "transferPolicy.requiresHolderAcceptance",
+      );
+    }
+    if (policy.maxTransfers !== undefined) {
+      assertPositiveInteger(policy.maxTransfers, "transferPolicy.maxTransfers");
+    }
+    return;
+  }
+  throw new MajikTicketValidationError(
+    "Unsupported ticket transfer mode.",
+    "transferPolicy.mode",
+    MAJIK_TICKET_ERROR.INVALID_POLICY,
+  );
+}
+
+/** Validate a generic authority-context reference without interpreting its payload. */
+export function validateAuthorityContextReference(
+  reference: AuthorityContextReference,
+  authorityId: string,
+  profileId: string,
+): void {
+  if (!isPlainRecord(reference)) {
+    throw new MajikTicketValidationError("authorityContext must be an object.", "authorityContext");
+  }
+  if (reference.authorityId !== authorityId) {
+    throw new MajikTicketValidationError(
+      "authorityContext must belong to the ticket authority.",
+      "authorityContext.authorityId",
+    );
+  }
+  if (!isPlainRecord(reference.profile) || reference.profile.id !== profileId) {
+    throw new MajikTicketValidationError(
+      "authorityContext must reference the ticket profile.",
+      "authorityContext.profile",
+    );
+  }
+  assertPositiveInteger(reference.profile.version, "authorityContext.profile.version");
+  assertPositiveInteger(reference.revision, "authorityContext.revision");
+  if (reference.digest !== undefined && !(reference.digest instanceof MajikHash)) {
+    throw new MajikTicketValidationError(
+      "authorityContext.digest must be a MajikHash value.",
+      "authorityContext.digest",
+    );
+  }
+}
+
+/** Validate a replacement's predecessor reference. */
+export function validateTicketSupersession(
+  reference: TicketSupersessionReference,
+  currentTicketId: string,
+): void {
+  if (!isPlainRecord(reference)) {
+    throw new MajikTicketValidationError("supersedes must be an object.", "supersedes");
+  }
+  parseTicketId(reference.ticketId);
+  if (reference.ticketId === currentTicketId) {
+    throw new MajikTicketValidationError(
+      "A ticket cannot supersede itself.",
+      "supersedes.ticketId",
+    );
+  }
+  if (!(reference.documentDigest instanceof MajikHash)) {
+    throw new MajikTicketValidationError(
+      "supersedes.documentDigest must be a MajikHash value.",
+      "supersedes.documentDigest",
+    );
+  }
+  if (reference.reason !== undefined) {
+    assertNonEmptyString(reference.reason, "supersedes.reason", 512);
+  }
+}
+
 /** Validate the factory-produced draft snapshot before it can reach an issuer. */
-export function validateTicketDraftSnapshot(snapshot: TicketDraftSnapshot): void {
-  if (!isPlainRecord(snapshot)) throw new MajikTicketValidationError("Draft snapshot must be an object.");
+export function validateTicketDraftSnapshot(
+  snapshot: TicketDraftSnapshot,
+  profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
+): void {
+  if (!isPlainRecord(snapshot)) {
+    throw new MajikTicketValidationError("Draft snapshot must be an object.");
+  }
   parseTicketId(snapshot.ticketId);
   parseAuthorityId(snapshot.authorityId);
   parseIssuerId(snapshot.issuerId);
-  assertCanonicalUtcTimestamp(snapshot.createdAt, "createdAt");
+  if (!isPlainRecord(snapshot.profile)) {
+    throw new MajikTicketValidationError("profile must be an object.", "profile");
+  }
   assertPositiveInteger(snapshot.profile.version, "profile.version");
+  profiles.validate(snapshot.profile, snapshot.profileData);
+
+  assertCanonicalUtcTimestamp(snapshot.createdAt, "createdAt");
+  if (!isPlainRecord(snapshot.validity)) {
+    throw new MajikTicketValidationError("validity must be an object.", "validity");
+  }
   assertCanonicalUtcTimestamp(snapshot.validity.expiresAt, "validity.expiresAt");
   if (snapshot.validity.notBefore !== undefined) {
     assertCanonicalUtcTimestamp(snapshot.validity.notBefore, "validity.notBefore");
     if (Date.parse(snapshot.validity.notBefore) >= Date.parse(snapshot.validity.expiresAt)) {
-      throw new MajikTicketValidationError("notBefore must be earlier than expiresAt.", "validity.notBefore");
+      throw new MajikTicketValidationError(
+        "notBefore must be earlier than expiresAt.",
+        "validity.notBefore",
+      );
     }
   }
   if (Date.parse(snapshot.validity.expiresAt) <= Date.parse(snapshot.createdAt)) {
-    throw new MajikTicketValidationError("expiresAt must be later than the draft creation time.", "validity.expiresAt");
+    throw new MajikTicketValidationError(
+      "expiresAt must be later than the draft creation time.",
+      "validity.expiresAt",
+    );
   }
+
   validateUsagePolicy(snapshot.usage);
   validateTicketSigningPolicy(snapshot.signingPolicy);
   validateTicketHolderPolicy(snapshot.holderPolicy);
+  validateTicketTransferPolicy(snapshot.transferPolicy);
   validateExtensions(snapshot.extensions);
   validateMetadata(snapshot.metadata);
+  if (snapshot.authorityContext !== undefined) {
+    validateAuthorityContextReference(
+      snapshot.authorityContext,
+      snapshot.authorityId,
+      snapshot.profile.id,
+    );
+  }
+  if (snapshot.supersedes !== undefined) {
+    validateTicketSupersession(snapshot.supersedes, snapshot.ticketId);
+  }
 }
 
 /** Validate the common logical document envelope; wire parsing is a later phase. */
-export function validateTicketDocumentData(data: TicketDocumentData): void {
+export function validateTicketDocumentData(
+  data: TicketDocumentData,
+  profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
+  requireProofs = false,
+): void {
   if (!isPlainRecord(data) || data.format !== "MJKTIX") {
     throw new MajikTicketValidationError("Ticket document format must be MJKTIX.");
   }
   if (!Number.isSafeInteger(data.protocolVersion) || data.protocolVersion <= 0) {
-    throw new MajikTicketValidationError("protocolVersion must be a positive safe integer.", "protocolVersion");
+    throw new MajikTicketValidationError(
+      "protocolVersion must be a positive safe integer.",
+      "protocolVersion",
+    );
   }
   parseTicketId(data.ticketId);
   parseAuthorityId(data.authorityId);
   parseIssuerId(data.issuerId);
-  if (!isPlainRecord(data.profile)) throw new MajikTicketValidationError("profile must be an object.", "profile");
+
+  if (!isPlainRecord(data.profile)) {
+    throw new MajikTicketValidationError("profile must be an object.", "profile");
+  }
   assertPositiveInteger(data.profile.version, "profile.version");
+  profiles.validate(data.profile, data.profileData);
+
+  if (!isPlainRecord(data.validity)) {
+    throw new MajikTicketValidationError("validity must be an object.", "validity");
+  }
   assertCanonicalUtcTimestamp(data.validity.issuedAt, "validity.issuedAt");
   assertCanonicalUtcTimestamp(data.validity.expiresAt, "validity.expiresAt");
-  if (data.validity.notBefore !== undefined) assertCanonicalUtcTimestamp(data.validity.notBefore, "validity.notBefore");
+  if (data.validity.notBefore !== undefined) {
+    assertCanonicalUtcTimestamp(data.validity.notBefore, "validity.notBefore");
+  }
   if (Date.parse(data.validity.expiresAt) <= Date.parse(data.validity.issuedAt)) {
-    throw new MajikTicketValidationError("expiresAt must be later than issuedAt.", "validity.expiresAt");
+    throw new MajikTicketValidationError(
+      "expiresAt must be later than issuedAt.",
+      "validity.expiresAt",
+    );
   }
-  if (data.validity.notBefore !== undefined && Date.parse(data.validity.notBefore) >= Date.parse(data.validity.expiresAt)) {
-    throw new MajikTicketValidationError("notBefore must be earlier than expiresAt.", "validity.notBefore");
+  if (
+    data.validity.notBefore !== undefined &&
+    Date.parse(data.validity.notBefore) >= Date.parse(data.validity.expiresAt)
+  ) {
+    throw new MajikTicketValidationError(
+      "notBefore must be earlier than expiresAt.",
+      "validity.notBefore",
+    );
   }
+
   validateUsagePolicy(data.usage);
   validateTicketSigningPolicy(data.signingPolicy);
   validateTicketHolderPolicy(data.holderPolicy);
+  validateTicketTransferPolicy(data.transferPolicy);
   validateExtensions(data.extensions);
   validateMetadata(data.metadata);
+
+  if (data.authorityContext !== undefined) {
+    validateAuthorityContextReference(
+      data.authorityContext,
+      data.authorityId,
+      data.profile.id,
+    );
+  }
+  if (data.supersedes !== undefined) {
+    validateTicketSupersession(data.supersedes, data.ticketId);
+  }
+  if (requireProofs && data.proofs === undefined) {
+    throw new MajikTicketValidationError(
+      "A finalized ticket requires a proof bundle.",
+      "proofs",
+      MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+    );
+  }
+  if (data.proofs !== undefined) {
+    validateTicketProofBundle(data.proofs, data.signingPolicy, data.holderPolicy);
+  }
 }
 
 /** Validate the usage union and reject ambiguous or zero allowances. */
@@ -134,54 +339,219 @@ export function validateUsagePolicy(value: unknown): void {
     assertPositiveInteger(value.maxRedemptions, "usage.maxRedemptions");
     return;
   }
-  throw new MajikTicketValidationError("Unsupported ticket usage mode.", "usage.mode");
+  throw new MajikTicketValidationError(
+    "Unsupported ticket usage mode.",
+    "usage.mode",
+    MAJIK_TICKET_ERROR.INVALID_POLICY,
+  );
 }
 
-/** Require the opaque Majik Signature artifacts without interpreting their schema. */
-export function validateTicketProofBundle(value: unknown): asserts value is FinalizedTicketData["proofs"] {
-  if (!isPlainRecord(value)) {
-    throw new MajikTicketValidationError("A finalized ticket requires a proof bundle.", "proofs", MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE);
+function validateOpaqueArtifact(value: unknown, field: string): void {
+  if (
+    !isPlainRecord(value) ||
+    value.provider !== "@majikah/majik-signature" ||
+    !Number.isSafeInteger(value.version) ||
+    (value.version as number) <= 0 ||
+    !Object.prototype.hasOwnProperty.call(value, "value")
+  ) {
+    throw new MajikTicketValidationError(
+      `${field} must be an opaque Majik Signature artifact.`,
+      field,
+      MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+    );
   }
-  for (const key of ["signatureEnvelope", "envelopeSeal", "finalizationAttestation"] as const) {
-    const artifact = value[key];
+}
+
+/**
+ * Validate the Phase 1 proof-bundle structure. This checks role separation,
+ * required signer references, and the exact algorithm set; it does not verify
+ * cryptographic evidence, envelope seals, or finalization attestations.
+ */
+export function validateTicketProofBundle(
+  value: unknown,
+  policy: TicketSigningPolicy,
+  holderPolicy: TicketHolderPolicy,
+): asserts value is FinalizedTicketData["proofs"] {
+  if (!isPlainRecord(value)) {
+    throw new MajikTicketValidationError(
+      "A finalized ticket requires a proof bundle.",
+      "proofs",
+      MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+    );
+  }
+  validateOpaqueArtifact(value.signatureEnvelope, "proofs.signatureEnvelope");
+  validateOpaqueArtifact(value.envelopeSeal, "proofs.envelopeSeal");
+  validateOpaqueArtifact(value.finalizationAttestation, "proofs.finalizationAttestation");
+
+  if (!Array.isArray(value.signerProofs) || value.signerProofs.length > 64) {
+    throw new MajikTicketValidationError(
+      "proofs.signerProofs must be an array of at most 64 entries.",
+      "proofs.signerProofs",
+      MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED,
+    );
+  }
+
+  const expectedAlgorithms = [...policy.requiredAlgorithms].sort();
+  const signerIds = new Set<string>();
+  const keyIds = new Set<string>();
+  const staffSignerIds = new Set<string>();
+  let authorityFound = false;
+  let issuerFound = false;
+  let holderFound = false;
+
+  for (let index = 0; index < value.signerProofs.length; index++) {
+    if (!Object.prototype.hasOwnProperty.call(value.signerProofs, index)) {
+      throw new MajikTicketValidationError(
+        "proofs.signerProofs must be a dense array.",
+        "proofs.signerProofs",
+      );
+    }
+    const proof: unknown = value.signerProofs[index];
+    if (!isPlainRecord(proof) || !Array.isArray(proof.algorithms) || proof.algorithms.length === 0) {
+      throw new MajikTicketValidationError(
+        "Signer proof reference is malformed.",
+        `proofs.signerProofs[${index}]`,
+      );
+    }
+    assertNonEmptyString(proof.signerId, `proofs.signerProofs[${index}].signerId`, 256);
+    assertNonEmptyString(proof.keyId, `proofs.signerProofs[${index}].keyId`, 256);
+    assertNonEmptyString(proof.role, `proofs.signerProofs[${index}].role`, 32);
+    assertNonEmptyString(proof.purpose, `proofs.signerProofs[${index}].purpose`, 64);
+
+    if (signerIds.has(proof.signerId)) {
+      throw new MajikTicketValidationError(
+        "A signer identity cannot be counted more than once in a proof bundle.",
+        "proofs.signerProofs",
+        MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+      );
+    }
+    if (keyIds.has(proof.keyId)) {
+      throw new MajikTicketValidationError(
+        "One key entry cannot satisfy multiple signer roles.",
+        "proofs.signerProofs",
+        MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+      );
+    }
+    signerIds.add(proof.signerId);
+    keyIds.add(proof.keyId);
+
+    const expectedPurpose: Readonly<Record<string, string>> = {
+      authority: "ticket-authority",
+      issuer: "ticket-issuer",
+      staff: "staff-cosign",
+      holder: "holder-acceptance",
+    };
+    if (expectedPurpose[proof.role] !== proof.purpose) {
+      throw new MajikTicketValidationError(
+        "Signer role and signature purpose do not match.",
+        `proofs.signerProofs[${index}]`,
+        MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+      );
+    }
+
+    const actualAlgorithms: string[] = [];
+    for (const algorithm of proof.algorithms) {
+      assertNonEmptyString(algorithm, `proofs.signerProofs[${index}].algorithms`, 128);
+      actualAlgorithms.push(algorithm);
+    }
     if (
-      !isPlainRecord(artifact) ||
-      artifact.provider !== "@majikah/majik-signature" ||
-      !Number.isSafeInteger(artifact.version) ||
-      (artifact.version as number) <= 0 ||
-      !("value" in artifact)
+      new Set(actualAlgorithms).size !== actualAlgorithms.length ||
+      actualAlgorithms.sort().length !== expectedAlgorithms.length ||
+      actualAlgorithms.some((algorithm, algorithmIndex) => algorithm !== expectedAlgorithms[algorithmIndex])
     ) {
       throw new MajikTicketValidationError(
-        `proofs.${key} must be an opaque Majik Signature artifact.`,
-        `proofs.${key}`,
+        "Every required signer must satisfy the exact authority-selected algorithm set.",
+        `proofs.signerProofs[${index}].algorithms`,
+        MAJIK_TICKET_ERROR.ALGORITHM_POLICY_MISMATCH,
+      );
+    }
+
+    switch (proof.role) {
+      case "authority":
+        if (
+          authorityFound ||
+          proof.signerId !== policy.authoritySignerId ||
+          proof.keyId !== policy.authorityKeyId
+        ) {
+          throw new MajikTicketValidationError(
+            "The authority proof does not match the mandatory authority signer and key.",
+            `proofs.signerProofs[${index}]`,
+            MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+          );
+        }
+        authorityFound = true;
+        break;
+      case "issuer":
+        if (
+          issuerFound ||
+          proof.signerId !== policy.issuerSignerId ||
+          proof.keyId !== policy.issuerKeyId
+        ) {
+          throw new MajikTicketValidationError(
+            "The issuer proof does not match the distinct mandatory issuer signer and key.",
+            `proofs.signerProofs[${index}]`,
+            MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+          );
+        }
+        issuerFound = true;
+        break;
+      case "staff":
+        staffSignerIds.add(proof.signerId);
+        break;
+      case "holder":
+        holderFound = true;
+        break;
+      default:
+        throw new MajikTicketValidationError(
+          "Unsupported signer role.",
+          `proofs.signerProofs[${index}].role`,
+          MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+        );
+    }
+  }
+
+  if (!authorityFound || !issuerFound) {
+    throw new MajikTicketValidationError(
+      "Finalized tickets require distinct authority and issuer proof references.",
+      "proofs.signerProofs",
+      MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+    );
+  }
+
+  if (policy.staff.mode === "explicit") {
+    for (const requiredSignerId of policy.staff.requiredSignerIds) {
+      if (!staffSignerIds.has(requiredSignerId)) {
+        throw new MajikTicketValidationError(
+          `Required staff signer proof is missing: ${requiredSignerId}`,
+          "proofs.signerProofs",
+          MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+        );
+      }
+    }
+  } else if (policy.staff.mode === "threshold" && staffSignerIds.size < policy.staff.requiredCount) {
+    throw new MajikTicketValidationError(
+      "The proof bundle does not satisfy the required staff-signature threshold.",
+      "proofs.signerProofs",
+      MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+    );
+  }
+
+  if (holderPolicy.mode === "bound" && holderPolicy.acceptance === "required") {
+    if (!holderFound) {
+      throw new MajikTicketValidationError(
+        "The holder acceptance proof is required by policy.",
+        "proofs.holderAcceptance",
         MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
       );
     }
-  }
-  if (!Array.isArray(value.signerProofs)) {
-    throw new MajikTicketValidationError("proofs.signerProofs must be an array.", "proofs.signerProofs");
-  }
-  if (value.signerProofs.length > 64) {
-    throw new MajikTicketValidationError("Too many signer proof references.", "proofs.signerProofs", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
-  }
-  const roles = new Set<string>();
-  for (const proof of value.signerProofs) {
-    if (!isPlainRecord(proof) || !Array.isArray(proof.algorithms) || proof.algorithms.length === 0) {
-      throw new MajikTicketValidationError("Signer proof reference is malformed.", "proofs.signerProofs");
-    }
-    assertNonEmptyString(proof.signerId, "proofs.signerProofs.signerId", 256);
-    assertNonEmptyString(proof.role, "proofs.signerProofs.role", 32);
-    assertNonEmptyString(proof.purpose, "proofs.signerProofs.purpose", 64);
-    const roleKey = `${proof.signerId}:${proof.purpose}`;
-    if (roles.has(roleKey)) {
-      throw new MajikTicketValidationError("Duplicate signer/purpose proof reference.", "proofs.signerProofs");
-    }
-    roles.add(roleKey);
-  }
-  if (value.holderAcceptance !== undefined) {
-    const artifact = value.holderAcceptance;
-    if (!isPlainRecord(artifact) || artifact.provider !== "@majikah/majik-signature") {
-      throw new MajikTicketValidationError("holderAcceptance must be an opaque Majik Signature artifact.", "proofs.holderAcceptance");
-    }
+    validateOpaqueArtifact(value.holderAcceptance, "proofs.holderAcceptance");
+  } else if (holderPolicy.mode === "bearer" && (holderFound || value.holderAcceptance !== undefined)) {
+    throw new MajikTicketValidationError(
+      "Bearer tickets cannot contain holder-acceptance proofs.",
+      "proofs.holderAcceptance",
+      MAJIK_TICKET_ERROR.INVALID_POLICY,
+    );
+  } else if (value.holderAcceptance !== undefined) {
+    validateOpaqueArtifact(value.holderAcceptance, "proofs.holderAcceptance");
   }
 }
