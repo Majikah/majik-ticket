@@ -84,7 +84,9 @@ Coordinates the V1 issuance lifecycle through `MajikTicketIssuanceCoordinator` (
 
 ### Verifier
 
-Uses independently supplied trust configuration and context. It verifies the ticket authority, issuer, staff signers, required algorithms, holder proofs, envelope seal, and finalization attestation; evaluates time and profile rules; and reports trust-data freshness. It does not update redemption state.
+`MajikTicketVerificationService` is the concrete MJKTIX V1 consumer verifier behind the `MajikTicketVerifier` port façade. It rebuilds the canonical payload / SHA3-512 digest, verifies authority, issuer, required staff and bound-holder records against independently resolved public keys, checks exact algorithm policy, validates the V2 envelope seal and issuer policy commitment, and verifies the separate authority finalization attestation. It then evaluates issuance / not-before / expiry, locally cached status, authenticated authority-context revisions, and optional profile / caller context. It performs no network or redemption-store I/O. Missing or stale evidence is indeterminate; a parsed document remains unverified until this service returns `valid`.
+
+The verifier deliberately consumes trust assertions through adapters. The host must authenticate the authority roster, holder identity, status / revocation evidence, and authority-context chain. The SDK recomputes roster digests and validates references but does not implement the authority's root trust store, manifest-signature policy, or key lifecycle.
 
 ### Redeemer
 
@@ -133,11 +135,13 @@ The signed usage policy is immutable. Actual redemptions are recorded separately
 
 ## 7. Offline verification and redemption
 
-Offline verification uses the ticket, authority trust anchor, authenticated roster / manifest, and any locally cached status / revocation evidence. It does not depend on remote APIs.
+Phase 4 verification uses the ticket, independent local authority trust, the exact authenticated roster snapshot pinned by the ticket, current locally cached status / revocation evidence, and any referenced authority context. The verifier implementation performs no network requests. Each resolver must be backed by local material for a deployment to operate offline; the host is responsible for validating authority signatures, root transitions, current status, and revision-chain authenticity. Missing or stale data yields `indeterminate`, not a successful verification.
+
+The time check uses an injected clock. Clock-skew tolerance defaults to zero and is explicitly bounded to five minutes. The verifier checks ticket issuance, not-before, and mandatory expiry, and rejects signer, seal, and attestation timestamps too far ahead of the verifier clock.
 
 Offline redemption adds state. A local store can prevent duplicate use on that device or among scanners sharing that store. Independent disconnected stores cannot coordinate a global count. The API and CLI must report the coordination scope and avoid implying otherwise.
 
-Optional cloud synchronization can exchange authority manifests, status records, redemption receipts, and ledger deltas. It is an adapter layered above the core and must define conflict handling, receipt deduplication, and stale-state behavior.
+Optional synchronization can exchange authority manifests, status records, authority-context amendments, redemption receipts, and ledger deltas. It is an adapter layered above the core and must define conflict handling, receipt deduplication, rollback protection, and stale-state behavior.
 
 ## 8. Authority-context updates and event rescheduling
 

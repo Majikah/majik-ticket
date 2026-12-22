@@ -1,56 +1,100 @@
-# MajikTicket API Reference — Phase 1
+# MajikTicket API Reference — V1 Issuance and Phase 4 Verification
 
-**Status:** Phase 1 contract scaffold. This reference describes the TypeScript surface delivered by the scaffold; it does not claim that CBOR parsing, signing, cryptographic verification, or persistent storage adapters are implemented.
+**Status:** The V1 document / issuance surface and the Phase 4 consumer-side verifier are implemented. The verifier is offline-capable when its injected trust, roster, status, context, and eligibility adapters use locally provisioned data. This reference does not claim a concrete authority root-trust store, manifest-signature lifecycle, durable redemption database, or operational CLI handlers.
 
 ## Public entry point
 
-Import `MajikTicket` from the package root. It is the protocol-aware orchestrator, not the immutable ticket document value.
+Import `MajikTicket` from `@majikah/majik-ticket`. The orchestrator parses the declared format / protocol / container version through one exact handler and never retries another version after failure.
 
 ```ts
-import { MajikTicket } from "majik-ticket";
+import {
+  MajikTicket,
+  MajikTicketVerifier,
+  MajikTicketVerificationService,
+} from "@majikah/majik-ticket";
 
-const sdk = new MajikTicket();
-const draft = sdk.createDraft(input);
-const protocol = sdk.detectProtocol({
-  format: "MJKTIX",
-  protocolVersion: 1
+const implementation = new MajikTicketVerificationService({
+  trustResolver,                // provisioned independently of ticket bytes
+  rosterResolver,               // authenticates the pinned authority roster
+  statusResolver,               // reads authenticated local status / revocation data
+  holderSignerResolver,         // needed for bound-holder acceptance proofs
+  authorityContextResolver,     // needed when ticket pins mutable authority context
+  eligibilityEvaluator,         // needed for profile / gate / venue constraints
+  clock,                        // use a protected local clock in production
+  clockSkewToleranceMs: 30_000, // optional; hard maximum is five minutes
 });
+
+const sdk = new MajikTicket({
+  verifier: new MajikTicketVerifier(implementation),
+});
+
+const ticket = sdk.parse(ticketBytes); // parsing leaves the document unverified
+const result = await sdk.verifier.verify(ticket, {
+  profileContext: { gateId: "main-gate" },
+  // Required for a bound-holder ticket. This must come from an authenticated
+  // presenter identity, not from an untrusted ticket or request field.
+  holderPublicKeyFingerprint: presenterFingerprint,
+});
+
+if (result.status === "valid") {
+  // Authentic and eligible at the verification instant; not yet redeemed.
+}
 ```
 
-The orchestrator owns a profile registry, protocol registry, dispatcher, draft factory, issuer façade, and verifier façade. A store-backed redeemer may be injected. It reads the declared format/version and delegates to exactly one registered handler. Unknown versions fail closed; a parse error is never retried using another protocol.
+`MajikTicketVerifier` remains a small `TicketVerifierPort` façade. When no implementation is supplied it rejects with `OperationNotImplementedError`; it never fabricates a result. `MajikTicketVerificationService` is the concrete MJKTIX V1 implementation.
 
-The Phase 1 V1 handler recognizes the structured MJKTIX header but deliberately throws `OPERATION_NOT_IMPLEMENTED` for parse/serialize until Phase 2 implements the V1 schema and deterministic-CBOR boundary. Raw binary header detection is also Phase 2 work.
+## Verification pipeline
+
+The Phase 4 service performs these checks without performing network I/O itself:
+
+1. Require the supported `MJKTIX` V1 document and a finalized proof bundle.
+2. Rebuild the normative canonical V1 payload and its SHA3-512 `MajikHash` digest.
+3. Validate proof structure, exact role / purpose / signer bindings, required algorithm set, and holder policy.
+4. Validate the Majik Signature V2 envelope seal and issuer-authenticated envelope-policy integrity.
+5. Resolve the authority from independently provisioned trust and obtain the exact authenticated roster version / digest pinned by the ticket.
+6. Resolve each authority, issuer, staff, and (when present) holder signer descriptor; verify every signature record with Majik Signature against the exact expected public-key set.
+7. Rebuild and cryptographically verify the separate authority finalization attestation over the canonical ticket context and exact sealed envelope.
+8. Enforce signed issuance / not-before / expiry times using the injected clock and bounded skew tolerance.
+9. Require current authenticated status / revocation evidence. Missing or stale status is `indeterminate`, never implicitly active.
+10. Resolve pinned authority-context revisions and run caller / profile eligibility checks when the ticket requires them.
+
+The finalization-attestation and signer-purpose transcript builders are shared with issuance so the signer and verifier use one canonical implementation for each transcript.
+
+## Required infrastructure ports
+
+- `TrustResolver`: returns authority and signer identities from independent local trust. It must never trust a key merely because the ticket contains it.
+- `AuthoritySignerRosterResolver`: returns `authenticated` only after the host has validated the authority's roster signature and key-transition chain against its trust anchor. MajikTicket recomputes the normalized roster digest and checks the ticket-pinned version.
+- `TicketStatusResolver`: returns `active` or `revoked` only after the host has authenticated the status evidence using independently provisioned authority trust. `missing`, `stale`, and `invalid` remain explicit outcomes.
+- `HolderSignerResolver`: resolves the holder's public identity separately from authority staff / issuer trust. A bound-holder presentation also requires an authenticated `holderPublicKeyFingerprint` in the verification context.
+- `AuthorityContextResolver`: authenticates the append-only authority-context revision chain and reports `current`, `stale`, `missing`, `incomplete`, `forked`, or `invalid`. A `current` result is a host trust assertion; the SDK also checks the ticket reference, revision, digest (when the exact revision is pinned), and effective timestamp.
+- `TicketEligibilityEvaluator`: evaluates profile-specific or caller-supplied context such as event status, gate, venue, route, queue, or resource constraints. A required evaluation with no configured evaluator is `indeterminate`.
+- `ClockProvider`: supplies verification time. `clockSkewToleranceMs` defaults to zero and is capped at 300,000 ms. Verification time always comes from the injected ClockProvider (or the default system clock). Tests should inject a fixed clock rather than passing a caller-controlled timestamp.
+
+The core verifier performs no fetch, HTTP, synchronization, or database operation. A deployment can remain offline only if all resolver implementations use local material. The SDK cannot prove that the host actually authenticated a resolver result; that is the integration's security contract.
+
+## Verification results
+
+`TicketVerificationResult` is a discriminated union:
+
+- `valid`: the supported proof bundle is cryptographically valid and current required status / context / eligibility checks succeeded. It does **not** prove the ticket has an unused redemption allowance.
+- `invalid`: malformed or cryptographically inconsistent proofs, invalid context, or a forked authority-context chain.
+- `ineligible`: the presented holder or caller context does not satisfy the signed / application policy.
+- `expired` / `not-yet-valid`: signed business-time boundaries are not currently satisfied.
+- `revoked`: current authenticated status evidence says the ticket has been revoked.
+- `untrusted`: authority or signer identity cannot be trusted under the provisioned local trust policy.
+- `policy-incomplete`: required signer roles or authorization requirements are not satisfied.
+- `indeterminate`: current trust, status, authority context, holder identity, or profile eligibility cannot be established from available local evidence.
+
+Every failure is non-eligible. A verifier must not convert `indeterminate` into a pass. The redeemer remains a separate operation that consumes a valid result and delegates atomic usage accounting to a `RedemptionStore`.
 
 ## Domain values and profile views
 
-- `MajikTicketDraft` is a validated unsigned request. Its UUIDv4 `ticketId` is assigned before signing.
-- `MajikTicketDocument` is an immutable parsed logical document and is always marked unverified.
-- `FinalizedTicket` requires a structurally complete proof bundle, including distinct authority/issuer proof references and an authority-bound finalization-attestation reference; it is not trusted until cryptographic verification succeeds.
-- `EventTicket`, `QueueTicket`, `BoardingPass`, `ReservationTicket`, `ClaimTicket`, and `AccessPass` are typed subclasses of the same document model.
-- `TicketProfileRegistry` validates known built-in and application-defined profile/version pairs. Unknown critical profiles fail closed.
+- `MajikTicketDraft` is validated unsigned input with a generated UUIDv4 ticket ID.
+- `MajikTicketDocument` is an immutable parsed logical document and remains unverified until the verifier returns `valid`.
+- `FinalizedTicket` requires a structurally complete proof bundle but is not trusted solely because it was successfully parsed.
+- `EventTicket`, `QueueTicket`, `BoardingPass`, `ReservationTicket`, `ClaimTicket`, and `AccessPass` are typed views of the same document model.
+- `TicketProfileRegistry` validates known built-in and application-defined profile / version pairs.
 
-Event-specific `eventId` and `scheduleRevisionAtIssue` remain in the EventTicket profile. Live schedule context is resolved through the generic `AuthorityContextResolver`; MajikTicket does not import MajikEvent.
+## Errors and CLI
 
-## Identity and digest contracts
-
-`EventId`, `TicketId`, and `RedemptionId` are UUIDv4-branded values. `AuthorityId`, `IssuerId`, `SignerId`, authority key IDs, and verifier IDs are separate opaque types. The default identifier provider uses Web Crypto only; an injected random-byte source is available for deterministic tests.
-
-Digest values are `MajikHash` instances from `@majikah/majik-signature`. The initial helper and validators select `hash:sha3-512` explicitly. MajikTicket adds no hash registry and does not reinterpret `MajikKey.fingerprint`.
-
-## Services and provider ports
-
-- `MajikTicketFactory` creates validated drafts and assigns the ticket UUID before signatures.
-- `MajikTicketIssuer` delegates issuance/signature collection/finalization to an injected `TicketIssuerPort`.
-- `MajikTicketVerifier` delegates stateless trust/signature/context verification to an injected `TicketVerifierPort`.
-- `MajikTicketRedeemer` requires a valid verification result for the exact ticket and then calls the injected atomic `RedemptionStore`.
-- `TicketAuthorityProvider`, `SignerProvider`, `TrustResolver`, `AuthorityContextResolver`, `ClockProvider`, and `RedemptionStore` are infrastructure ports.
-
-No provider contract accepts or returns private-key bytes. The library does not include a concrete Majik Key signer, trust store, clock service, or redemption database in Phase 1.
-
-## Errors and results
-
-The public `MajikTicketError` hierarchy exposes stable codes. Verification is a discriminated union of valid, invalid, expired, not-yet-valid, revoked, untrusted, policy-incomplete, and indeterminate outcomes. Redemption is a separate discriminated result; it cannot be reached with a failed verification result through the typed redeemer API.
-
-## CLI shell
-
-The `majiktix` and `majik-ticket` executable aliases use Commander and route to injected handlers. When a handler is absent, the CLI emits a JSON `not_implemented` outcome and exit code 3. It does not create output files or claim that an operation succeeded.
+`MajikTicketError` exposes stable library error codes. `mjktix` and `majik-ticket` are Commander command shells that require injected handlers; missing handlers return a JSON `not_implemented` outcome and exit code 3. Operational CLI verification is not included in Phase 4.

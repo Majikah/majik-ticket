@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phase 0 and Phase 1 complete; Phase 2 V1 implementation candidate maintainer-validated on the declared Node.js runtime; Phase 3 V1 issuance coordinator implemented through PR #20; consumer verification and authority trust/key lifecycle remain open  
+**Status:** Phases 0–3 delivered; Phase 2 V1 implementation candidate maintainer-validated on Node.js >=22.12.0; Phase 3 issuance coordinator delivered through PR #20; Phase 4 offline verifier and eligibility evaluation implemented in the current review PR pending maintainer validation. Phase 5 durable redemption, Phase 6 concrete authority trust/key lifecycle, and Phase 7 CLI/security hardening remain open  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix
@@ -181,11 +181,19 @@ Every finalized ticket requires:
 5. A Majik Signature envelope seal after all required signatures are collected.
 6. A separate authority-signed finalization attestation over the exact sealed envelope and ticket context.
 
-The authority policy chooses the exact supported algorithm set. The initial proposal uses one exact authority-selected set for every required signer, avoiding ambiguity between signers. Every required signer must complete every algorithm in that set. Unsupported or partially satisfied sets fail closed. The exact Majik Signature V2 envelope contract, signer ordering, and algorithm identifiers must be verified against the SDK version targeted by implementation.
+The authority policy chooses the exact supported algorithm set. The initial proposal uses one exact authority-selected set for every required signer, avoiding ambiguity between signers. Every required signer must complete every algorithm in that set. Unsupported or partially satisfied sets fail closed. The implementation uses Majik Signature V2's public APIs for envelope policy, record signing, seal verification, and signature verification. The V1 verifier enforces the same exact algorithm set and signer roles used during issuance.
 
-The ticket's validity.expiresAt is the authoritative business-expiration rule. Majik Signature's per-signature validUntil is a separate cryptographic-validity bound. The proposed invariant is that every required signature remains cryptographically valid at least through the ticket's business expiry; a longer signature-validity period may be used for audit verification, but it never extends the ticket's redemption window. This mapping must be confirmed against Majik Signature's actual verification semantics before the wire format is frozen.
+The ticket's validity.expiresAt is the authoritative business-expiration rule. Majik Signature's per-signature validUntil is a separate cryptographic-validity bound. The implemented V1 invariant is stricter: every required signer record and finalization attestation has validUntil exactly equal to the ticket's expiresAt. Consumer verification evaluates cryptographic record validity at the ticket boundary separately from the business expiry result; a valid signature never extends the ticket's redemption window.
 
 A seal is an integrity commitment, not a digital signature, not key authorization, and not physical write protection. The separate authority finalization attestation binds the exact sealed envelope so that replacing the envelope and recomputing its seal is detectable.
+
+## 5.1 Consumer verification and eligibility (Phase 4)
+
+The consumer verifier is a separate stateless service. It rebuilds the canonical V1 payload and digest, resolves authority and signer descriptors from independent trust configuration, verifies all required Majik Signature V2 records, checks exact signer roles / purposes / algorithm sets, validates the envelope seal and authority finalization attestation, and evaluates signed time, current status, authority context, holder binding, and caller / profile eligibility.
+
+The verifier performs no network I/O. Hosts supply local resolver adapters for authority trust, authenticated rosters, ticket status / revocation, holder identity, authority context, and application-specific eligibility. Missing or stale evidence is indeterminate, never an implicit pass. A successful verification is not a redemption receipt and does not establish that a single-use or limited-use ticket remains unused.
+
+The Phase 4 implementation is delivered in the consolidated review PR. Concrete trust-anchor provisioning, roster signature validation and key transitions, signer delegation / retirement / compromise, and signed status distribution remain host / Phase 6 responsibilities. Durable atomic redemption remains Phase 5.
 
 ## 6. Protocol and file-format baseline
 

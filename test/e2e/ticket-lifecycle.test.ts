@@ -7,6 +7,7 @@ import {
 import type { TicketHolderPolicy } from "../../src/domain/policy.js";
 import type { TicketSignerIdentity } from "../../src/domain/types.js";
 import type { TicketUsagePolicy } from "../../src/domain/validity.js";
+import type { AuthorityContextReference } from "../../src/domain/types.js";
 import {
   EventTicket,
   FinalizedTicket,
@@ -36,17 +37,22 @@ import type {
   RedemptionStore,
 } from "../../src/ports/redemption-store.js";
 import type { TrustResolver } from "../../src/ports/trust.js";
+import type { TicketStatusResolver } from "../../src/ports/ticket-status.js";
+import type { AuthorityContextResolver } from "../../src/ports/authority-context.js";
+import type { TicketEligibilityEvaluator } from "../../src/ports/eligibility.js";
 import type {
   FailedTicketVerificationResult,
   TicketVerificationResult,
   ValidTicketVerificationResult,
+  TicketAuthorizationResult,
 } from "../../src/domain/results.js";
 import { MajikTicket } from "../../src/majik-ticket.js";
 import { MajikTicketFactory } from "../../src/services/factory.js";
 import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
 import { MajikTicketIssuer } from "../../src/services/issuer.js";
 import { MajikTicketRedeemer } from "../../src/services/redeemer.js";
-import { MajikTicketVerifier } from "../../src/services/verifier.js";
+import { MajikTicketVerifier, MajikTicketVerificationService, MAX_TICKET_CLOCK_SKEW_TOLERANCE_MS } from "../../src/services/verifier.js";
+import type { MajikTicketVerificationServiceOptions } from "../../src/services/verifier.js";
 import type { TicketVerifierPort } from "../../src/services/verifier.js";
 
 const PASSPHRASE = "MajikTicket-E2E-Test-Only!";
@@ -62,21 +68,26 @@ const STAFF_SIGNER_ID = parseSignerId("e2e-staff-signer");
 const AUTHORITY_KEY_ID = parseAuthorityKeyId("e2e-authority-key");
 const ISSUER_KEY_ID = parseAuthorityKeyId("e2e-issuer-key");
 const STAFF_KEY_ID = parseAuthorityKeyId("e2e-staff-key");
+const HOLDER_SIGNER_ID = parseSignerId("e2e-holder-signer");
+const HOLDER_KEY_ID = parseAuthorityKeyId("e2e-holder-key");
 
 let authorityKey: MajikKey | undefined;
 let issuerKey: MajikKey | undefined;
 let staffKey: MajikKey | undefined;
+let holderKey: MajikKey | undefined;
 
 beforeAll(async () => {
   const mnemonics = await Promise.all([
     MajikKey.generateMnemonic(128, "en"),
     MajikKey.generateMnemonic(128, "en"),
     MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
   ]);
-  [authorityKey, issuerKey, staffKey] = await Promise.all([
+  [authorityKey, issuerKey, staffKey, holderKey] = await Promise.all([
     MajikKey.create(mnemonics[0]!, PASSPHRASE, "MajikTicket E2E authority"),
     MajikKey.create(mnemonics[1]!, PASSPHRASE, "MajikTicket E2E issuer"),
     MajikKey.create(mnemonics[2]!, PASSPHRASE, "MajikTicket E2E staff"),
+    MajikKey.create(mnemonics[3]!, PASSPHRASE, "MajikTicket E2E holder"),
   ]);
 });
 
@@ -84,6 +95,7 @@ afterAll(() => {
   authorityKey?.lock();
   issuerKey?.lock();
   staffKey?.lock();
+  holderKey?.lock();
 });
 
 interface LifecycleHarnessOptions {
@@ -92,6 +104,7 @@ interface LifecycleHarnessOptions {
   readonly notBefore?: string;
   readonly usage?: TicketUsagePolicy;
   readonly holderPolicy?: TicketHolderPolicy;
+  readonly authorityContext?: AuthorityContextReference;
 }
 
 async function createHarness(options: LifecycleHarnessOptions = {}) {
@@ -127,6 +140,14 @@ async function createHarness(options: LifecycleHarnessOptions = {}) {
         role: "staff",
         key: staffKey!,
         algorithms: REQUIRED_ALGORITHMS,
+      },
+      {
+        signerId: HOLDER_SIGNER_ID,
+        keyId: HOLDER_KEY_ID,
+        role: "holder",
+        key: holderKey!,
+        algorithms: REQUIRED_ALGORITHMS,
+        holderRef: "e2e-holder",
       },
     ] satisfies MajikKeySignerBinding[],
     authorities: [{ authorityId: AUTHORITY_ID, signerId: AUTHORITY_SIGNER_ID }],
@@ -214,6 +235,7 @@ async function createHarness(options: LifecycleHarnessOptions = {}) {
         : { mode: "none" },
     },
     ...(options.holderPolicy !== undefined ? { holderPolicy: options.holderPolicy } : {}),
+    ...(options.authorityContext !== undefined ? { authorityContext: options.authorityContext } : {}),
     extensions: [{
       namespace: "example.majikah.e2e",
       name: "fixture",
@@ -223,7 +245,35 @@ async function createHarness(options: LifecycleHarnessOptions = {}) {
     }],
   });
 
-  return { sdk, draft, clock, setNow, provider, coordinator };
+  return { sdk, draft, clock, setNow, provider, coordinator, roster, trustResolver };
+}
+
+
+function createOfflineVerifier(
+  harness: Awaited<ReturnType<typeof createHarness>>,
+  overrides: Partial<MajikTicketVerificationServiceOptions> = {},
+): MajikTicketVerificationService {
+  const statusResolver: TicketStatusResolver = overrides.statusResolver ?? {
+    resolveStatus: async (authorityId, ticketId, now) => ({
+      status: "active",
+      authorityId,
+      ticketId,
+      statusVersion: "e2e-status-v1",
+      checkedAt: now,
+      validUntil: "2028-01-01T00:00:00.000Z",
+    }),
+  };
+  const rosterResolver = overrides.rosterResolver ?? {
+    resolveRoster: async () => ({ status: "authenticated" as const, roster: harness.roster }),
+  };
+  return new MajikTicketVerificationService({
+    trustResolver: harness.trustResolver,
+    rosterResolver,
+    statusResolver,
+    holderSignerResolver: harness.provider,
+    clock: harness.clock,
+    ...overrides,
+  });
 }
 
 async function issueCompleteTicket(options: LifecycleHarnessOptions = {}) {
@@ -476,6 +526,221 @@ describe("MajikTicket lifecycle E2E", () => {
     await expect(sdk.issuer.finalize(complete)).rejects.toMatchObject({
       code: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
     });
+  });
+
+
+  it("bounds verifier clock-skew configuration to five minutes", async () => {
+    const harness = await createHarness();
+    const options = {
+      trustResolver: harness.trustResolver,
+      rosterResolver: { resolveRoster: async () => ({ status: "authenticated" as const, roster: harness.roster }) },
+      statusResolver: {
+        resolveStatus: async (authorityId: typeof AUTHORITY_ID, ticketId: ReturnType<typeof parseTicketId>, now: string) => ({
+          status: "active" as const,
+          authorityId,
+          ticketId,
+          statusVersion: "e2e-status-v1",
+          checkedAt: now,
+          validUntil: "2028-01-01T00:00:00.000Z",
+        }),
+      },
+    };
+    expect(MAX_TICKET_CLOCK_SKEW_TOLERANCE_MS).toBe(300_000);
+    expect(() => new MajikTicketVerificationService({
+      ...options,
+      clockSkewToleranceMs: MAX_TICKET_CLOCK_SKEW_TOLERANCE_MS + 1,
+    })).toThrow(RangeError);
+  });
+
+  it("cryptographically verifies the canonical payload, exact signer policy, seal, and authority attestation offline", async () => {
+    const harness = await issueCompleteTicket({ staffMode: "explicit" });
+    const verifier = createOfflineVerifier(harness);
+    const result = await verifier.verify(harness.ticket);
+
+    expect(result).toMatchObject({
+      status: "valid",
+      eligible: true,
+      ticketId: harness.ticket.ticketId,
+      authorityTrusted: true,
+      contextFreshness: "current",
+    });
+    if (result.status === "valid") {
+      expect(result.satisfiedPurposes).toEqual([
+        "staff-cosign",
+        "ticket-authority",
+        "ticket-issuer",
+      ]);
+    }
+  });
+
+  it("rejects a changed signed claim even when the original sealed proof bundle is retained", async () => {
+    const harness = await issueCompleteTicket();
+    const changed = new FinalizedTicket({
+      ...harness.ticket.toData(),
+      profileData: { ...harness.ticket.profileData, admissionClass: "vip" },
+    } as never);
+    const result = await createOfflineVerifier(harness).verify(changed);
+    expect(result).toMatchObject({
+      status: "invalid",
+      eligible: false,
+      reasonCode: MAJIK_TICKET_ERROR.INVALID_SIGNATURE,
+    });
+  });
+
+  it("evaluates not-before and mandatory expiry boundaries with the injected clock", async () => {
+    const future = await issueCompleteTicket({ notBefore: "2026-12-24T00:00:00.000Z" });
+    const notYetValid = await createOfflineVerifier(future).verify(future.ticket);
+    expect(notYetValid.status).toBe("not-yet-valid");
+
+    const expired = await issueCompleteTicket();
+    expired.setNow(EXPIRES_AT);
+    const expiredResult = await createOfflineVerifier(expired).verify(expired.ticket);
+    expect(expiredResult.status).toBe("expired");
+
+    const futureDatedProof = await issueCompleteTicket();
+    futureDatedProof.setNow(new Date(Date.parse(INITIAL_NOW) - 10 * 60 * 1000).toISOString());
+    const beyondSkew = await createOfflineVerifier(futureDatedProof, {
+      clockSkewToleranceMs: MAX_TICKET_CLOCK_SKEW_TOLERANCE_MS,
+    }).verify(futureDatedProof.ticket);
+    expect(beyondSkew).toMatchObject({
+      status: "invalid",
+      reasonCode: MAJIK_TICKET_ERROR.INVALID_SIGNATURE,
+    });
+  });
+
+  it("fails closed on revoked, stale, and missing offline ticket-status evidence", async () => {
+    const harness = await issueCompleteTicket();
+    const revokedResolver: TicketStatusResolver = {
+      resolveStatus: async (authorityId, ticketId, now) => ({
+        status: "revoked", authorityId, ticketId, statusVersion: "status-v2",
+        checkedAt: now, validUntil: "2028-01-01T00:00:00.000Z",
+        revokedAt: "2026-12-22T07:00:00.000Z", reason: "Authority cancellation.",
+      }),
+    };
+    const revoked = await createOfflineVerifier(harness, { statusResolver: revokedResolver }).verify(harness.ticket);
+    expect(revoked).toMatchObject({ status: "revoked", eligible: false, reasonCode: MAJIK_TICKET_ERROR.TICKET_REVOKED });
+
+    const staleResolver: TicketStatusResolver = {
+      resolveStatus: async () => ({ status: "stale", reason: "The local status bundle has expired." }),
+    };
+    const stale = await createOfflineVerifier(harness, { statusResolver: staleResolver }).verify(harness.ticket);
+    expect(stale).toMatchObject({ status: "indeterminate", eligible: false, contextFreshness: "stale" });
+
+    const missingResolver: TicketStatusResolver = {
+      resolveStatus: async () => ({ status: "missing", reason: "No status evidence is provisioned." }),
+    };
+    const missing = await createOfflineVerifier(harness, { statusResolver: missingResolver }).verify(harness.ticket);
+    expect(missing).toMatchObject({ status: "indeterminate", eligible: false, contextFreshness: "missing" });
+
+    const invalidResolver: TicketStatusResolver = {
+      resolveStatus: async () => ({ status: "invalid", reason: "The cached status signature did not verify." }),
+    };
+    const invalid = await createOfflineVerifier(harness, { statusResolver: invalidResolver }).verify(harness.ticket);
+    expect(invalid).toMatchObject({ status: "invalid", eligible: false, reasonCode: MAJIK_TICKET_ERROR.INVALID_TICKET });
+
+    const unavailableResolver: TicketStatusResolver = {
+      resolveStatus: async () => { throw new Error("Local status storage is unavailable."); },
+    };
+    const unavailable = await createOfflineVerifier(harness, { statusResolver: unavailableResolver }).verify(harness.ticket);
+    expect(unavailable).toMatchObject({ status: "indeterminate", eligible: false, reasonCode: MAJIK_TICKET_ERROR.PROVIDER_UNAVAILABLE });
+  });
+
+  it("requires authenticated presenter identity for bound-holder tickets and verifies holder acceptance", async () => {
+    const holderPolicy: TicketHolderPolicy = {
+      mode: "bound",
+      holderRef: "e2e-holder",
+      publicKeyFingerprint: holderKey!.fingerprint,
+      acceptance: "required",
+    };
+    const harness = await issueCompleteTicket({ holderPolicy });
+    const verifier = createOfflineVerifier(harness);
+
+    const withoutHolder = await verifier.verify(harness.ticket);
+    expect(withoutHolder).toMatchObject({ status: "indeterminate", contextFreshness: "missing" });
+
+    const wrongHolder = await verifier.verify(harness.ticket, {
+      holderPublicKeyFingerprint: staffKey!.fingerprint,
+    });
+    expect(wrongHolder).toMatchObject({ status: "ineligible", reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE });
+
+    const correctHolder = await verifier.verify(harness.ticket, {
+      holderPublicKeyFingerprint: holderKey!.fingerprint,
+    });
+    expect(correctHolder.status).toBe("valid");
+  });
+
+  it("evaluates independently resolved authority context and application eligibility separately from crypto verification", async () => {
+    const reference: AuthorityContextReference = {
+      authorityId: AUTHORITY_ID,
+      profile: { id: "event-entry", version: 1 },
+      revision: 1,
+    };
+    const harness = await issueCompleteTicket({ authorityContext: reference });
+    const authorityContextResolver: AuthorityContextResolver = {
+      resolve: async (expected) => ({
+        status: "current",
+        snapshot: {
+          reference: expected,
+          freshness: "current",
+          issuedAt: "2026-12-21T00:00:00.000Z",
+          effectiveAt: "2026-12-21T00:00:00.000Z",
+          payload: { eventStatus: "scheduled", revision: 1 },
+        },
+      }),
+    };
+    const evaluator: TicketEligibilityEvaluator = {
+      evaluate: async (ticket, context): Promise<TicketAuthorizationResult> => ({
+        status: context.callerContext === "wrong-gate" ? "denied" : "authorized",
+        ticketId: ticket.ticketId,
+        ...(context.callerContext === "wrong-gate"
+          ? { reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE, reasons: ["Ticket is not valid for this gate."] }
+          : { reasons: ["Profile and gate constraints are satisfied."] }),
+      }),
+    };
+    const verifier = createOfflineVerifier(harness, { authorityContextResolver, eligibilityEvaluator: evaluator });
+
+    const authorized = await verifier.verify(harness.ticket, { profileContext: "main-gate" });
+    expect(authorized).toMatchObject({ status: "valid", contextFreshness: "current" });
+    const denied = await verifier.verify(harness.ticket, { profileContext: "wrong-gate" });
+    expect(denied).toMatchObject({ status: "ineligible", reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE });
+
+    const forkedContextResolver: AuthorityContextResolver = {
+      resolve: async () => ({ status: "forked", reason: "Two authenticated successors claim the same authority-context revision." }),
+    };
+    const forked = await createOfflineVerifier(harness, {
+      authorityContextResolver: forkedContextResolver,
+      eligibilityEvaluator: evaluator,
+    }).verify(harness.ticket);
+    expect(forked).toMatchObject({ status: "invalid", reasonCode: MAJIK_TICKET_ERROR.AUTHORITY_CONTEXT_FORKED });
+
+    const missingContext = await createOfflineVerifier(harness, {
+      authorityContextResolver: { resolve: async () => ({ status: "missing", reason: "No local context revision is provisioned." }) },
+    }).verify(harness.ticket);
+    expect(missingContext).toMatchObject({ status: "indeterminate", contextFreshness: "missing" });
+
+    const incompleteContext = await createOfflineVerifier(harness, {
+      authorityContextResolver: { resolve: async () => ({ status: "incomplete", reason: "A successor revision is missing.", missingRevisions: [2] }) },
+    }).verify(harness.ticket);
+    expect(incompleteContext).toMatchObject({ status: "indeterminate", contextFreshness: "incomplete" });
+
+    const staleContext = await createOfflineVerifier(harness, {
+      authorityContextResolver: { resolve: async (expected) => ({
+        status: "stale",
+        snapshot: {
+          reference: expected,
+          freshness: "stale",
+          issuedAt: "2026-12-21T00:00:00.000Z",
+          effectiveAt: "2026-12-21T00:00:00.000Z",
+          payload: { eventStatus: "scheduled", revision: 1 },
+        },
+      }) },
+    }).verify(harness.ticket);
+    expect(staleContext).toMatchObject({ status: "indeterminate", contextFreshness: "stale" });
+
+    const invalidContext = await createOfflineVerifier(harness, {
+      authorityContextResolver: { resolve: async () => ({ status: "invalid", reason: "The context revision signature is invalid." }) },
+    }).verify(harness.ticket);
+    expect(invalidContext).toMatchObject({ status: "invalid" });
   });
 
   it("keeps consumer verification an explicit injected boundary and forwards expired outcomes", async () => {

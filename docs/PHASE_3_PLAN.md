@@ -101,7 +101,7 @@ A successfully created `FinalizedTicket` is immutable but remains `trustState: "
 ## 5. Deferred work and boundaries
 
 - Concrete authority trust-anchor provisioning, signed-roster verification, key transition, delegation, retirement, compromise, and revocation procedures: host integration / Phase 6.
-- Consumer-side authority/signer authenticity, finalization-attestation binding, holder proof-of-possession, eligibility, and trust freshness: Phase 4.
+- Consumer-side authority/signer authenticity, finalization-attestation binding, holder proof-of-possession, time eligibility, status freshness, authority-context resolution, and caller eligibility are implemented by the Phase 4 verification service in the current review PR.
 - Durable redemption state, atomic quotas, offline replay coordination, and multi-device concurrency: Phase 5.
 - Operational CLI issuance flows and application-specific workflow orchestration remain separate work.
 
