@@ -6,7 +6,7 @@ MajikTicket is being designed to create, issue, distribute, parse, verify, prese
 
 The canonical binary file extension is **.mjktix**.
 
-> **Project status: Phase 0 and Phase 1 are complete; Phase 2 is underway.** The typed TypeScript domain/API scaffold is implemented and locally validated. The MJKTIX V1 wire-contract candidate is being reviewed before deterministic-CBOR encoding and strict parsing are implemented. Cryptographic issuance, verification, durable redemption, and operational CLI workflows remain future phases.
+> **Project status: Phase 0 and Phase 1 are complete; Phase 2 implementation is in review.** The current V1 candidate includes the deterministic-CBOR core, strict binary mapping and version dispatch, JSON object/text normalization, JSON inspection output, and initial conformance vectors. Parsing remains distinct from cryptographic verification. Cryptographic issuance, trusted verification, durable redemption, and operational CLI workflows remain later phases.
 
 ## Design goals
 

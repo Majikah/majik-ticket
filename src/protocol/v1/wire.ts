@@ -329,8 +329,50 @@ function cborToJson(value: DeterministicCborValue, field: string, depth = 0): un
   invalid(field, field + " contains an unsupported CBOR value.", MAJIK_TICKET_ERROR.INVALID_CBOR);
 }
 
+function assertProfileV1Timestamps(
+  profile: TicketProfileDescriptor,
+  data: unknown,
+  field: string,
+): void {
+  if (!isPlainRecord(data)) invalid(field, field + " must be a plain object.");
+
+  const assertTimestamp = (value: unknown, timestampField: string): void => {
+    if (typeof value !== "string") {
+      invalid(timestampField, timestampField + " must be a canonical V1 timestamp.");
+    }
+    assertV1Timestamp(value, timestampField);
+  };
+  const assertWindow = (name: "claimWindow" | "accessWindow"): void => {
+    const window = data[name];
+    if (!isPlainRecord(window)) {
+      invalid(field + "." + name, field + "." + name + " must be an object.");
+    }
+    assertTimestamp(window.startsAt, field + "." + name + ".startsAt");
+    assertTimestamp(window.endsAt, field + "." + name + ".endsAt");
+  };
+
+  switch (profile.id) {
+    case TICKET_PROFILE_IDS.BOARDING:
+      assertTimestamp(data.departureAt, field + ".departureAt");
+      break;
+    case TICKET_PROFILE_IDS.RESERVATION:
+      assertTimestamp(data.startsAt, field + ".startsAt");
+      assertTimestamp(data.endsAt, field + ".endsAt");
+      break;
+    case TICKET_PROFILE_IDS.CLAIM:
+      assertWindow("claimWindow");
+      break;
+    case TICKET_PROFILE_IDS.ACCESS_PASS:
+      assertWindow("accessWindow");
+      break;
+    default:
+      break;
+  }
+}
+
 function profileDataToCbor(profile: TicketProfileDescriptor, data: unknown): StringMap {
   if (!isPlainRecord(data)) invalid("profileData", "profileData must be a plain object.");
+  assertProfileV1Timestamps(profile, data, "profileData");
   const output: StringMap = new Map();
   for (const key of Object.keys(data)) {
     const value = data[key];
@@ -364,6 +406,7 @@ function profileDataFromCbor(profile: TicketProfileDescriptor, value: unknown): 
       output[key] = cborToJson(child, "payload.profileData." + key);
     }
   }
+  assertProfileV1Timestamps(profile, output, "payload.profileData");
   return output;
 }
 
@@ -947,6 +990,15 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
     finalizationAttestation: { provider: "@majikah/majik-signature", version: 2, value: attestation },
     finalizationAttestationSigner: signer,
   };
+}
+
+/**
+ * Validate the V1 proof projections and embedded Majik Signature artifacts.
+ * This performs structural/seal consistency checks only; signer authenticity
+ * and authority trust remain the responsibility of the verification phase.
+ */
+export function validateMajikTicketV1ProofBundle(proofs: TicketProofBundle): void {
+  proofsToCbor(proofs);
 }
 
 function outerToCbor(data: TicketDocumentData, includeMetadata: boolean): CborMap {

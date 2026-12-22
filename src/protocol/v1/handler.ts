@@ -3,6 +3,7 @@ import type { MajikTicketDocument } from "../../domain/ticket-document.js";
 import { createDefaultTicketProfileRegistry } from "../../profiles/registry.js";
 import type { TicketProfileRegistry } from "../../profiles/registry.js";
 import { serializeMajikTicketV1, parseMajikTicketV1 } from "./wire.js";
+import { parseMajikTicketV1JSON, serializeMajikTicketV1JSON } from "./json.js";
 import type { TicketProtocolHandler } from "../types.js";
 import { MAJIK_TICKET_FORMAT } from "../types.js";
 
@@ -26,5 +27,13 @@ export class MajikTicketV1Protocol implements TicketProtocolHandler {
 
   serialize(document: MajikTicketDocument): Uint8Array {
     return serializeMajikTicketV1(document.toData(), this.#profiles);
+  }
+
+  parseJSON(input: unknown): MajikTicketDocument {
+    return parseMajikTicketV1JSON(input, this.#profiles);
+  }
+
+  serializeJSON(document: MajikTicketDocument): unknown {
+    return serializeMajikTicketV1JSON(document.toData(), this.#profiles);
   }
 }

@@ -30,7 +30,9 @@ export class TicketProtocolRegistry {
       !Number.isSafeInteger(handler.containerVersion) ||
       handler.containerVersion <= 0 ||
       typeof handler.parse !== "function" ||
-      typeof handler.serialize !== "function"
+      typeof handler.serialize !== "function" ||
+      (handler.parseJSON !== undefined && typeof handler.parseJSON !== "function") ||
+      (handler.serializeJSON !== undefined && typeof handler.serializeJSON !== "function")
     ) {
       throw new MajikTicketError(
         MAJIK_TICKET_ERROR.INVALID_TICKET,
@@ -49,8 +51,10 @@ export class TicketProtocolRegistry {
       format: handler.format,
       version: handler.version,
       containerVersion: handler.containerVersion,
-      parse: handler.parse,
-      serialize: handler.serialize,
+      parse: handler.parse.bind(handler),
+      serialize: handler.serialize.bind(handler),
+      ...(handler.parseJSON ? { parseJSON: handler.parseJSON.bind(handler) } : {}),
+      ...(handler.serializeJSON ? { serializeJSON: handler.serializeJSON.bind(handler) } : {}),
     }));
     return this;
   }

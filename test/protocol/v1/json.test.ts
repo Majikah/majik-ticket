@@ -1,0 +1,250 @@
+import { describe, expect, it } from "vitest";
+import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
+import { MajikTicket } from "../../../src/majik-ticket.js";
+import { buildCanonicalTicketPayloadBytes } from "../../../src/protocol/v1/wire.js";
+import { MAJIK_TICKET_ERROR, UnsupportedContainerVersionError, UnsupportedProtocolVersionError } from "../../../src/errors/errors.js";
+
+type TicketJsonInput = Record<string, unknown> & {
+  payload: Record<string, unknown>;
+};
+
+const makeJson = (): TicketJsonInput => ({
+  format: "MJKTIX",
+  protocolVersion: 1,
+  containerVersion: 1,
+  payload: {
+    ticketId: "123e4567-e89b-42d3-a456-426614174000",
+    authorityId: "authority-1",
+    issuerId: "issuer-1",
+    profile: { id: "event-entry", version: 1 },
+    validity: {
+      issuedAt: "2027-04-01T08:00:00.000Z",
+      expiresAt: "2027-04-01T18:00:00.000Z",
+    },
+    usage: { mode: "single" },
+    signingPolicy: {
+      authoritySignerId: "event-owner",
+      issuerSignerId: "box-office",
+      authorityKeyId: "authority-key",
+      issuerKeyId: "issuer-key",
+      roster: {
+        version: "roster-v1",
+        digest: MajikHash.digest("roster", HASH_ALGORITHM_ID.SHA3_512).toJSON(),
+      },
+      requiredAlgorithms: ["pq:ml-dsa-87", "classic:ed25519"],
+      staff: { mode: "none" },
+    },
+    holderPolicy: { mode: "bearer", acceptance: "none" },
+    profileData: {
+      scheduleRevisionAtIssue: 3,
+      eventId: "123e4567-e89b-42d3-a456-426614174001",
+    },
+    extensions: [],
+    transferPolicy: { mode: "non-transferable" },
+  },
+  metadata: { label: "Admission", counter: 4 },
+});
+
+describe("MJKTIX V1 JSON normalization", () => {
+  it("normalizes a JSON object into the shared immutable unverified ticket model", () => {
+    const sdk = new MajikTicket();
+    const document = sdk.parseJSON(makeJson());
+
+    expect(document.trustState).toBe("unverified");
+    expect(document.ticketId).toBe("123e4567-e89b-42d3-a456-426614174000");
+    expect(document.profile).toEqual({ id: "event-entry", version: 1, critical: true });
+    expect((document.profileData as unknown as { eventId: string }).eventId).toBe("123e4567-e89b-42d3-a456-426614174001");
+    expect(document.metadata).toEqual({ label: "Admission", counter: 4 });
+  });
+
+  it("round-trips the secondary JSON inspection shape without changing canonical payload bytes", () => {
+    const sdk = new MajikTicket();
+    const first = sdk.parseJSON(makeJson());
+    const json = sdk.serializeJSON(first) as TicketJsonInput;
+    const second = sdk.parseJSON(json);
+
+    expect(json.format).toBe("MJKTIX");
+    expect(json.payload.profile).toEqual({ id: "event-entry", version: 1, critical: true });
+    expect((json.payload.signingPolicy as Record<string, unknown>).roster).toEqual({
+      version: "roster-v1",
+      digest: MajikHash.digest("roster", HASH_ALGORITHM_ID.SHA3_512).toJSON(),
+    });
+    expect(buildCanonicalTicketPayloadBytes(second.toData())).toEqual(
+      buildCanonicalTicketPayloadBytes(first.toData()),
+    );
+  });
+
+  it("parses strict JSON text through the same normalizer", () => {
+    const sdk = new MajikTicket();
+    const encoded = JSON.stringify(makeJson());
+    expect(encoded).toBeDefined();
+    const document = sdk.parseJSONText(encoded!);
+    expect(buildCanonicalTicketPayloadBytes(document.toData())).toEqual(
+      buildCanonicalTicketPayloadBytes(sdk.parseJSON(makeJson()).toData()),
+    );
+  });
+
+  it("defaults omitted optional extension arrays to the canonical empty set", () => {
+    const sdk = new MajikTicket();
+    const input = makeJson();
+    delete input.payload.extensions;
+    const document = sdk.parseJSON(input);
+    expect(document.extensions).toEqual([]);
+    expect((sdk.serializeJSON(document) as TicketJsonInput).payload.extensions).toEqual([]);
+  });
+
+  it("normalizes unordered algorithm and extension sets", () => {
+    const input = makeJson();
+    input.payload.extensions = [
+      { namespace: "zeta", name: "last", critical: false, value: { enabled: true } },
+      { namespace: "alpha", name: "first", critical: false, value: 1 },
+    ];
+    const signingPolicy = input.payload.signingPolicy as Record<string, unknown>;
+    signingPolicy.staff = { mode: "explicit", requiredSignerIds: ["zeta-staff", "alpha-staff"] };
+    const sdk = new MajikTicket();
+    const document = sdk.parseJSON(input);
+    expect(document.extensions.map((extension) => extension.namespace)).toEqual(["alpha", "zeta"]);
+    expect(document.signingPolicy.requiredAlgorithms).toEqual([
+      "classic:ed25519",
+      "pq:ml-dsa-87",
+    ]);
+    expect(document.signingPolicy.staff).toEqual({
+      mode: "explicit",
+      requiredSignerIds: ["alpha-staff", "zeta-staff"],
+    });
+    const inspected = sdk.serializeJSON(document) as TicketJsonInput;
+    const inspectedPolicy = inspected.payload.signingPolicy as Record<string, unknown>;
+    expect(inspectedPolicy.requiredAlgorithms).toEqual(["classic:ed25519", "pq:ml-dsa-87"]);
+    expect(inspectedPolicy.staff).toEqual({
+      mode: "explicit",
+      requiredSignerIds: ["alpha-staff", "zeta-staff"],
+    });
+  });
+
+  it("keeps display metadata outside the canonical signed payload", () => {
+    const sdk = new MajikTicket();
+    const firstInput = makeJson();
+    const secondInput = makeJson();
+    secondInput.metadata = { label: "Changed display label", counter: 99 };
+
+    const first = sdk.parseJSON(firstInput);
+    const second = sdk.parseJSON(secondInput);
+    expect(buildCanonicalTicketPayloadBytes(second.toData())).toEqual(
+      buildCanonicalTicketPayloadBytes(first.toData()),
+    );
+    expect(second.metadata).not.toEqual(first.metadata);
+  });
+
+  it("rejects duplicate JSON object member names before materialization", () => {
+    const sdk = new MajikTicket();
+    const text = '{"format":"MJKTIX","\\u0066ormat":"MJKTIX","protocolVersion":1,"containerVersion":1,"payload":{}}';
+    expect(() => sdk.parseJSONText(text)).toThrow(
+      expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_JSON }),
+    );
+  });
+
+  it("rejects floating-point and exponent-form JSON numbers", () => {
+    const sdk = new MajikTicket();
+    const floatText = '{"format":"MJKTIX","protocolVersion":1,"containerVersion":1,"payload":{"amount":1.5}}';
+    const exponentText = '{"format":"MJKTIX","protocolVersion":1,"containerVersion":1,"payload":{"amount":1e3}}';
+    expect(() => sdk.parseJSONText(floatText)).toThrow(
+      expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_JSON }),
+    );
+    expect(() => sdk.parseJSONText(exponentText)).toThrow(
+      expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_JSON }),
+    );
+  });
+
+  it("rejects accessors, sparse arrays, and class instances without invoking getters", () => {
+    const sdk = new MajikTicket();
+    const accessorInput = makeJson();
+    let invoked = false;
+    Object.defineProperty(accessorInput.payload.profileData as object, "custom", {
+      enumerable: true,
+      get() {
+        invoked = true;
+        return "must not be read";
+      },
+    });
+    expect(() => sdk.parseJSON(accessorInput)).toThrow();
+    expect(invoked).toBe(false);
+
+    const sparseInput = makeJson();
+    const sparse = new Array(1);
+    (sparseInput.payload.profileData as Record<string, unknown>).custom = sparse;
+    expect(() => sdk.parseJSON(sparseInput)).toThrow();
+
+    const prototypeInput = makeJson();
+    prototypeInput.metadata = new Date();
+    expect(() => sdk.parseJSON(prototypeInput)).toThrow();
+  });
+
+  it("uses strict protocol and container dispatch for JSON documents", () => {
+    const sdk = new MajikTicket();
+    const protocolV2 = makeJson();
+    protocolV2.protocolVersion = 2;
+    expect(() => sdk.parseJSON(protocolV2)).toThrow(UnsupportedProtocolVersionError);
+
+    const containerV2 = makeJson();
+    containerV2.containerVersion = 2;
+    expect(() => sdk.parseJSON(containerV2)).toThrow(UnsupportedContainerVersionError);
+  });
+
+
+  it("requires millisecond UTC timestamps across every built-in timestamp-bearing profile", () => {
+    const sdk = new MajikTicket();
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ["boarding", {
+        carrierId: "carrier",
+        journeyId: "journey",
+        origin: "MNL",
+        destination: "CEB",
+        departureAt: "2027-04-01T08:00:00Z",
+      }],
+      ["reservation", {
+        resourceId: "resource",
+        startsAt: "2027-04-01T08:00:00Z",
+        endsAt: "2027-04-01T18:00:00.000Z",
+      }],
+      ["claim", {
+        itemRef: "item",
+        collectionLocation: "desk",
+        claimWindow: {
+          startsAt: "2027-04-01T08:00:00Z",
+          endsAt: "2027-04-01T18:00:00.000Z",
+        },
+      }],
+      ["access-pass", {
+        facilityId: "facility",
+        zoneIds: ["main"],
+        accessWindow: {
+          startsAt: "2027-04-01T08:00:00Z",
+          endsAt: "2027-04-01T18:00:00.000Z",
+        },
+      }],
+    ];
+
+    for (const [profileId, profileData] of cases) {
+      const input = makeJson();
+      input.payload.profile = { id: profileId, version: 1 };
+      input.payload.profileData = profileData;
+      expect(() => sdk.parseJSON(input)).toThrow();
+    }
+  });
+
+  it("rejects undeclared claims in built-in profile versions", () => {
+    const sdk = new MajikTicket();
+    const input = makeJson();
+    (input.payload.profileData as Record<string, unknown>).unregisteredClaim = "not part of event-entry v1";
+    expect(() => sdk.parseJSON(input)).toThrow(
+      expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_PROFILE_DATA }),
+    );
+  });
+
+  it("rejects unsupported object properties represented only by JavaScript undefined", () => {
+    const sdk = new MajikTicket();
+    const input = makeJson();
+    (input.payload.profileData as Record<string, unknown>).custom = undefined;
+    expect(() => sdk.parseJSON(input)).toThrow();
+  });
+});

@@ -7,7 +7,7 @@
 **Proposed current protocol:** MJKTIX V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 V1 wire-contract candidate. The logical document schema, CBOR map keys, canonical payload transcript, UUID/hash/timestamp mappings, Majik Signature artifact boundary, and parser ceilings are specified below for review. Codec implementation, conformance vectors, and cryptographic issuance/verification are not yet delivered; do not claim MJKTIX V1 implementation conformance.
+**Status:** Phase 2 implementation candidate. The V1 logical schema, deterministic-CBOR codec, binary mapper/dispatcher, JSON normalization, and initial conformance vectors are implemented in the SDK branch for maintainer validation. The full per-profile/policy golden-vector matrix and cryptographic issuance/verification are not complete. Do not claim full MJKTIX V1 conformance until the specification is frozen and the complete conformance suite passes.
 
 ## 1. Purpose and scope
 
@@ -283,9 +283,29 @@ A cancellation is a distinct authority-status update. It MUST NOT be represented
 
 JSON is a secondary authoring and inspection form. It may be used for unsigned drafts, diagnostic output, and tooling interoperability, but it is not the normative `.mjktix` file.
 
-JSON object key order has no signature meaning. JSON and CBOR inputs MUST normalize into the same validated typed model and use the same canonical payload builder. The mapper MUST reject accessors, sparse arrays, unsupported prototypes, duplicate logical fields after normalization, unsupported values, and values outside the V1 bounds.
+JSON object key order has no signature meaning. JSON and CBOR inputs MUST normalize into the same validated typed model and use the same canonical payload builder. The mapper MUST reject accessors, sparse arrays, unsupported prototypes, duplicate logical fields after normalization, unsupported values, and values outside the V1 bounds. Built-in profile validators MUST reject undeclared top-level and nested profile claims; application-defined profiles own their versioned claim schemas.
 
-`MajikHash` uses the SDK canonical JSON form `{ "alg": "hash:...", "hash": "lowercase-hex" }`. `EventId` and `TicketId` use canonical lowercase UUIDv4 strings. Security-relevant numeric fields use bounded safe integers; floating-point values are not permitted in V1 profile data, metadata, or extensions.
+`MajikHash` uses the SDK canonical JSON form `{ "alg": "hash:...", "hash": "lowercase-hex" }`. `EventId` and `TicketId` use canonical lowercase UUIDv4 strings. Every V1 timestamp, including built-in profile timestamps, uses canonical UTC ISO 8601 with exactly three millisecond digits and a trailing `Z`. Security-relevant numeric fields use bounded safe integers; floating-point and exponent-form numbers are not permitted in V1 profile data, metadata, or extensions.
+
+The JSON document envelope uses the same explicit version tuple as the binary form:
+
+```ts
+interface MajikTicketV1JSON {
+  format: "MJKTIX";
+  protocolVersion: 1;
+  containerVersion: 1;
+  payload: MajikTicketPayloadV1JSON;
+  proofs?: TicketProofBundleV1JSON;
+  metadata?: TicketMetadata;
+}
+```
+
+The `payload` uses the logical field names and shapes defined in §5. Digest values use canonical `MajikHash` JSON. The `proofs` object contains `signatureEnvelope` (Majik Signature V2 envelope JSON), `signerProofs`, `finalizationAttestation` (Majik Signature V2 record JSON), and `finalizationAttestationSigner`. The redundant `envelopeSeal` and `holderAcceptance` in-memory projections are derived from the embedded envelope and are not duplicated in JSON. Optional `metadata` remains display-only and is excluded from the canonical payload transcript.
+
+An unproved JSON document may omit `proofs` and remains an unverified logical document. It is not a finalized ticket and cannot be serialized as a normative `.mjktix` file. JSON inspection output does not establish cryptographic authenticity or trust.
+
+The SDK exposes `MajikTicket.parseJSON(object)`, `MajikTicket.parseJSONText(text)`, and `MajikTicket.serializeJSON(document)`. Use `parseJSONText` for untrusted JSON text: it detects duplicate member names (including escaped aliases) before object materialization and rejects floating-point/exponent numbers, unsupported values, and values outside the V1 limits. Once JSON has already been materialized as a JavaScript object, duplicate member names cannot be recovered; `parseJSON` instead rejects accessors, sparse arrays, unsupported prototypes, cycles, and non-JSON values. `serializeJSON` returns an inspection object; it is not the canonical signing transcript or the binary serialization. The JSON adapter normalizes set-like arrays and optional fields before constructing the shared domain model.
+
 
 ## 9. CBOR and .mjktix representation
 

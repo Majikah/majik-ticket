@@ -10,6 +10,7 @@ import { MajikTicketIssuer } from "./services/issuer.js";
 import { MajikTicketVerifier } from "./services/verifier.js";
 import { MajikTicketRedeemer } from "./services/redeemer.js";
 import type { MajikTicketDocument } from "./domain/ticket-document.js";
+import { parseStrictJsonText } from "./validation/strict-json.js";
 
 /** Construction options for the protocol-aware public MajikTicket façade. */
 export interface MajikTicketOptions {
@@ -94,6 +95,21 @@ export class MajikTicket {
   /** Parse one binary ticket using its exact format/protocol/container version tuple. */
   parse(input: Uint8Array | ArrayBuffer): Promise<MajikTicketDocument> {
     return this.#dispatcher.parse(input);
+  }
+
+  /** Parse a JSON-compatible ticket object through its exact V1 protocol/container tuple. */
+  parseJSON(input: unknown): MajikTicketDocument {
+    return this.#dispatcher.parseJSON(input);
+  }
+
+  /** Parse strict JSON text, rejecting duplicate object keys and unsupported JSON values. */
+  parseJSONText(text: string): MajikTicketDocument {
+    return this.#dispatcher.parseJSON(parseStrictJsonText(text));
+  }
+
+  /** Produce a JSON-compatible inspection object; this is not canonical .mjktix serialization. */
+  serializeJSON(document: MajikTicketDocument, containerVersion?: number): unknown {
+    return this.#dispatcher.serializeJSON(document, containerVersion);
   }
 
   /** Serialize through the document protocol and its sole registered container version. */
