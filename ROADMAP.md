@@ -27,7 +27,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Goal:** create the typed TypeScript library scaffold and stable responsibility boundaries before implementing CBOR or cryptographic operations.
 
-- [ ] Define ticket, event, issuer, staff signer, holder, profile, validity, usage, transfer, and extension types.
+- [ ] Define ticket, authority, event-profile, issuer, staff signer, holder, profile, validity, usage, transfer, and extension types.
 - [ ] Define immutable draft and ticket-value semantics.
 - [ ] Define root MajikTicket and typed profile extension / subclass strategy.
 - [ ] Define factory, issuer, verifier, redeemer, and profile-registry contracts.
@@ -65,13 +65,13 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Exit:** a V1 ticket document round-trips to one canonical CBOR representation and passes malformed-input and conformance suites.
 
-## Phase 3 — Event authority and multi-party ticket issuance
+## Phase 3 — Ticket authority and multi-party issuance
 
 **Goal:** issue finalized tickets with mandatory authority and issuer signatures plus policy-controlled co-signatures.
 
 - [ ] Implement Majik Key and Majik Signature adapters against verified SDK contracts.
 - [ ] Implement authority key references without exporting secret material.
-- [ ] Implement authenticated event signer-roster / policy resolution.
+- [ ] Implement authenticated authority signer-roster / policy resolution.
 - [ ] Implement ticket draft validation and issuer signing.
 - [ ] Enforce the mandatory authority signature on every ticket.
 - [ ] Enforce the distinct issuer signature.
@@ -122,13 +122,13 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Exit:** a coordinated local verifier cannot redeem beyond the allowed count, and its coordination boundary is explicit.
 
-## Phase 6 — Event manifests, trust lifecycle, and optional synchronization
+## Phase 6 — Authority manifests, trust lifecycle, and optional synchronization
 
-**Goal:** manage event authority, staff roster, key rotation, revocation, and multi-device operations.
+**Goal:** manage ticket authority, staff roster, key rotation, revocation, and multi-device operations.
 
 - [ ] Specify the authority manifest / trust-bundle format.
-- [ ] Define event-key generation, backup, rotation, compromise, recovery, and retirement.
-- [ ] Define event-signed staff enrollment, role changes, and signer removal.
+- [ ] Define authority-key generation, backup, rotation, compromise, recovery, and retirement.
+- [ ] Define authority-signed staff enrollment, role changes, and signer removal.
 - [ ] Define issuer delegation and roster-version handling.
 - [ ] Define signed revocation, cancellation, and authority-context update records.
 - [ ] Decide whether a later protocol version supports separately signed, allow-listed ticket expiry amendments or requires replacement tickets when expiry is exceeded.
