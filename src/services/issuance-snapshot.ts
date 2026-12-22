@@ -2,7 +2,7 @@ import { HASH_ALGORITHM_ID } from "@majikah/majik-signature";
 import type { KeyId } from "@majikah/majik-key";
 import { encodeDeterministicCbor } from "../cbor/deterministic-cbor.js";
 import type { DeterministicCborValue } from "../cbor/deterministic-cbor.js";
-import type { MajikTicketDraft } from "../domain/draft.js";
+import { MajikTicketDraft } from "../domain/draft.js";
 import type {
   TicketDocumentData,
   TicketMetadata,
@@ -30,6 +30,7 @@ type TicketIssuanceSignerRole = "authority" | "issuer";
 
 const SIGNATURE_TRANSCRIPT_SCHEMA = "MJKTIX-SIGNATURE-TRANSCRIPT";
 const SIGNATURE_TRANSCRIPT_VERSION = 1;
+const SNAPSHOT_CONSTRUCTION_TOKEN = Symbol("MajikTicketIssuanceSnapshot");
 const SIGNATURE_TRANSCRIPT_DOMAIN = new TextEncoder().encode(
   "MajikTicket/MJKTIX/V1/signature-transcript\0",
 );
@@ -142,10 +143,14 @@ export class MajikTicketIssuanceSnapshot<
 
   /** @internal Create snapshots through MajikTicketIssuanceSnapshotFactory. */
   constructor(
+    token: symbol,
     data: TicketDocumentData<P, TMetadata>,
     canonicalPayloadBytes: Uint8Array,
     payloadDigest: TicketDigest,
   ) {
+    if (token !== SNAPSHOT_CONSTRUCTION_TOKEN) {
+      throw new TypeError("Use MajikTicketIssuanceSnapshotFactory to create issuance snapshots.");
+    }
     this.#data = deepFreeze(data) as TicketDocumentData<P, TMetadata>;
     this.#canonicalPayloadBytes = Uint8Array.from(canonicalPayloadBytes);
     this.#payloadDigest = parseTicketDigest(payloadDigest.toJSON());
@@ -263,7 +268,7 @@ export class MajikTicketIssuanceSnapshotFactory {
   >(
     draft: MajikTicketDraft<P, TMetadata>,
   ): MajikTicketIssuanceSnapshot<P, TMetadata> {
-    if (!(draft instanceof Object)) {
+    if (!(draft instanceof MajikTicketDraft)) {
       throw new TypeError("A validated MajikTicketDraft is required.");
     }
     const now = this.#clock.now();
@@ -313,6 +318,7 @@ export class MajikTicketIssuanceSnapshotFactory {
     );
 
     return new MajikTicketIssuanceSnapshot(
+      SNAPSHOT_CONSTRUCTION_TOKEN,
       data,
       canonicalPayloadBytes,
       payloadDigest,
