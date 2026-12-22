@@ -1,6 +1,6 @@
 # Identity, Identifiers, and Crypto-Agile Hashing
 
-**Status:** Phase 0 design decision baseline. These semantics guide the Phase 1 API and Phase 2 wire-format work; they do not claim that the runtime implementation or MJKTIX V1 wire format is complete.
+**Status:** Approved Phase 0 design decision baseline. These semantics guide the Phase 1 API and Phase 2 wire-format work; they do not claim that the runtime implementation or MJKTIX V1 wire format is complete.
 
 This document distinguishes UUID identifiers from cryptographic digests. Both `eventId` and `ticketId` use UUIDv4. Digest-valued fields reuse Majik Signature's `MajikHash` abstraction; MajikTicket does not define a parallel digest format.
 
