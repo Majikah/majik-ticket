@@ -282,6 +282,12 @@ async function issueCompleteTicket(options: LifecycleHarnessOptions = {}) {
   if (options.staffMode === "explicit") {
     pending = await harness.sdk.issuer.collectSignature(pending, STAFF_SIGNER_ID);
   }
+  if (
+    options.holderPolicy?.mode === "bound" &&
+    options.holderPolicy.acceptance === "required"
+  ) {
+    pending = await harness.sdk.issuer.collectSignature(pending, HOLDER_SIGNER_ID);
+  }
   const ticket = await harness.sdk.issuer.finalize(pending);
   return { ...harness, ticket };
 }
@@ -653,6 +659,14 @@ describe("MajikTicket lifecycle E2E", () => {
       acceptance: "required",
     };
     const harness = await issueCompleteTicket({ holderPolicy });
+    expect(harness.ticket.proofs.holderAcceptance?.value).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(harness.ticket.proofs.signerProofs).toContainEqual(
+      expect.objectContaining({
+        signerId: HOLDER_SIGNER_ID,
+        role: "holder",
+        purpose: "holder-acceptance",
+      }),
+    );
     const verifier = createOfflineVerifier(harness);
 
     const withoutHolder = await verifier.verify(harness.ticket);
