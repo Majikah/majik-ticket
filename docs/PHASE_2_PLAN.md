@@ -1,6 +1,6 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** PRs #6–#11 and #14–#16 are merged. PR #11 adds fixed SHA3-512 payload-digest vectors across the profile/policy matrix; PRs #14–#16 complete typed display metadata, bounded JSON/CBOR encoding, immutable replacement, and digest/proof invariance coverage. This PR adds portable fixed-byte CBOR vectors. Cross-runtime parity beyond the currently declared Node.js runtime and maintainer-run validation remain Phase 2 exit gates.  
+**Status:** PRs #6–#11 and #14–#16 are merged. PR #11 adds fixed SHA3-512 payload-digest vectors across the profile/policy matrix; PRs #14–#16 complete typed display metadata, bounded JSON/CBOR encoding, immutable replacement, and digest/proof invariance coverage. PR #17 adds portable fixed-byte CBOR vectors. Cross-runtime parity beyond the currently declared Node.js runtime and maintainer-run validation remain Phase 2 exit gates.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
 **Goal:** freeze one interoperable V1 logical payload and binary representation, then establish a reproducible conformance baseline before advancing to cryptographic issuance.
 
@@ -52,7 +52,7 @@ Metadata-only replacement must create a new immutable document snapshot, preserv
 5. **Profile/policy golden-vector matrix (PR #11):** adds fixed SHA3-512 payload-digest vectors for all six built-in profiles; single, limited, and unlimited usage; bearer and both bound-holder acceptance modes; none, explicit, all-of, and threshold staff policies; algorithm ordering; nested extension values and extension ordering; transferable policy; explicit not-before; and authority-context/supersession references.
 
 6. **Typed display metadata (PRs #14–#16):** define generic ticket/event metadata; preserve the unsigned outer-document boundary; serialize MajikMoney without floating-point conversion; support bounded image data; and add immutable metadata replacement, buffer-isolation, and digest/proof-invariance tests. The existing V1 metadata/document limits remain unchanged.
-7. **Portable deterministic-CBOR byte vectors (this PR):** add fixed expected-byte vectors for integer argument-width boundaries, UTF-8 text, mixed integer/text map keys, and nested values. These are runtime-neutral fixtures; they do not establish support for or successful execution on an additional JavaScript runtime.
+7. **Portable deterministic-CBOR byte vectors (PR #17):** add fixed expected-byte vectors for integer argument-width boundaries, UTF-8 text, mixed integer/text map keys, and nested values. These are runtime-neutral fixtures; they do not establish support for or successful execution on an additional JavaScript runtime.
 
 PRs may be consolidated where that produces a coherent review, but implementation must not alter schema decisions implicitly.
 
