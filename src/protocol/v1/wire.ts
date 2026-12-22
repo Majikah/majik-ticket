@@ -889,8 +889,11 @@ export function buildCanonicalTicketPayloadBytes(
 }
 
 /** Calculate the V1 SHA3-512 canonical payload digest using MajikHash. */
-export function buildCanonicalTicketPayloadDigest(data: TicketDocumentData): MajikHash {
-  return MajikHash.digest(buildCanonicalTicketPayloadBytes(data), HASH_ALGORITHM_ID.SHA3_512);
+export function buildCanonicalTicketPayloadDigest(
+  data: TicketDocumentData,
+  profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
+): MajikHash {
+  return MajikHash.digest(buildCanonicalTicketPayloadBytes(data, profiles), HASH_ALGORITHM_ID.SHA3_512);
 }
 
 /** Calculate the V1 full-document digest transcript, excluding display metadata. */
@@ -928,7 +931,7 @@ export function parseMajikTicketV1(
     invalid("document.protocolVersion", "Unsupported MJKTIX protocol version.", MAJIK_TICKET_ERROR.UNSUPPORTED_PROTOCOL_VERSION);
   }
   if (required(root, 2, "document.containerVersion") !== CONTAINER_VERSION) {
-    invalid("document.containerVersion", "Unsupported MJKTIX container version.", MAJIK_TICKET_ERROR.UNSUPPORTED_PROTOCOL_VERSION);
+    invalid("document.containerVersion", "Unsupported MJKTIX container version.", MAJIK_TICKET_ERROR.UNSUPPORTED_CONTAINER_VERSION);
   }
 
   const payload = payloadFromCbor(root.get(3));

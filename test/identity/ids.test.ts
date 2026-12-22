@@ -5,9 +5,17 @@ import {
   parseEventId,
   parseTicketId,
   parseUuidV4,
+  parseMajikKeyFingerprint,
 } from "../../src/identity/ids.js";
 
 describe("UUIDv4 identity", () => {
+  it("validates canonical MajikKey SHA-256 fingerprints independently from MajikHash", () => {
+    const fingerprint = btoa(String.fromCharCode(...new Uint8Array(32).fill(5)));
+    expect(parseMajikKeyFingerprint(fingerprint)).toBe(fingerprint);
+    expect(() => parseMajikKeyFingerprint("00".repeat(32))).toThrow();
+    expect(() => parseMajikKeyFingerprint(btoa("short"))).toThrow();
+  });
+
   it("generates canonical version-4 IDs with the RFC variant", () => {
     const provider = new CryptoIdentifierProvider(
       new UUIDv4Generator(() => new Uint8Array(16).fill(0)),
