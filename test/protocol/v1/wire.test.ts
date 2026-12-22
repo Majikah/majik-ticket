@@ -44,7 +44,7 @@ describe("MJKTIX V1 wire mapping", () => {
   it("builds the canonical domain-separated payload transcript and digest", () => {
     const input = data();
     const bytes = buildCanonicalTicketPayloadBytes(input);
-    const prefix = new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload\\0");
+    const prefix = new Uint8Array([...new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload"), 0]);
     expect(bytes.slice(0, prefix.length)).toEqual(prefix);
     const payload = decodeDeterministicCbor(bytes.slice(prefix.length)) as Map<number, unknown>;
     expect(payload.get(0)).toBe("MJKTIX-PAYLOAD");
@@ -59,7 +59,7 @@ describe("MJKTIX V1 wire mapping", () => {
 
   it("encodes the event profile UUID as bytes and canonically orders profile claims", () => {
     const bytes = buildCanonicalTicketPayloadBytes(data());
-    const prefix = new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload\\0");
+    const prefix = new Uint8Array([...new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload"), 0]);
     const payload = decodeDeterministicCbor(bytes.slice(prefix.length)) as Map<number, unknown>;
     const profileData = payload.get(10) as Map<string, unknown>;
     expect(profileData.get("eventId")).toBeInstanceOf(Uint8Array);

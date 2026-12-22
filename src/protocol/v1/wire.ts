@@ -807,7 +807,7 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
   } catch (cause) {
     throw new MajikTicketValidationError("Embedded Majik Signature V2 envelope is malformed.", "proofs.signatureEnvelope", MAJIK_TICKET_ERROR.INVALID_CBOR, cause);
   }
-  if (!envelope.seal) invalid("proofs.signatureEnvelope", "Finalized MJKTIX tickets require a sealed envelope.", MAJIK_TICKET_ERROR.INVALID_SEAL);
+  if (!envelope.seal || !envelope.verifySeal().valid) invalid("proofs.signatureEnvelope", "Finalized MJKTIX tickets require an internally valid envelope seal.", MAJIK_TICKET_ERROR.INVALID_SEAL);
 
   const signerProofs = signerProofsFromCbor(map.get(1));
   recordsMatchReferences(envelope, signerProofs);

@@ -1,6 +1,6 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** V1 wire-contract candidate is in PR #6. The deterministic-CBOR core implementation is in stacked PR #7 and awaits maintainer validation.  
+**Status:** V1 wire-contract PR #6 and deterministic-CBOR PR #7 are merged. The MajikKey fingerprint binding correction is in PR #8; the V1 wire mapper and strict dispatcher are in this stacked implementation PR and await maintainer validation.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
 **Goal:** freeze one interoperable V1 logical payload and binary representation before implementing the encoder, decoder, and V1 protocol handler.
 
@@ -35,9 +35,9 @@ Any public TypeScript model changes must be explicit, validated, tested, and doc
 
 ## 3. Implementation sequence
 
-1. **Wire-contract freeze (this PR):** update the normative specification, phase plan, roadmap, and project status. Documentation only.
-2. **Deterministic-CBOR core (PR #7):** implement the restricted encoder/decoder with duplicate-key detection, shortest-form checks, single-item parsing, canonical map ordering, hard limits, and focused unit tests. Await maintainer-run typecheck, build, and test validation.
-3. **V1 wire mapper and protocol handler:** map validated domain values to/from the frozen schema, delegate Majik Signature artifacts to its public V2 parsers, add byte-level version detection, and connect `MajikTicket.parse()` / `serialize()` without fallback.
+1. **Wire-contract freeze (PR #6):** merged; the normative V1 schema, fixed map keys, canonical transcripts, UUID/hash/timestamp mapping, proof boundary, and parser limits are specified.
+2. **Deterministic-CBOR core (PR #7):** merged; the restricted encoder/decoder enforces shortest forms, one-item parsing, duplicate-key rejection, RFC 8949 core deterministic key order, and hard limits.
+3. **V1 wire mapper and protocol handler (this PR):** map validated domain values to/from the frozen schema, bind ticket signer IDs and manifest key IDs to MajikKey fingerprints, delegate Majik Signature artifacts to public V2 CBOR parsers, add byte-level `(format, protocolVersion, containerVersion)` dispatch, and connect `MajikTicket.parse()` / `serialize()` without fallback.
 4. **JSON normalization and conformance corpus:** add JSON object/text input and inspection output through the shared typed model and canonical payload builder; add golden vectors and a malformed-input corpus.
 
 PRs may be consolidated where that produces a coherent review, but implementation must not alter schema decisions implicitly.
