@@ -1,6 +1,13 @@
 import { assertTicketDigest } from "../identity/digests.js";
 import { MAJIK_TICKET_ERROR, MajikTicketValidationError } from "../errors/errors.js";
-import { parseAuthorityId, parseIssuerId, parseMajikKeyFingerprint, parseTicketId } from "../identity/ids.js";
+import {
+  parseAuthorityId,
+  parseAuthorityKeyId,
+  parseIssuerId,
+  parseMajikKeyFingerprint,
+  parseSignerId,
+  parseTicketId,
+} from "../identity/ids.js";
 import type {
   AuthorityContextReference,
   FinalizedTicketData,
@@ -445,8 +452,8 @@ export function validateTicketProofBundle(
       );
     }
 
-    parseSignerId(proof.signerId);
-    parseAuthorityKeyId(proof.keyId);
+    const signerId = parseSignerId(proof.signerId);
+    const keyId = parseAuthorityKeyId(proof.keyId);
     const fingerprint = parseMajikKeyFingerprint(
       proof.keyFingerprint,
       `proofs.signerProofs[${index}].keyFingerprint`,
@@ -454,22 +461,22 @@ export function validateTicketProofBundle(
     assertNonEmptyString(proof.role, `proofs.signerProofs[${index}].role`, 32);
     assertNonEmptyString(proof.purpose, `proofs.signerProofs[${index}].purpose`, 64);
 
-    if (signerIds.has(proof.signerId)) {
+    if (signerIds.has(signerId)) {
       throw new MajikTicketValidationError(
         "A signer identity cannot be counted more than once in a proof bundle.",
         "proofs.signerProofs",
         MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
       );
     }
-    if (keyIds.has(proof.keyId) || keyFingerprints.has(fingerprint)) {
+    if (keyIds.has(keyId) || keyFingerprints.has(fingerprint)) {
       throw new MajikTicketValidationError(
         "One authority key entry or MajikKey fingerprint cannot satisfy multiple signer roles.",
         "proofs.signerProofs",
         MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
       );
     }
-    signerIds.add(proof.signerId);
-    keyIds.add(proof.keyId);
+    signerIds.add(signerId);
+    keyIds.add(keyId);
     keyFingerprints.add(fingerprint);
 
     const expectedPurpose: Readonly<Record<string, string>> = {
@@ -508,8 +515,8 @@ export function validateTicketProofBundle(
       case "authority":
         if (
           authorityFound ||
-          proof.signerId !== policy.authoritySignerId ||
-          proof.keyId !== policy.authorityKeyId
+          signerId !== policy.authoritySignerId ||
+          keyId !== policy.authorityKeyId
         ) {
           throw new MajikTicketValidationError(
             "The authority proof does not match the mandatory authority signer and key.",
@@ -523,8 +530,8 @@ export function validateTicketProofBundle(
       case "issuer":
         if (
           issuerFound ||
-          proof.signerId !== policy.issuerSignerId ||
-          proof.keyId !== policy.issuerKeyId
+          signerId !== policy.issuerSignerId ||
+          keyId !== policy.issuerKeyId
         ) {
           throw new MajikTicketValidationError(
             "The issuer proof does not match the distinct mandatory issuer signer and key.",
@@ -535,7 +542,7 @@ export function validateTicketProofBundle(
         issuerFound = true;
         break;
       case "staff":
-        staffSignerIds.add(proof.signerId);
+        staffSignerIds.add(signerId);
         break;
       case "holder":
         holderFound = true;

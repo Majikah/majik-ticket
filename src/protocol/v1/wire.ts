@@ -8,6 +8,7 @@ import type { KeyId } from "@majikah/majik-key";
 import {
   MajikTicketValidationError,
   MAJIK_TICKET_ERROR,
+  type MajikTicketErrorCode,
 } from "../../errors/errors.js";
 import {
   parseAuthorityId,
@@ -71,7 +72,11 @@ const MAX_ATTESTATION_BYTES = 262_144;
 const MAX_PROFILE_DATA_BYTES = 1_048_576;
 const MAX_METADATA_BYTES = 65_536;
 
-function invalid(field: string, message: string, code = MAJIK_TICKET_ERROR.INVALID_TICKET): never {
+function invalid(
+  field: string,
+  message: string,
+  code: MajikTicketErrorCode = MAJIK_TICKET_ERROR.INVALID_TICKET,
+): never {
   throw new MajikTicketValidationError(message, field, code);
 }
 
