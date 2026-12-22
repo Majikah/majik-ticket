@@ -454,6 +454,13 @@ export class MajikTicketIssuanceCoordinator implements TicketIssuerPort {
         if (!signer || !record) {
           invalid("A collected signer is no longer present in the authenticated roster.", "proofs.signerProofs", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
         }
+        if (reference.purpose === "finalization-attestation") {
+          invalid(
+            "The finalization attestation is not an envelope signer proof.",
+            "proofs.signerProofs.purpose",
+            MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION,
+          );
+        }
         const transcript = state.snapshot.createSignatureTranscript(reference.purpose, signer.identity);
         const request = transcript.toSignatureRequest(
           state.snapshot.expiresAt,
