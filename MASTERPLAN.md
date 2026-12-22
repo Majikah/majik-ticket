@@ -136,6 +136,16 @@ MajikTicket exposes only generic authority-context interfaces; it does not defin
 An event update cannot override a ticket's signed `validity.expiresAt`. Set event-ticket expiry to the intended admission cutoff (including an operational grace period), not automatically to the original event start. If a reschedule moves beyond that expiry, the conservative V1 path is a replacement ticket with a new ticket ID and a signed supersession relationship. A future ticket-scoped amendment record may support narrowly allow-listed expiry extensions, but it must be a separate signed append-only document referencing the original ticket digest and prior amendment digest. It must never append or replace signatures in the original `.mjktix` file.
 
 Cancellation is a distinct signed authority-status update, not a reschedule. It must not erase event or ticket history.
+### 3.9 Identity, identifiers, and digest conventions
+
+The event-entry profile's `eventId` is a stable `MajikHash` fingerprint of a dedicated event genesis identity public-key descriptor. MajikEvent creates one identity key per event occurrence; ordinary rescheduling and operational-key rotation do not change the event ID. A generic `authorityId` identifies the organizer / authority principal and may be shared by multiple events. The exact key-transition chain remains independently authenticated.
+
+Every `ticketId` is a 32-byte CSPRNG value generated before signing and embedded in the canonical payload. It is not derived from the payload, signature, or signature envelope. JSON uses 64 lowercase hexadecimal characters; CBOR uses a 32-byte byte string.
+
+Digest-valued fields—including key fingerprints, roster / policy digests, canonical payload and sealed-envelope digests, update-chain links, and external document digests—reuse Majik Signature's public `MajikHash` value object. Every digest carries an explicit algorithm identifier and uses a domain-separated canonical input. The V1 digest profile selects `hash:sha3-512` explicitly, subject to confirmation against the targeted Majik Signature registry; no implicit default or fallback is permitted. The existing `MajikKey.fingerprint` remains its current SHA-256/X25519 account fingerprint and is not relabeled as `MajikHash`.
+
+See [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md) for the full rules and test gates.
+
 ## 4. Proposed public API
 
 The following names describe responsibilities, not frozen TypeScript signatures. Exact types, generics, method options, and error codes are Phase 1 decisions.
