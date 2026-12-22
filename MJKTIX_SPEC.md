@@ -55,6 +55,7 @@ interface MjktixDocumentV1 {
   containerVersion: 1;
   payload: MajikTicketPayloadV1; // schema: MJKTIX-PAYLOAD, schemaVersion: 1
   proofs: TicketProofBundleV1;
+  metadata?: TicketMetadata; // bounded display-only data; never authenticated
 }
 ~~~
 
@@ -210,7 +211,7 @@ Staff signature requirements are fixed by the authenticated signing policy befor
 
 Thresholds count distinct authorized signer IDs and their distinct key bindings, not raw records. A single key cannot satisfy multiple signer identities by aliasing. Authority and issuer roles remain mandatory regardless of staff policy.
 
-The precise signer-allowlist / threshold representation must be aligned with the Majik Signature V2 envelope contract during Phase 1 / Phase 3.
+The signer-allowlist / threshold policy must be mapped to the Majik Signature V2 envelope contract by the Phase 3 adapter. The V1 wire representation of the ticket policy is specified in §9.2; cryptographic enforcement remains a Phase 3/4 responsibility.
 
 ### 7.4 Algorithm agility and authority-selected requirements
 
@@ -255,7 +256,7 @@ Every finalized ticket MUST also carry a separate authority-signed finalization 
 
 The attestation is stored beside, not inside, the envelope it authenticates, avoiding recursive hashing. Replacing the envelope and recomputing an unkeyed seal must invalidate the authority attestation.
 
-The exact V2 method names, byte mapping, envelope policy, and timestamp semantics must be checked against the targeted Majik Signature SDK. MJKTIX must not assume behavior that the adapter has not verified.
+The envelope and signature-record byte artifacts are delegated to the public Majik Signature V2 `toCBOR()` / `fromCBOR()` APIs. Envelope policy construction, signature-expiry semantics, timestamp mapping, and finalization-attestation creation remain Phase 3 adapter requirements. MJKTIX MUST NOT depend on private Majik Signature internals.
 
 ### 7.7 Key rotation and delegation
 
@@ -275,7 +276,7 @@ An event-entry ticket records the stable event ID and the schedule revision know
 
 An event schedule update does not modify a ticket's `validity.expiresAt` or any other signed ticket claim. For an event ticket, the ticket expiry should cover the actual permitted admission window and an explicit operational grace period. If a rescheduled event moves beyond the signed expiry, the initial V1 policy is to reject the expired ticket and issue a replacement ticket with a new ticket ID and a signed supersession relationship. The event update alone MUST NOT extend ticket validity.
 
-A future ticket-scoped amendment facility may allow narrowly allow-listed changes such as an expiry extension. Such an amendment MUST be a separate signed document that references the exact base-ticket digest, ticket ID, monotonic amendment sequence, and previous-amendment digest. The original ticket bytes and proof bundle remain unchanged. Its signer policy, allowable fields, effective-time rules, digest-chain validation, and interaction with Majik Signature archival / expiration semantics are Phase 1–2 design gates. No amendment may silently increase usage allowance, change holder binding, or broaden the entitlement. Until that facility is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket.
+A future ticket-scoped amendment facility may allow narrowly allow-listed changes such as an expiry extension. Such an amendment MUST be a separate signed document that references the exact base-ticket digest, ticket ID, monotonic amendment sequence, and previous-amendment digest. The original ticket bytes and proof bundle remain unchanged. Its signer policy, allowable fields, effective-time rules, digest-chain validation, and interaction with Majik Signature archival / expiration semantics are deferred to the owning authority-context / amendment phase. Until that work is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket. No amendment may silently increase usage allowance, change holder binding, or broaden the entitlement. Until that facility is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket.
 
 A cancellation is a distinct authority-status update. It MUST NOT be represented as a schedule amendment or in-place ticket mutation.
 ## 8. JSON representation
