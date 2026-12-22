@@ -1,6 +1,6 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** V1 wire-contract candidate prepared for review in the Phase 2 specification PR; codec implementation has not started.  
+**Status:** V1 wire-contract candidate is in PR #6. The deterministic-CBOR core implementation is in stacked PR #7 and awaits maintainer validation.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
 **Goal:** freeze one interoperable V1 logical payload and binary representation before implementing the encoder, decoder, and V1 protocol handler.
 
@@ -10,7 +10,7 @@ Phase 2 owns the immutable V1 document boundary:
 
 - Exact outer document, payload, proof-reference, and profile-data wire schemas.
 - Independent protocol, container, payload-schema, and profile versions.
-- Deterministic-CBOR restrictions, fixed map keys, UUID/hash/timestamp mapping.
+- Deterministic-CBOR restrictions, fixed map keys, bytewise lexicographic encoded-key ordering, UUID/hash/timestamp mapping.
 - Canonical signed-payload transcript and ticket digest domains.
 - Hard parser ceilings, strict version dispatch, and malformed-input rejection.
 - JSON normalization through the same typed model and canonical payload builder.
@@ -35,7 +35,7 @@ Any public TypeScript model changes must be explicit, validated, tested, and doc
 ## 3. Implementation sequence
 
 1. **Wire-contract freeze (this PR):** update the normative specification, phase plan, roadmap, and project status. Documentation only.
-2. **Deterministic-CBOR core:** add a restricted encoder/decoder with duplicate-key detection, shortest-form checks, single-item parsing, canonical map ordering, hard limits, and focused unit tests.
+2. **Deterministic-CBOR core (PR #7):** implement the restricted encoder/decoder with duplicate-key detection, shortest-form checks, single-item parsing, canonical map ordering, hard limits, and focused unit tests. Await maintainer-run typecheck, build, and test validation.
 3. **V1 wire mapper and protocol handler:** map validated domain values to/from the frozen schema, delegate Majik Signature artifacts to its public V2 parsers, add byte-level version detection, and connect `MajikTicket.parse()` / `serialize()` without fallback.
 4. **JSON normalization and conformance corpus:** add JSON object/text input and inspection output through the shared typed model and canonical payload builder; add golden vectors and a malformed-input corpus.
 
