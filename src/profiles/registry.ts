@@ -34,7 +34,11 @@ export class TicketProfileRegistry {
         { details: { profileId: handler.id, version: handler.version } },
       );
     }
-    this.#handlers.set(key, handler);
+    this.#handlers.set(key, Object.freeze({
+      id: handler.id,
+      version: handler.version,
+      validate: handler.validate,
+    }));
     return this;
   }
 
