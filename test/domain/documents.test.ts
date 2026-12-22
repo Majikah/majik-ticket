@@ -19,6 +19,7 @@ import {
   FinalizedTicket,
   MajikTicketDocument,
 } from "../../src/domain/ticket-document.js";
+import { majikTicketSignatureContentType } from "../../src/domain/signature-content-type.js";
 import type {
   TicketDocumentData,
   TicketMetadata,
@@ -78,7 +79,16 @@ const baseData = <
   extensions: [],
 });
 
-function makeSignatureRecord(fingerprint: string, fill: number): MajikSignatureRecordV2 {
+const EXPIRES_AT = "2027-04-01T18:00:00.000Z";
+const SIGNED_AT = "2027-04-01T08:00:00.000Z";
+const SEALED_AT = "2027-04-01T08:01:00.000Z";
+
+function makeSignatureRecord(
+  fingerprint: string,
+  fill: number,
+  purpose: "ticket-authority" | "ticket-issuer" | "finalization-attestation",
+  policyHash?: MajikHash,
+): MajikSignatureRecordV2 {
   return MajikSignatureRecordV2.fromJSON({
     version: 2,
     payloadVersion: 2,
@@ -88,7 +98,10 @@ function makeSignatureRecord(fingerprint: string, fill: number): MajikSignatureR
       publicKey: encoded(new Uint8Array(32).fill(fill)),
     }],
     contentHash: MajikHash.digest("structural-fixture", HASH_ALGORITHM_ID.SHA3_512).toJSON(),
-    timestamp: "2027-04-01T08:00:00.000Z",
+    contentType: majikTicketSignatureContentType(purpose),
+    timestamp: SIGNED_AT,
+    validUntil: EXPIRES_AT,
+    ...(policyHash ? { policyHash: policyHash.toJSON() } : {}),
     signatures: [{
       alg: ALGORITHM,
       signature: encoded(new Uint8Array(64).fill(fill)),
@@ -106,16 +119,53 @@ type TestMetadata = EventMetadata<{ readonly label?: string }>;
 function finalizedData(
   metadata?: TestMetadata,
 ): FinalizedTicketData<"event-entry", TestMetadata> {
-  const authorityRecord = makeSignatureRecord(authorityFingerprint, 1);
-  const issuerRecord = makeSignatureRecord(issuerFingerprint, 2);
-  const envelope = MajikSignatureEnvelopeV2.fromJSON({
-    version: 2,
-    alg: [ALGORITHM],
-    signatures: [authorityRecord.toJSON(), issuerRecord.toJSON()],
-  }).withSeal(authorityFingerprint, "2027-04-01T08:01:00.000Z", HASH_ALGORITHM_ID.SHA3_512);
+  const authorityRecord = makeSignatureRecord(
+    authorityFingerprint,
+    1,
+    "ticket-authority",
+  );
+  let envelope = MajikSignatureEnvelopeV2.empty().withPolicy(
+    {
+      signers: {
+        mode: "allowlist",
+        allowedSigners: [
+          {
+            signerId: authorityFingerprint,
+            keys: [{ id: ALGORITHM, publicKey: encoded(new Uint8Array(32).fill(1)) }],
+          },
+          {
+            signerId: issuerFingerprint,
+            keys: [{ id: ALGORITHM, publicKey: encoded(new Uint8Array(32).fill(2)) }],
+          },
+        ],
+      },
+      algorithms: { mode: "issuer" },
+    },
+    issuerFingerprint,
+  );
+  const issuerPolicyHash = envelope.createPolicyHash(
+    [ALGORITHM],
+    HASH_ALGORITHM_ID.SHA3_512,
+  );
+  const issuerRecord = makeSignatureRecord(
+    issuerFingerprint,
+    2,
+    "ticket-issuer",
+    issuerPolicyHash,
+  );
+  const finalizationAttestation = makeSignatureRecord(
+    authorityFingerprint,
+    3,
+    "finalization-attestation",
+  );
+  envelope = envelope
+    .withSignature(issuerRecord)
+    .withSignature(authorityRecord)
+    .withSeal(issuerFingerprint, SEALED_AT, HASH_ALGORITHM_ID.SHA3_512);
 
   return {
     ...baseData<TestMetadata>(),
+    validity: { issuedAt: SIGNED_AT, expiresAt: EXPIRES_AT },
     proofs: {
       signatureEnvelope: {
         provider: "@majikah/majik-signature",
@@ -148,7 +198,7 @@ function finalizedData(
       finalizationAttestation: {
         provider: "@majikah/majik-signature",
         version: 2,
-        value: authorityRecord,
+        value: finalizationAttestation,
       },
       finalizationAttestationSigner: {
         signerId: parseSignerId("owner"),

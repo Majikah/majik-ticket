@@ -42,6 +42,7 @@ import type {
   TicketSignerProofReference,
 } from "../../domain/proofs.js";
 import type { TicketProfileDescriptor, TicketProfileId } from "../../domain/profiles.js";
+import { majikTicketSignatureContentType } from "../../domain/signature-content-type.js";
 import {
   MajikTicketDocument,
   projectTicketProfile,
@@ -623,12 +624,16 @@ function extensionsToCbor(extensions: readonly TicketExtension[]): readonly Dete
   const sorted = [...extensions].sort((left, right) =>
     compareUtf8(left.namespace, right.namespace) || compareUtf8(left.name, right.name),
   );
-  return sorted.map((extension, index) => asMap([
-    [0, extension.namespace],
-    [1, extension.name],
-    [2, extension.critical],
-    [3, jsonToCbor(extension.value, "extensions[" + index + "].value")],
-  ]));
+  return sorted.map((extension, index) => {
+    const version = extension.version ?? 1;
+    return asMap([
+      [0, extension.namespace],
+      [1, extension.name],
+      [2, extension.critical],
+      ...(version === 1 ? [] : [[3, version] as const]),
+      [version === 1 ? 3 : 4, jsonToCbor(extension.value, "extensions[" + index + "].value")],
+    ]);
+  });
 }
 
 function extensionsFromCbor(value: unknown): readonly TicketExtension[] {
@@ -639,12 +644,18 @@ function extensionsFromCbor(value: unknown): readonly TicketExtension[] {
   const result = entries.map((entry, index) => {
     const field = "payload.extensions[" + index + "]";
     const map = requireMap(entry, field);
-    exactKeys(map, [0,1,2,3], [0,1,2,3], field);
+    const versioned = map.has(4);
+    exactKeys(map, versioned ? [0,1,2,3,4] : [0,1,2,3], versioned ? [0,1,2,3,4] : [0,1,2,3], field);
+    const version = versioned ? readPositiveInteger(map.get(3), field + ".version") : 1;
+    if (versioned && version === 1) {
+      invalid(field + ".version", "Extension version 1 MUST use the legacy V1 four-field representation.", MAJIK_TICKET_ERROR.INVALID_POLICY);
+    }
     return {
       namespace: readText(map.get(0), field + ".namespace", 128),
       name: readText(map.get(1), field + ".name", 128),
       critical: readBoolean(map.get(2), field + ".critical"),
-      value: cborToJson(map.get(3)!, field + ".value") as TicketExtension["value"],
+      version,
+      value: cborToJson(map.get(versioned ? 4 : 3)!, field + ".value") as TicketExtension["value"],
     };
   });
   for (let index = 1; index < result.length; index += 1) {
@@ -835,9 +846,17 @@ function signerProofsFromCbor(value: unknown): readonly TicketSignerProofReferen
   });
 }
 
+const PURPOSE_BY_ROLE: Readonly<Record<TicketSignerRole, TicketSignaturePurpose>> = Object.freeze({
+  authority: "ticket-authority",
+  issuer: "ticket-issuer",
+  staff: "staff-cosign",
+  holder: "holder-acceptance",
+});
+
 function recordsMatchReferences(
   envelope: MajikSignatureEnvelopeV2,
   references: readonly TicketSignerProofReference[],
+  expiresAt?: string,
 ): void {
   if (envelope.signatures.length !== references.length) {
     invalid("proofs.signerProofs", "Signer-proof references must correspond one-to-one with envelope records.", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
@@ -852,6 +871,15 @@ function recordsMatchReferences(
     const record = records.get(reference.keyFingerprint);
     if (!record) {
       invalid("proofs.signerProofs", "No envelope record matches the referenced MajikKey fingerprint.", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
+    }
+    if (
+      PURPOSE_BY_ROLE[reference.role] !== reference.purpose ||
+      record.contentType !== majikTicketSignatureContentType(reference.purpose)
+    ) {
+      invalid("proofs.signerProofs", "A signature record cannot be reinterpreted under a different signer role or purpose.", MAJIK_TICKET_ERROR.INVALID_SIGNATURE);
+    }
+    if (expiresAt !== undefined && record.validUntil !== expiresAt) {
+      invalid("proofs.signerProofs", "Every required V1 signature must remain cryptographically valid through the exact ticket expiry.", MAJIK_TICKET_ERROR.INVALID_SIGNATURE);
     }
     const expected = [...reference.algorithms].sort(compareUtf8);
     const actual = [...record.algorithms].sort(compareUtf8);
@@ -871,17 +899,122 @@ function sealProjectionMatches(projection: unknown, envelope: MajikSignatureEnve
     projection.hash.equals(seal.hash);
 }
 
-function proofsToCbor(proofs: TicketProofBundle): CborMap {
+function validateProofPolicyBinding(
+  proofs: TicketProofBundle,
+  signingPolicy?: TicketSigningPolicy,
+  holderPolicy?: TicketHolderPolicy,
+): void {
+  if (!signingPolicy) return;
+  const references = proofs.signerProofs;
+  const authority = references.filter((entry) => entry.role === "authority");
+  const issuer = references.filter((entry) => entry.role === "issuer");
+  if (
+    authority.length !== 1 ||
+    authority[0]!.signerId !== signingPolicy.authoritySignerId ||
+    authority[0]!.keyId !== signingPolicy.authorityKeyId ||
+    authority[0]!.purpose !== "ticket-authority"
+  ) {
+    invalid("proofs.signerProofs", "Exactly one mandatory authority proof must match the frozen authority signer and key IDs.", MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE);
+  }
+  if (
+    issuer.length !== 1 ||
+    issuer[0]!.signerId !== signingPolicy.issuerSignerId ||
+    issuer[0]!.keyId !== signingPolicy.issuerKeyId ||
+    issuer[0]!.purpose !== "ticket-issuer"
+  ) {
+    invalid("proofs.signerProofs", "Exactly one distinct mandatory issuer proof must match the frozen issuer signer and key IDs.", MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE);
+  }
+  if (
+    authority[0]!.signerId === issuer[0]!.signerId ||
+    authority[0]!.keyId === issuer[0]!.keyId ||
+    authority[0]!.keyFingerprint === issuer[0]!.keyFingerprint
+  ) {
+    invalid("proofs.signerProofs", "Authority and issuer proofs must use distinct signer identities and keys.", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
+  }
+  const signerIds = new Set<string>();
+  const keyIds = new Set<string>();
+  const fingerprints = new Set<string>();
+  for (const entry of references) {
+    if (
+      signerIds.has(entry.signerId) ||
+      keyIds.has(entry.keyId) ||
+      fingerprints.has(entry.keyFingerprint)
+    ) {
+      invalid("proofs.signerProofs", "A signer identity, key ID, or MajikKey fingerprint cannot satisfy multiple proof roles.", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
+    }
+    signerIds.add(entry.signerId);
+    keyIds.add(entry.keyId);
+    fingerprints.add(entry.keyFingerprint);
+    const actual = [...entry.algorithms].sort(compareUtf8);
+    const required = [...signingPolicy.requiredAlgorithms].sort(compareUtf8);
+    if (actual.length !== required.length || actual.some((algorithm, index) => algorithm !== required[index])) {
+      invalid("proofs.signerProofs", "Every signer proof must contain the exact algorithm set frozen in the ticket policy.", MAJIK_TICKET_ERROR.ALGORITHM_POLICY_MISMATCH);
+    }
+  }
+  if (signingPolicy.staff.mode === "explicit") {
+    const staffIds = references.filter((entry) => entry.role === "staff").map((entry) => entry.signerId);
+    const expected = [...signingPolicy.staff.requiredSignerIds].sort(compareUtf8);
+    const actual = staffIds.sort(compareUtf8);
+    if (actual.length !== expected.length || actual.some((id, index) => id !== expected[index])) {
+      invalid("proofs.signerProofs", "Explicit staff policy requires exactly its configured signer identities.", MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE);
+    }
+  }
+  const holders = references.filter((entry) => entry.role === "holder");
+  if (holderPolicy?.mode === "bearer" && holders.length !== 0) {
+    invalid("proofs.signerProofs", "Bearer tickets cannot contain holder-acceptance signatures.", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
+  }
+  if (holderPolicy?.mode === "bound") {
+    if (holders.length > 1 || (holderPolicy.acceptance === "required" && holders.length !== 1)) {
+      invalid("proofs.signerProofs", "Bound-holder acceptance must follow the ticket's optional/required policy.", MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE);
+    }
+  }
+  if (proofs.holderAcceptance) {
+    const holder = holders[0];
+    if (!holder) {
+      invalid("proofs.holderAcceptance", "Holder-acceptance artifact cannot exist without a holder proof reference.", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
+    }
+  }
+  const attestationSigner = proofs.finalizationAttestationSigner;
+  if (
+    attestationSigner.signerId !== authority[0]!.signerId ||
+    attestationSigner.keyId !== authority[0]!.keyId ||
+    attestationSigner.keyFingerprint !== authority[0]!.keyFingerprint ||
+    !sameAlgorithmSet(attestationSigner.algorithms, signingPolicy.requiredAlgorithms)
+  ) {
+    invalid("proofs.finalizationAttestationSigner", "Finalization attestation must be signed by the same authority identity using the exact ticket algorithm set.", MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION);
+  }
+}
+
+function sameAlgorithmSet(left: readonly string[], right: readonly string[]): boolean {
+  const a = [...left].sort(compareUtf8);
+  const b = [...right].sort(compareUtf8);
+  return a.length === b.length && a.every((value, index) => value === b[index]);
+}
+
+function proofsToCbor(
+  proofs: TicketProofBundle,
+  expiresAt?: string,
+  signingPolicy?: TicketSigningPolicy,
+  holderPolicy?: TicketHolderPolicy,
+): CborMap {
+  validateProofPolicyBinding(proofs, signingPolicy, holderPolicy);
   const envelopeArtifact = artifactBytes(proofs.signatureEnvelope, "envelope", "proofs.signatureEnvelope");
   const envelope = envelopeArtifact.value as MajikSignatureEnvelopeV2;
   if (!envelope.seal || !envelope.verifySeal().valid) invalid("proofs.signatureEnvelope", "Finalized MJKTIX tickets require an internally valid Majik Signature V2 envelope seal.", MAJIK_TICKET_ERROR.INVALID_SEAL);
+  if (!envelope.verifyPolicyIntegrity().valid) invalid("proofs.signatureEnvelope", "Finalized MJKTIX tickets require an internally valid Majik Signature V2 envelope policy commitment.", MAJIK_TICKET_ERROR.ALGORITHM_POLICY_MISMATCH);
   if (!sealProjectionMatches(proofs.envelopeSeal.value, envelope)) {
     invalid("proofs.envelopeSeal", "The in-memory envelope-seal projection does not match the embedded envelope.", MAJIK_TICKET_ERROR.INVALID_SEAL);
   }
-  recordsMatchReferences(envelope, proofs.signerProofs);
+  recordsMatchReferences(envelope, proofs.signerProofs, expiresAt);
 
   const attestationArtifact = artifactBytes(proofs.finalizationAttestation, "record", "proofs.finalizationAttestation");
   const attestation = attestationArtifact.value as MajikSignatureRecordV2;
+  if (attestation.contentType !== majikTicketSignatureContentType("finalization-attestation")) {
+    invalid("proofs.finalizationAttestation", "Finalization attestation must retain its dedicated signed purpose marker.", MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION);
+  }
+  if (expiresAt !== undefined && attestation.validUntil !== expiresAt) {
+    invalid("proofs.finalizationAttestation", "Finalization attestation must remain cryptographically valid through ticket expiry.", MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION);
+  }
   if (attestation.signerId !== proofs.finalizationAttestationSigner.keyFingerprint) {
     invalid("proofs.finalizationAttestation", "Finalization-attestation record fingerprint does not match its signer reference.", MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION);
   }
@@ -914,7 +1047,12 @@ function proofsToCbor(proofs: TicketProofBundle): CborMap {
   ]);
 }
 
-function proofsFromCbor(value: unknown): TicketProofBundle {
+function proofsFromCbor(
+  value: unknown,
+  expiresAt?: string,
+  signingPolicy?: TicketSigningPolicy,
+  holderPolicy?: TicketHolderPolicy,
+): TicketProofBundle {
   const map = requireMap(value, "proofs");
   exactKeys(map, [0,1,2,3], [0,1,2,3], "proofs");
 
@@ -930,9 +1068,10 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
     throw new MajikTicketValidationError("Embedded Majik Signature V2 envelope is malformed.", "proofs.signatureEnvelope", MAJIK_TICKET_ERROR.INVALID_CBOR, cause);
   }
   if (!envelope.seal || !envelope.verifySeal().valid) invalid("proofs.signatureEnvelope", "Finalized MJKTIX tickets require an internally valid envelope seal.", MAJIK_TICKET_ERROR.INVALID_SEAL);
+  if (!envelope.verifyPolicyIntegrity().valid) invalid("proofs.signatureEnvelope", "Finalized MJKTIX tickets require a valid envelope policy commitment.", MAJIK_TICKET_ERROR.ALGORITHM_POLICY_MISMATCH);
 
   const signerProofs = signerProofsFromCbor(map.get(1));
-  recordsMatchReferences(envelope, signerProofs);
+  recordsMatchReferences(envelope, signerProofs, expiresAt);
 
   const attestationBytes = required(map, 2, "proofs.finalizationAttestation");
   if (!(attestationBytes instanceof Uint8Array) || attestationBytes.byteLength > MAX_ATTESTATION_BYTES) {
@@ -944,6 +1083,13 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
     attestation = MajikSignatureRecordV2.fromCBOR(attestationInput);
   } catch (cause) {
     throw new MajikTicketValidationError("Embedded finalization attestation is malformed.", "proofs.finalizationAttestation", MAJIK_TICKET_ERROR.INVALID_CBOR, cause);
+  }
+
+  if (attestation.contentType !== majikTicketSignatureContentType("finalization-attestation")) {
+    invalid("proofs.finalizationAttestation", "Finalization attestation must retain its dedicated signed purpose marker.", MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION);
+  }
+  if (expiresAt !== undefined && attestation.validUntil !== expiresAt) {
+    invalid("proofs.finalizationAttestation", "Finalization attestation must remain cryptographically valid through ticket expiry.", MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION);
   }
 
   const signerMap = requireMap(map.get(3), "proofs.finalizationAttestationSigner");
@@ -970,7 +1116,7 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
     ? envelope.signatures.find(record => record.signerId === holderReference.keyFingerprint)
     : undefined;
 
-  return {
+  const bundle: TicketProofBundle = {
     signatureEnvelope: { provider: "@majikah/majik-signature", version: 2, value: envelope },
     envelopeSeal: { provider: "@majikah/majik-signature", version: 2, value: envelope.seal },
     signerProofs,
@@ -978,6 +1124,8 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
     finalizationAttestation: { provider: "@majikah/majik-signature", version: 2, value: attestation },
     finalizationAttestationSigner: signer,
   };
+  validateProofPolicyBinding(bundle, signingPolicy, holderPolicy);
+  return bundle;
 }
 
 /**
@@ -985,8 +1133,13 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
  * This performs structural/seal consistency checks only; signer authenticity
  * and authority trust remain the responsibility of the verification phase.
  */
-export function validateMajikTicketV1ProofBundle(proofs: TicketProofBundle): void {
-  proofsToCbor(proofs);
+export function validateMajikTicketV1ProofBundle(
+  proofs: TicketProofBundle,
+  expiresAt?: string,
+  signingPolicy?: TicketSigningPolicy,
+  holderPolicy?: TicketHolderPolicy,
+): void {
+  proofsToCbor(proofs, expiresAt, signingPolicy, holderPolicy);
 }
 
 function outerToCbor(data: TicketDocumentData, includeMetadata: boolean): CborMap {
@@ -999,7 +1152,7 @@ function outerToCbor(data: TicketDocumentData, includeMetadata: boolean): CborMa
     [1, PROTOCOL_VERSION],
     [2, CONTAINER_VERSION],
     [3, payloadToCbor(data)],
-    [4, proofsToCbor(data.proofs)],
+    [4, proofsToCbor(data.proofs, data.validity.expiresAt, data.signingPolicy, data.holderPolicy)],
     ...(metadata !== undefined ? [[5, metadata] as const] : []),
   ]);
 }
@@ -1069,7 +1222,7 @@ export function parseMajikTicketV1(
   }
 
   const payload = payloadFromCbor(root.get(3));
-  const proofs = proofsFromCbor(root.get(4));
+  const proofs = proofsFromCbor(root.get(4), payload.validity.expiresAt, payload.signingPolicy, payload.holderPolicy);
   const metadataValue = optional(root, 5);
   const data: TicketDocumentData = {
     ...payload,

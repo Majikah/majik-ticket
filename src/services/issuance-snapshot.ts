@@ -1,4 +1,4 @@
-import { HASH_ALGORITHM_ID } from "@majikah/majik-signature";
+import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import type { KeyId } from "@majikah/majik-key";
 import { encodeDeterministicCbor } from "../cbor/deterministic-cbor.js";
 import type { DeterministicCborValue } from "../cbor/deterministic-cbor.js";
@@ -7,8 +7,10 @@ import type {
   TicketDocumentData,
   TicketMetadata,
   TicketSignatureRequest,
+  TicketSignerIdentity,
 } from "../domain/types.js";
 import type { TicketProfileId } from "../domain/profiles.js";
+import type { TicketSignaturePurpose, TicketSignerRole } from "../domain/policy.js";
 import type { TicketId, SignerId, AuthorityKeyId } from "../identity/ids.js";
 import {
   createTicketDigest,
@@ -23,10 +25,8 @@ import { buildCanonicalTicketPayloadBytes } from "../protocol/v1/wire.js";
 import { cloneTicketMetadata } from "../validation/metadata.js";
 import { deepFreeze, assertCanonicalUtcTimestamp } from "../validation/common.js";
 
-/** Only mandatory ticket-claim signing purposes are available in this slice. */
-export type TicketIssuanceSignaturePurpose = "ticket-authority" | "ticket-issuer";
-
-type TicketIssuanceSignerRole = "authority" | "issuer";
+/** Purpose-bound ticket claims that can be signed before finalization. */
+export type TicketIssuanceSignaturePurpose = Exclude<TicketSignaturePurpose, "finalization-attestation">;
 
 const SIGNATURE_TRANSCRIPT_SCHEMA = "MJKTIX-SIGNATURE-TRANSCRIPT";
 const SIGNATURE_TRANSCRIPT_VERSION = 1;
@@ -40,14 +40,12 @@ export interface TicketSignatureTranscript {
   readonly ticketId: TicketId;
   readonly payloadDigest: TicketDigest;
   readonly purpose: TicketIssuanceSignaturePurpose;
-  readonly role: TicketIssuanceSignerRole;
+  readonly role: TicketSignerRole;
   readonly signerId: SignerId;
   readonly keyId: AuthorityKeyId;
   readonly requiredAlgorithms: readonly KeyId[];
-  /** Return a fresh copy of the domain-separated deterministic-CBOR transcript. */
   toBytes(): Uint8Array;
-  /** Build the exact provider request represented by this transcript. */
-  toSignatureRequest(validUntil?: string): TicketSignatureRequest;
+  toSignatureRequest(validUntil?: string, policyHash?: MajikHash, timestamp?: string): TicketSignatureRequest;
 }
 
 function compareUtf8(left: string, right: string): number {
@@ -79,7 +77,7 @@ function digestToCbor(digest: TicketDigest): DeterministicCborValue {
 class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
   readonly ticketId: TicketId;
   readonly purpose: TicketIssuanceSignaturePurpose;
-  readonly role: TicketIssuanceSignerRole;
+  readonly role: TicketSignerRole;
   readonly signerId: SignerId;
   readonly keyId: AuthorityKeyId;
   readonly requiredAlgorithms: readonly KeyId[];
@@ -90,7 +88,7 @@ class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
     readonly ticketId: TicketId;
     readonly payloadDigest: TicketDigest;
     readonly purpose: TicketIssuanceSignaturePurpose;
-    readonly role: TicketIssuanceSignerRole;
+    readonly role: TicketSignerRole;
     readonly signerId: SignerId;
     readonly keyId: AuthorityKeyId;
     readonly requiredAlgorithms: readonly KeyId[];
@@ -115,9 +113,11 @@ class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
     return Uint8Array.from(this.#bytes);
   }
 
-  toSignatureRequest(validUntil?: string): TicketSignatureRequest {
-    if (validUntil !== undefined) {
-      assertCanonicalUtcTimestamp(validUntil, "validUntil");
+  toSignatureRequest(validUntil?: string, policyHash?: MajikHash, timestamp?: string): TicketSignatureRequest {
+    if (validUntil !== undefined) assertCanonicalUtcTimestamp(validUntil, "validUntil");
+    if (timestamp !== undefined) assertCanonicalUtcTimestamp(timestamp, "timestamp");
+    if (policyHash !== undefined && !(policyHash instanceof MajikHash)) {
+      throw new TypeError("policyHash must be a MajikHash instance.");
     }
     return Object.freeze({
       signerId: this.signerId,
@@ -126,6 +126,8 @@ class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
       payload: this.toBytes(),
       requiredAlgorithms: this.requiredAlgorithms,
       ...(validUntil !== undefined ? { validUntil } : {}),
+      ...(policyHash !== undefined ? { policyHash } : {}),
+      ...(timestamp !== undefined ? { timestamp } : {}),
     });
   }
 }
@@ -134,8 +136,8 @@ class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
  * Immutable V1 issuance input captured before signature collection.
  *
  * The canonical payload bytes and digest are created once and reused by every
- * signer transcript. Display metadata is retained only as detached document
- * data; it is excluded by the V1 canonical payload builder.
+ * authority, issuer, staff, and holder transcript. Display metadata remains
+ * detached from the signed claims.
  */
 export class MajikTicketIssuanceSnapshot<
   P extends TicketProfileId = TicketProfileId,
@@ -161,36 +163,22 @@ export class MajikTicketIssuanceSnapshot<
     Object.freeze(this);
   }
 
-  get ticketId(): TicketId {
-    return this.#data.ticketId;
-  }
-
-  get issuedAt(): string {
-    return this.#data.validity.issuedAt;
-  }
-
-  get authorityId() {
-    return this.#data.authorityId;
-  }
-
-  get issuerId() {
-    return this.#data.issuerId;
-  }
-
-  get signingPolicy() {
-    return this.#data.signingPolicy;
-  }
+  get ticketId(): TicketId { return this.#data.ticketId; }
+  get issuedAt(): string { return this.#data.validity.issuedAt; }
+  get expiresAt(): string { return this.#data.validity.expiresAt; }
+  get authorityId() { return this.#data.authorityId; }
+  get issuerId() { return this.#data.issuerId; }
+  get signingPolicy() { return this.#data.signingPolicy; }
+  get holderPolicy() { return this.#data.holderPolicy; }
 
   get payloadDigest(): TicketDigest {
     return parseTicketDigest(this.#payloadDigest.toJSON());
   }
 
-  /** Return a detached copy of the exact canonical payload bytes. */
   toCanonicalPayloadBytes(): Uint8Array {
     return Uint8Array.from(this.#canonicalPayloadBytes);
   }
 
-  /** Return detached document data; metadata byte arrays are cloned. */
   toDocumentData(): TicketDocumentData<P, TMetadata> {
     const { metadata, ...signedData } = this.#data;
     return (metadata === undefined
@@ -199,14 +187,14 @@ export class MajikTicketIssuanceSnapshot<
   }
 
   /**
-   * Create a purpose-specific transcript for the mandatory authority or issuer.
-   * Staff, holder, and finalization transcripts remain unavailable until their
-   * authenticated roster and/or envelope-policy stages are implemented.
+   * Construct a transcript over the one frozen canonical payload. Staff and
+   * holder descriptors must come from the authenticated issuance context.
    */
   createSignatureTranscript(
     purpose: TicketIssuanceSignaturePurpose,
+    signer?: TicketSignerIdentity,
   ): TicketSignatureTranscript {
-    let role: TicketIssuanceSignerRole;
+    let role: TicketSignerRole;
     let signerId: SignerId;
     let keyId: AuthorityKeyId;
 
@@ -218,16 +206,22 @@ export class MajikTicketIssuanceSnapshot<
       role = "issuer";
       signerId = this.#data.signingPolicy.issuerSignerId;
       keyId = this.#data.signingPolicy.issuerKeyId;
+    } else if (purpose === "staff-cosign" || purpose === "holder-acceptance") {
+      if (!signer) throw new TypeError("An authenticated signer descriptor is required for staff or holder transcripts.");
+      role = purpose === "staff-cosign" ? "staff" : "holder";
+      if (signer.role !== role) throw new TypeError("Signer role does not match the requested transcript purpose.");
+      signerId = signer.signerId;
+      keyId = signer.keyId;
     } else {
-      throw new TypeError("Only mandatory authority and issuer transcript purposes are supported.");
+      throw new TypeError("Finalization attestation uses its separate transcript builder.");
     }
 
     const algorithms = [...this.#data.signingPolicy.requiredAlgorithms].sort(compareUtf8);
     const encoded = encodeDeterministicCbor(new Map<number, DeterministicCborValue>([
       [0, SIGNATURE_TRANSCRIPT_SCHEMA],
       [1, SIGNATURE_TRANSCRIPT_VERSION],
-      [2, 1], // MJKTIX protocol version
-      [3, 1], // MJKTIX payload schema version
+      [2, 1],
+      [3, 1],
       [4, this.#data.ticketId],
       [5, digestToCbor(this.#payloadDigest)],
       [6, purpose],
@@ -294,36 +288,24 @@ export class MajikTicketIssuanceSnapshotFactory {
       profileData: source.profileData,
       validity: {
         issuedAt: now.toISOString(),
-        ...(source.validity.notBefore !== undefined
-          ? { notBefore: source.validity.notBefore }
-          : {}),
+        ...(source.validity.notBefore !== undefined ? { notBefore: source.validity.notBefore } : {}),
         expiresAt: source.validity.expiresAt,
       },
       usage: source.usage,
       signingPolicy: source.signingPolicy,
       holderPolicy: source.holderPolicy,
       extensions: source.extensions,
-      ...(source.metadata !== undefined
-        ? { metadata: cloneTicketMetadata(source.metadata) }
-        : {}),
+      ...(source.metadata !== undefined ? { metadata: cloneTicketMetadata(source.metadata) } : {}),
       transferPolicy: source.transferPolicy,
-      ...(source.authorityContext !== undefined
-        ? { authorityContext: source.authorityContext }
-        : {}),
-      ...(source.supersedes !== undefined
-        ? { supersedes: source.supersedes }
-        : {}),
+      ...(source.authorityContext !== undefined ? { authorityContext: source.authorityContext } : {}),
+      ...(source.supersedes !== undefined ? { supersedes: source.supersedes } : {}),
     };
 
     const canonicalPayloadBytes = buildCanonicalTicketPayloadBytes(
       data as TicketDocumentData,
       this.#profiles,
     );
-    const payloadDigest = createTicketDigest(
-      canonicalPayloadBytes,
-      HASH_ALGORITHM_ID.SHA3_512,
-    );
-
+    const payloadDigest = createTicketDigest(canonicalPayloadBytes, HASH_ALGORITHM_ID.SHA3_512);
     return new MajikTicketIssuanceSnapshot(
       SNAPSHOT_CONSTRUCTION_TOKEN,
       data,

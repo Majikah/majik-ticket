@@ -116,6 +116,14 @@ describe("MajikKeySigningProvider", () => {
       algorithmCapabilities: [KeyId.ED25519, KeyId.ML_DSA_87],
     });
     expect(authority?.publicKey).toEqual(authorityKey!.getPublicKey(KeyId.X25519));
+    expect(signer?.verificationKeys.map((entry) => entry.id)).toEqual([
+      KeyId.ED25519,
+      KeyId.ML_DSA_87,
+    ]);
+    expect(signer?.verificationKeys[0]?.publicKey).toBe(
+      Buffer.from(issuerKey!.getPublicKey(KeyId.ED25519)).toString("base64"),
+    );
+    expect(signer?.principalId).toBeUndefined();
     expect(Object.keys(signer ?? {})).not.toContain("privateKey");
     expect(Object.keys(authority ?? {})).not.toContain("privateKey");
     expect(await provider.resolveSigner(parseSignerId("unknown-signer"))).toBeUndefined();

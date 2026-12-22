@@ -57,6 +57,7 @@ export function validateTicketExtension(
     `${field}.namespace`,
     DEFAULT_TICKET_VALIDATION_LIMITS.maxExtensionNamespaceLength,
   );
+  assertPositiveInteger(extension.version ?? 1, `${field}.version`);
   assertNonEmptyString(
     extension.name,
     `${field}.name`,

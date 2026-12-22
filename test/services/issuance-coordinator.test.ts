@@ -1,0 +1,318 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { KeyId, MajikKey } from "@majikah/majik-key";
+import { MajikSignatureEnvelopeV2, MajikSignatureRecordV2 } from "@majikah/majik-signature";
+import type { TicketSignerIdentity } from "../../src/domain/types.js";
+import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-provider.js";
+import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
+import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, parseSignerId } from "../../src/identity/ids.js";
+import { MajikTicketFactory } from "../../src/services/factory.js";
+import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
+import { createAuthoritySignerRosterDigest, type AuthoritySignerRosterSnapshot } from "../../src/ports/authority-manifest.js";
+import type { TrustResolver } from "../../src/ports/trust.js";
+
+const PASSPHRASE = "TestPassphrase123!";
+const AUTHORITY_ID = parseAuthorityId("coordinator-authority");
+const ISSUER_ID = parseIssuerId("coordinator-issuer-principal");
+const AUTHORITY_SIGNER_ID = parseSignerId("coordinator-authority-signer");
+const ISSUER_SIGNER_ID = parseSignerId("coordinator-issuer-signer");
+const STAFF_SIGNER_ID = parseSignerId("coordinator-staff-signer");
+const STAFF_TWO_SIGNER_ID = parseSignerId("coordinator-staff-two-signer");
+const HOLDER_SIGNER_ID = parseSignerId("coordinator-holder-signer");
+const AUTHORITY_KEY_ID = parseAuthorityKeyId("coordinator-authority-key");
+const ISSUER_KEY_ID = parseAuthorityKeyId("coordinator-issuer-key");
+const STAFF_KEY_ID = parseAuthorityKeyId("coordinator-staff-key");
+const STAFF_TWO_KEY_ID = parseAuthorityKeyId("coordinator-staff-two-key");
+const HOLDER_KEY_ID = parseAuthorityKeyId("coordinator-holder-key");
+const NOW = "2026-12-22T06:50:00.000Z";
+const EXPIRES = "2027-01-01T00:00:00.000Z";
+const REQUIRED_ALGORITHMS = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
+const clock = { now: () => new Date(NOW) };
+
+let authorityKey: MajikKey | undefined;
+let issuerKey: MajikKey | undefined;
+let staffKey: MajikKey | undefined;
+let staffTwoKey: MajikKey | undefined;
+let holderKey: MajikKey | undefined;
+
+beforeAll(async () => {
+  const mnemonics = await Promise.all([
+    MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
+  ]);
+  [authorityKey, issuerKey, staffKey, staffTwoKey, holderKey] = await Promise.all([
+    MajikKey.create(mnemonics[0]!, PASSPHRASE, "Coordinator authority"),
+    MajikKey.create(mnemonics[1]!, PASSPHRASE, "Coordinator issuer"),
+    MajikKey.create(mnemonics[2]!, PASSPHRASE, "Coordinator staff"),
+    MajikKey.create(mnemonics[3]!, PASSPHRASE, "Coordinator second staff"),
+    MajikKey.create(mnemonics[4]!, PASSPHRASE, "Coordinator holder"),
+  ]);
+});
+
+afterAll(() => {
+  authorityKey?.lock();
+  issuerKey?.lock();
+  staffKey?.lock();
+  staffTwoKey?.lock();
+  holderKey?.lock();
+});
+
+function makeProvider(): MajikKeySigningProvider {
+  const signers: MajikKeySignerBinding[] = [
+    {
+      signerId: AUTHORITY_SIGNER_ID,
+      keyId: AUTHORITY_KEY_ID,
+      role: "authority",
+      key: authorityKey!,
+      algorithms: REQUIRED_ALGORITHMS,
+      principalId: AUTHORITY_ID,
+    },
+    {
+      signerId: ISSUER_SIGNER_ID,
+      keyId: ISSUER_KEY_ID,
+      role: "issuer",
+      key: issuerKey!,
+      algorithms: REQUIRED_ALGORITHMS,
+      principalId: ISSUER_ID,
+    },
+    {
+      signerId: STAFF_SIGNER_ID,
+      keyId: STAFF_KEY_ID,
+      role: "staff",
+      key: staffKey!,
+      algorithms: REQUIRED_ALGORITHMS,
+    },
+    {
+      signerId: STAFF_TWO_SIGNER_ID,
+      keyId: STAFF_TWO_KEY_ID,
+      role: "staff",
+      key: staffTwoKey!,
+      algorithms: REQUIRED_ALGORITHMS,
+    },
+    {
+      signerId: HOLDER_SIGNER_ID,
+      keyId: HOLDER_KEY_ID,
+      role: "holder",
+      key: holderKey!,
+      algorithms: REQUIRED_ALGORITHMS,
+      holderRef: "recipient:one",
+    },
+  ];
+  return new MajikKeySigningProvider({
+    signers,
+    authorities: [{ authorityId: AUTHORITY_ID, signerId: AUTHORITY_SIGNER_ID }],
+  });
+}
+
+async function createCoordinator(
+  staffMode: "explicit" | "all-of" | "threshold" = "explicit",
+  provider = makeProvider(),
+) {
+  const identities = await Promise.all([
+    provider.resolveSigner(AUTHORITY_SIGNER_ID),
+    provider.resolveSigner(ISSUER_SIGNER_ID),
+    provider.resolveSigner(STAFF_SIGNER_ID),
+    provider.resolveSigner(STAFF_TWO_SIGNER_ID),
+  ]);
+  const signerIdentities: TicketSignerIdentity[] = identities.map((identity) => {
+    if (!identity) throw new Error("Test signing provider did not resolve the configured roster signer.");
+    return identity;
+  });
+  const rosterVersion = "roster-2026-12";
+  const groups = staffMode === "explicit"
+    ? []
+    : [{ groupId: "gate-staff", signerIds: [STAFF_SIGNER_ID, STAFF_TWO_SIGNER_ID] }];
+  const baseRoster = {
+    authorityId: AUTHORITY_ID,
+    version: rosterVersion,
+    issuedAt: "2026-12-21T00:00:00.000Z",
+    expiresAt: "2028-01-01T00:00:00.000Z",
+    signers: signerIdentities,
+    groups,
+  };
+  const roster: AuthoritySignerRosterSnapshot = {
+    ...baseRoster,
+    digest: createAuthoritySignerRosterDigest(baseRoster),
+  };
+  const trustResolver: TrustResolver = {
+    resolveAuthority: async (authorityId) => {
+      const authority = await provider.resolveAuthority(authorityId);
+      return authority
+        ? { status: "trusted", authority }
+        : { status: "missing", reason: "Authority has no independently provisioned trust anchor." };
+    },
+    resolveSigner: async (_authorityId, signerId) => {
+      const signer = await provider.resolveSigner(signerId);
+      return signer
+        ? { status: "trusted", signer }
+        : { status: "missing", reason: "Signer is not trusted." };
+    },
+  };
+  const coordinator = new MajikTicketIssuanceCoordinator({
+    signerProvider: provider,
+    authorityProvider: provider,
+    holderSignerResolver: provider,
+    trustResolver,
+    rosterResolver: {
+      resolveRoster: async () => ({ status: "authenticated", roster }),
+    },
+    clock,
+  });
+  const factory = new MajikTicketFactory({ clock });
+  const draft = factory.createDraft({
+    authorityId: AUTHORITY_ID,
+    issuerId: ISSUER_ID,
+    profile: { id: "event-entry", version: 1 },
+    profileData: {
+      eventId: parseEventId("123e4567-e89b-42d3-a456-426614174001"),
+      scheduleRevisionAtIssue: 1,
+    },
+    validity: { expiresAt: EXPIRES },
+    usage: { mode: "single" },
+    holderPolicy: {
+      mode: "bound",
+      holderRef: "recipient:one",
+      publicKeyFingerprint: holderKey!.fingerprint,
+      acceptance: "required",
+    },
+    signingPolicy: {
+      authoritySignerId: AUTHORITY_SIGNER_ID,
+      issuerSignerId: ISSUER_SIGNER_ID,
+      authorityKeyId: AUTHORITY_KEY_ID,
+      issuerKeyId: ISSUER_KEY_ID,
+      roster: { version: roster.version, digest: roster.digest },
+      requiredAlgorithms: [...REQUIRED_ALGORITHMS],
+      staff: staffMode === "threshold"
+        ? { mode: "threshold", groupId: "gate-staff", rosterVersion, requiredCount: 1 }
+        : staffMode === "all-of"
+          ? { mode: "all-of", groupId: "gate-staff", rosterVersion }
+          : { mode: "explicit", requiredSignerIds: [STAFF_SIGNER_ID] },
+    },
+  });
+  return { coordinator, draft, roster, provider };
+}
+
+describe("MajikTicketIssuanceCoordinator", () => {
+  it("collects distinct authority, issuer, staff, and bound-holder proofs then seals and attests finalization", async () => {
+    const { coordinator, draft } = await createCoordinator();
+    const pending = await coordinator.issue(draft);
+
+    expect(pending.status).toBe("pending");
+    expect(pending.missingSignerIds).toEqual([HOLDER_SIGNER_ID, STAFF_SIGNER_ID]);
+    expect(pending.collectedProofs.map((proof) => proof.purpose)).toEqual([
+      "ticket-authority",
+      "ticket-issuer",
+    ]);
+
+    const withStaff = await coordinator.collectSignature(pending, STAFF_SIGNER_ID);
+    expect(withStaff.missingSignerIds).toEqual([HOLDER_SIGNER_ID]);
+    const withHolder = await coordinator.collectSignature(withStaff, HOLDER_SIGNER_ID);
+    expect(withHolder.missingSignerIds).toEqual([]);
+
+    const ticket = await coordinator.finalize(withHolder);
+    expect(ticket.ticketId).toBe(draft.ticketId);
+    expect(ticket.trustState).toBe("unverified");
+    expect(ticket.proofs.signerProofs).toHaveLength(4);
+    expect(ticket.proofs.signerProofs.map((proof) => proof.role).sort()).toEqual([
+      "authority",
+      "holder",
+      "issuer",
+      "staff",
+    ]);
+
+    const envelopeArtifact = ticket.proofs.signatureEnvelope.value;
+    expect(envelopeArtifact).toBeInstanceOf(MajikSignatureEnvelopeV2);
+    const envelope = envelopeArtifact as MajikSignatureEnvelopeV2;
+    expect(envelope.signatures).toHaveLength(4);
+    expect(envelope.signatures.every((record) =>
+      record.algorithms.length === REQUIRED_ALGORITHMS.length &&
+      REQUIRED_ALGORITHMS.every((algorithm) => record.algorithms.includes(algorithm)),
+    )).toBe(true);
+    expect(envelope.verifyPolicyIntegrity().valid).toBe(true);
+    expect(envelope.verifySeal().valid).toBe(true);
+
+    expect(ticket.proofs.holderAcceptance?.value).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(ticket.proofs.finalizationAttestation.value).toBeInstanceOf(MajikSignatureRecordV2);
+    expect(ticket.proofs.finalizationAttestationSigner.keyFingerprint).toBe(authorityKey!.fingerprint);
+    await expect(coordinator.finalize(withHolder)).rejects.toMatchObject({
+      code: "INVALID_TICKET",
+    });
+  });
+
+  it("requires each selected signer to contribute one proof and rejects stale pending handles", async () => {
+    const { coordinator, draft } = await createCoordinator();
+    const pending = await coordinator.issue(draft);
+    const next = await coordinator.collectSignature(pending, STAFF_SIGNER_ID);
+    await expect(coordinator.collectSignature(pending, HOLDER_SIGNER_ID)).rejects.toMatchObject({
+      code: "INVALID_TICKET",
+    });
+    await expect(coordinator.collectSignature(next, STAFF_SIGNER_ID)).rejects.toMatchObject({
+      code: "SIGNER_POLICY_NOT_SATISFIED",
+    });
+  });
+
+  it("requires every member of an all-of staff group before finalization", async () => {
+    const { coordinator, draft } = await createCoordinator("all-of");
+    const pending = await coordinator.issue(draft);
+    const withFirstStaff = await coordinator.collectSignature(pending, STAFF_SIGNER_ID);
+    const withHolder = await coordinator.collectSignature(withFirstStaff, HOLDER_SIGNER_ID);
+
+    await expect(coordinator.finalize(withHolder)).rejects.toMatchObject({
+      code: "MISSING_REQUIRED_SIGNATURE",
+    });
+
+    const withSecondStaff = await coordinator.collectSignature(withHolder, STAFF_TWO_SIGNER_ID);
+    const ticket = await coordinator.finalize(withSecondStaff);
+    expect(ticket.proofs.signerProofs.filter((proof) => proof.role === "staff")).toHaveLength(2);
+  });
+
+  it("accepts any authorized K-of-N staff signer rather than preselecting the first K", async () => {
+    const { coordinator, draft } = await createCoordinator("threshold");
+    const pending = await coordinator.issue(draft);
+    expect(pending.missingSignerIds).toEqual([
+      HOLDER_SIGNER_ID,
+      STAFF_SIGNER_ID,
+      STAFF_TWO_SIGNER_ID,
+    ]);
+
+    const withAlternateStaff = await coordinator.collectSignature(pending, STAFF_TWO_SIGNER_ID);
+    expect(withAlternateStaff.missingSignerIds).toEqual([HOLDER_SIGNER_ID]);
+    const withHolder = await coordinator.collectSignature(withAlternateStaff, HOLDER_SIGNER_ID);
+    const ticket = await coordinator.finalize(withHolder);
+
+    expect(ticket.proofs.signerProofs.map((proof) => proof.signerId)).toContain(STAFF_TWO_SIGNER_ID);
+    expect(ticket.proofs.signerProofs.map((proof) => proof.signerId)).not.toContain(STAFF_SIGNER_ID);
+  });
+
+  it("fails closed when the roster resolver does not authenticate the authority roster", async () => {
+    const { coordinator, draft, provider } = await createCoordinator("explicit");
+    const identities = await Promise.all([
+      provider.resolveSigner(AUTHORITY_SIGNER_ID),
+      provider.resolveSigner(ISSUER_SIGNER_ID),
+    ]);
+    expect(identities.every(Boolean)).toBe(true);
+    const failing = new MajikTicketIssuanceCoordinator({
+      signerProvider: provider,
+      authorityProvider: provider,
+      trustResolver: {
+        resolveAuthority: async (authorityId) => ({
+          status: "trusted",
+          authority: (await provider.resolveAuthority(authorityId))!,
+        }),
+        resolveSigner: async (_authorityId, signerId) => ({
+          status: "trusted",
+          signer: (await provider.resolveSigner(signerId))!,
+        }),
+      },
+      rosterResolver: {
+        resolveRoster: async () => ({ status: "invalid", reason: "Roster signature is not trusted." }),
+      },
+      clock,
+    });
+    await expect(failing.issue(draft)).rejects.toMatchObject({
+      code: "UNTRUSTED_AUTHORITY",
+    });
+  });
+});

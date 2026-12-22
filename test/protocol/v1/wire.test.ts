@@ -61,6 +61,16 @@ describe("MJKTIX V1 wire mapping", () => {
   it("builds the canonical domain-separated payload transcript and digest", () => {
     const input = data();
     const bytes = buildCanonicalTicketPayloadBytes(input);
+    const implicitV1 = buildCanonicalTicketPayloadBytes({
+      ...input,
+      extensions: [{ namespace: "example.org", name: "same", critical: false, value: { enabled: true } }],
+    });
+    const explicitV1 = buildCanonicalTicketPayloadBytes({
+      ...input,
+      extensions: [{ namespace: "example.org", name: "same", version: 1, critical: false, value: { enabled: true } }],
+    });
+    expect(explicitV1).toEqual(implicitV1);
+
     const prefix = new Uint8Array([...new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload"), 0]);
     expect(bytes.slice(0, prefix.length)).toEqual(prefix);
     const payload = decodeDeterministicCbor(bytes.slice(prefix.length)) as Map<number, unknown>;
@@ -97,6 +107,26 @@ describe("MJKTIX V1 wire mapping", () => {
     const payload = decodeDeterministicCbor(bytes.slice(prefix.length)) as Map<number, unknown>;
     const claims = payload.get(10) as Map<string, unknown>;
     expect(claims.has("admissionClass")).toBe(false);
+  });
+
+  it("keeps implicit V1 extension bytes compatible and encodes later extension versions explicitly", () => {
+    const input = data();
+    const bytes = buildCanonicalTicketPayloadBytes({
+      ...input,
+      extensions: [
+        { namespace: "example.org", name: "v1", critical: false, value: { enabled: true } },
+        { namespace: "example.org", name: "v2", version: 2, critical: true, value: { enabled: false } },
+      ],
+    });
+    const prefix = new Uint8Array([...new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload"), 0]);
+    const payload = decodeDeterministicCbor(bytes.slice(prefix.length)) as Map<number, unknown>;
+    const extensions = payload.get(11) as Map<number, unknown>[];
+    const v1 = extensions[0]!;
+    const v2 = extensions[1]!;
+    expect(v1.size).toBe(4);
+    expect(v1.has(4)).toBe(false);
+    expect(v2.get(3)).toBe(2);
+    expect(v2.has(4)).toBe(true);
   });
 
   it("rejects cyclic extension JSON values rather than recursing indefinitely", () => {

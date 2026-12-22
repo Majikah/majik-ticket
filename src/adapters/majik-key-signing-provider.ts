@@ -3,6 +3,7 @@ import type { KeyId } from "@majikah/majik-key";
 import {
   HASH_ALGORITHM_ID,
   MajikSignature,
+  bytesToBase64,
   knownSignatureAlgorithms,
   resolveSignatureAlgorithms,
 } from "@majikah/majik-signature";
@@ -24,9 +25,12 @@ import {
   parseAuthorityKeyId,
   parseSignerId,
 } from "../identity/ids.js";
-import type { AuthorityId, AuthorityKeyId, SignerId } from "../identity/ids.js";
+import type { AuthorityId, AuthorityKeyId, IssuerId, SignerId } from "../identity/ids.js";
 import type { TicketAuthorityProvider } from "../ports/authority.js";
 import type { SignerProvider } from "../ports/signer.js";
+import type { HolderSignerResolver } from "../ports/holder-signer.js";
+import { majikTicketSignatureContentType } from "../domain/signature-content-type.js";
+export { majikTicketSignatureContentType } from "../domain/signature-content-type.js";
 
 /**
  * A Majik Key account assigned to one authority-scoped signer identity.
@@ -45,6 +49,16 @@ export interface MajikKeySignerBinding {
    * keys and the algorithms registered by Majik Signature.
    */
   readonly algorithms?: readonly KeyId[];
+  /** Stable application principal for authority/issuer roles. */
+  readonly principalId?: AuthorityId | IssuerId;
+  /** Holder account reference used only by bound-holder resolution. */
+  readonly holderRef?: string;
+  /** Roster-authenticated key activation instant (canonical UTC). */
+  readonly notBefore?: string;
+  /** Roster-authenticated key retirement instant (canonical UTC). */
+  readonly expiresAt?: string;
+  /** Optional authority-authenticated signer scopes. */
+  readonly scopes?: readonly string[];
 }
 
 /** Maps one authority principal to its authority-role signer binding. */
@@ -65,9 +79,12 @@ interface ResolvedMajikKeySignerBinding {
   readonly role: TicketSignerRole;
   readonly key: MajikKey;
   readonly algorithms: readonly KeyId[];
+  readonly principalId?: AuthorityId | IssuerId;
+  readonly holderRef?: string;
+  readonly notBefore?: string;
+  readonly expiresAt?: string;
+  readonly scopes?: readonly string[];
 }
-
-const SIGNATURE_CONTENT_TYPE = "application/vnd.majikah.mjktix";
 
 const PURPOSE_ROLE: Readonly<Record<TicketSignaturePurpose, TicketSignerRole>> =
   Object.freeze({
@@ -77,19 +94,6 @@ const PURPOSE_ROLE: Readonly<Record<TicketSignaturePurpose, TicketSignerRole>> =
     "holder-acceptance": "holder",
     "finalization-attestation": "authority",
   });
-
-/**
- * Signed Majik Signature V2 content-type discriminator for one MJKTIX purpose.
- *
- * This is an application-level marker, not a claim that the proposed MJKTIX
- * media type has completed IANA registration. Verifiers must still validate
- * the signer role and purpose against authenticated policy.
- */
-export function majikTicketSignatureContentType(
-  purpose: TicketSignaturePurpose,
-): string {
-  return SIGNATURE_CONTENT_TYPE + "; purpose=" + purpose;
-}
 
 const AUTHORITY_PURPOSES = new Set<TicketSignaturePurpose>([
   "ticket-authority",
@@ -184,7 +188,7 @@ function resolveBindingAlgorithms(
  * policies, collect a complete proof set, seal envelopes, or finalize tickets.
  */
 export class MajikKeySigningProvider
-implements SignerProvider, TicketAuthorityProvider {
+implements SignerProvider, TicketAuthorityProvider, HolderSignerResolver {
   readonly #signers = new Map<SignerId, ResolvedMajikKeySignerBinding>();
   readonly #authorities = new Map<AuthorityId, SignerId>();
   readonly #authoritySignerIds = new Set<SignerId>();
@@ -233,6 +237,11 @@ implements SignerProvider, TicketAuthorityProvider {
         role: input.role,
         key: input.key,
         algorithms: resolveBindingAlgorithms(input.key, input.algorithms),
+        ...(input.principalId !== undefined ? { principalId: input.principalId } : {}),
+        ...(input.holderRef !== undefined ? { holderRef: input.holderRef } : {}),
+        ...(input.notBefore !== undefined ? { notBefore: input.notBefore } : {}),
+        ...(input.expiresAt !== undefined ? { expiresAt: input.expiresAt } : {}),
+        ...(input.scopes !== undefined ? { scopes: Object.freeze([...input.scopes]) } : {}),
       });
       this.#signers.set(signerId, binding);
       seenKeyIds.add(keyId);
@@ -272,17 +281,46 @@ implements SignerProvider, TicketAuthorityProvider {
     }
   }
 
-  /** Resolve public signer identity and supported signature algorithms. */
+  /** Resolve a public signer descriptor with detached verification-key bytes. */
   async resolveSigner(signerId: SignerId): Promise<TicketSignerIdentity | undefined> {
     const binding = this.#signers.get(parseSignerId(signerId));
-    if (!binding) return undefined;
+    return binding ? this.#identity(binding) : undefined;
+  }
 
+  /** Resolve a bound holder only when both its application reference and key fingerprint match. */
+  async resolveHolderSigner(
+    holderRef: string,
+    expectedFingerprint: TicketAuthorityIdentity["publicKeyFingerprint"],
+  ): Promise<TicketSignerIdentity | undefined> {
+    if (typeof holderRef !== "string" || holderRef.length === 0 || holderRef.length > 256) {
+      invalidBinding("holderRef must be a non-empty bounded string.", "holderRef");
+    }
+    const matches = [...this.#signers.values()].filter((binding) =>
+      binding.role === "holder" &&
+      binding.holderRef === holderRef &&
+      binding.key.fingerprint === expectedFingerprint,
+    );
+    if (matches.length > 1) {
+      invalidBinding("A holder reference must resolve to exactly one configured signer.", "holderRef");
+    }
+    return matches.length === 1 ? this.#identity(matches[0]!) : undefined;
+  }
+
+  #identity(binding: ResolvedMajikKeySignerBinding): TicketSignerIdentity {
     return Object.freeze({
       signerId: binding.signerId,
       role: binding.role,
       keyId: binding.keyId,
       publicKeyFingerprint: binding.key.fingerprint,
       algorithmCapabilities: binding.algorithms,
+      verificationKeys: Object.freeze(binding.algorithms.map((id) => Object.freeze({
+        id,
+        publicKey: bytesToBase64(binding.key.getPublicKey(id)),
+      }))),
+      ...(binding.principalId !== undefined ? { principalId: binding.principalId } : {}),
+      ...(binding.notBefore !== undefined ? { notBefore: binding.notBefore } : {}),
+      ...(binding.expiresAt !== undefined ? { expiresAt: binding.expiresAt } : {}),
+      ...(binding.scopes !== undefined ? { scopes: binding.scopes } : {}),
     });
   }
 
@@ -377,7 +415,9 @@ implements SignerProvider, TicketAuthorityProvider {
         algorithms: selectedAlgorithms,
         hashAlgorithm: HASH_ALGORITHM_ID.SHA3_512,
         contentType,
+        ...(request.timestamp !== undefined ? { timestamp: request.timestamp } : {}),
         ...(request.validUntil !== undefined ? { validUntil: request.validUntil } : {}),
+        ...(request.policyHash !== undefined ? { policyHash: request.policyHash } : {}),
       },
     );
 
