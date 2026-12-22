@@ -1,6 +1,6 @@
 # MajikTicket Issuance, Presentation, and Redemption Lifecycle
 
-**Status:** Phase 0 lifecycle proposal. Exact states and API method signatures are provisional.
+**Status:** Phase 0-approved lifecycle baseline. Exact state types, transitions, and API method signatures remain Phase 1 work.
 
 ## 1. Lifecycle at a glance
 
