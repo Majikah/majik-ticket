@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phase 0 and Phase 1 complete; Phase 2 V1 implementation candidate delivered; cross-runtime and maintainer validation remain  
+**Status:** Phase 0 and Phase 1 complete; Phase 2 V1 implementation candidate maintainer-validated on the declared Node.js runtime; Phase 3 signing-provider integration underway  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix

@@ -73,7 +73,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Signature records cannot be reinterpreted as another signer role or purpose.
 - [ ] Exact required algorithms are selected by policy and enforced for every required signer.
 - [ ] Unsupported algorithms, partial hybrid signatures, and weaker fallback fail closed.
-- [ ] Majik Key handles / providers perform private-key operations without exporting private bytes.
+- [x] Majik Key handles / providers perform private-key operations without exporting private bytes (PR #18; signing delegated to Majik Signature V2).
 - [ ] Majik Signature owns signing, verification, envelope, sealing, signature-expiration, and MajikHash digest primitives.
 - [ ] All digest-bearing fields use MajikHash with explicit algorithm identifiers; no parallel digest registry or implicit fallback exists.
 - [ ] Digest inputs use canonical bytes and purpose-specific domain separation.
@@ -123,7 +123,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Parser does not retry under older or weaker semantics (PR #9).
 - [x] Golden vectors cover valid and invalid documents (PRs #10–#11).
 - [x] Portable fixed-byte vectors cover integer width boundaries, UTF-8 text, mixed map-key ordering, and nested values (PR #17).
-- [ ] Declare and test any additional runtime targets against the same fixed-byte corpus; the package currently declares Node.js `>=22.12.0` only, so multi-runtime parity is not yet established.
+- [ ] Declare and test any additional runtime targets against the same fixed-byte corpus; the package currently declares Node.js `>=22.12.0` only, so no multi-runtime support is claimed.
 - [ ] Private-key and secret-field exclusions are enforced.
 
 
@@ -181,6 +181,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Metadata refresh success, failure fallback, trust-origin, redirect, timeout, and response-size tests.
 - [ ] Strict version-dispatch tests.
 - [ ] Typed error and result tests.
+- [x] MajikKey signer/authority provider integration tests cover public identity resolution, exact hybrid signatures, purpose/role separation, locked-key handling, and identity alias rejection (PR #18).
 - [ ] Commander routing / handler-injection tests.
 - [ ] Redemption ledger atomicity and concurrency tests.
 
@@ -211,12 +212,12 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Documentation and release
 
-- [ ] README reflects actual implementation status.
+- [x] README reflects actual implementation status (maintainer validation and initial Phase 3 provider adapter recorded in PR #18).
 - [ ] MJKTIX_SPEC.md matches the implemented wire format and test vectors.
-- [ ] Architecture matches actual module boundaries.
+- [x] Architecture matches actual module boundaries (initial adapter module recorded in PR #18).
 - [ ] Lifecycle matches actual state transitions.
 - [ ] Threat model describes remaining risks and mitigations.
-- [ ] API reference and CLI reference match exported behavior.
+- [x] API reference matches the exported MajikKey signing-provider surface (PR #18); CLI reference remains phase-gated.
 - [ ] Examples use synthetic data and safe key references.
 - [ ] Release notes identify protocol and package versions independently.
 - [ ] No unsupported claims of anti-copy, anti-tamper, global offline single-use, or legal identity verification are published.

@@ -1,6 +1,6 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** PRs #6–#11 and #14–#16 are merged. PR #11 adds fixed SHA3-512 payload-digest vectors across the profile/policy matrix; PRs #14–#16 complete typed display metadata, bounded JSON/CBOR encoding, immutable replacement, and digest/proof invariance coverage. PR #17 adds portable fixed-byte CBOR vectors. Cross-runtime parity beyond the currently declared Node.js runtime and maintainer-run validation remain Phase 2 exit gates.  
+**Status:** The V1 implementation candidate and maintainer validation are delivered for the currently declared Node.js `>=22.12.0` target. PRs #6–#11 and #14–#17 deliver the V1 codec, profile/policy digest matrix, typed display metadata, immutable replacement, and portable fixed-byte CBOR vectors. The maintainer confirmed clean install, typecheck, build, and the full Vitest suite pass on 2026-12-22. Remaining release/security checklist gates (including secret-field exclusion) stay open; additional runtime targets are not declared or claimed.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
 **Goal:** freeze one interoperable V1 logical payload and binary representation, then establish a reproducible conformance baseline before advancing to cryptographic issuance.
 
@@ -59,15 +59,15 @@ PRs may be consolidated where that produces a coherent review, but implementatio
 ## 5. Phase 2 exit criteria
 
 - Every V1 map key, field type, default, omission rule, algorithm identifier, timestamp, and UUID mapping is unambiguous.
-- Canonical encoding is byte-for-byte deterministic across supported runtimes.
+- Canonical encoding matches the fixed-byte conformance corpus on each declared runtime. The currently declared Node.js `>=22.12.0` target passed maintainer validation; additional runtime targets remain unclaimed.
 - Malformed, non-canonical, duplicate-key, oversized, unknown-version, and trailing-data inputs are rejected before cryptographic verification.
 - V1 parsing and serialization preserve ticket IDs, payload digests, opaque proof bytes, and canonical bytes.
 - Golden vectors cover every built-in profile, usage mode, holder mode, signer-policy form, extension behavior, and optional reference. PR #11 supplies fixed SHA3-512 payload-digest oracles for these combinations; the original event-entry vector also retains its exact canonical CBOR payload bytes.
 - Runtime-neutral fixed-byte CBOR vectors cover signed/unsigned integer width boundaries, UTF-8 strings, mixed-key deterministic map order, and nested values.
 - JSON normalization and CBOR parsing converge on the same validated domain model and canonical payload bytes.
 - Typed metadata round-trips through JSON/CBOR within V1 limits; changing metadata alone leaves the canonical payload, payload digest, document digest, and proof material unchanged.
-- The currently declared package runtime is Node.js `>=22.12.0`; the Vitest harness runs in Node. Additional runtime support must be explicitly declared and run against the same fixed-byte corpus before cross-runtime parity is marked complete.
-- Maintainer-run clean install, typecheck, build, and tests pass. CI is not introduced by this phase.
+- The package currently declares Node.js `>=22.12.0`, and the Vitest harness runs in Node. Additional runtime support must be explicitly declared and run against the same fixed-byte corpus before that runtime is claimed.
+- [x] Maintainer-run clean install, typecheck, build, and full Vitest suite pass on Node.js `>=22.12.0` (confirmed 2026-12-22 after PR #17). CI is not introduced by this phase.
 
 ## 6. Deferred work
 

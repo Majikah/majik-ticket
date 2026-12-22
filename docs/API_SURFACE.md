@@ -1,6 +1,6 @@
 # MajikTicket API Surface
 
-**Status:** Phase 1 contracts, Phase 2 V1 binary/JSON normalization, and typed display metadata with immutable replacement are implemented in the current candidate. Maintainer-run typecheck/build/tests and cross-runtime byte-parity remain release gates. The package currently declares Node.js `>=22.12.0`; no additional JavaScript runtime is claimed as supported. Cryptographic verification and issuance remain phase-gated.
+**Status:** Phase 1 contracts and the Phase 2 V1 implementation candidate are delivered. The maintainer confirmed clean install, typecheck, build, and full Vitest suite pass on the declared Node.js `>=22.12.0` runtime. No additional JavaScript runtime is claimed. Phase 3 now includes a MajikKey-backed signer/authority provider; issuance orchestration, envelope finalization, and trusted verification remain incomplete.
 
 ## 1. Root orchestrator
 
@@ -45,3 +45,17 @@ The infrastructure ports are `TicketAuthorityProvider`, `SignerProvider`, `Trust
 ## 5. Scope boundary
 
 Phase 2 supplies the deterministic-CBOR core, strict MJKTIX V1 binary mapper/dispatcher, JSON normalization/inspection, adversarial parser tests, and fixed profile/policy payload-digest vectors. Parsing and structural proof consistency do not establish cryptographic authenticity. Cryptographic issuance, signer proof collection, ticket-signature verification, trust-manifest verification, and global redemption coordination remain later phases.
+
+
+## Majik Key signing provider
+
+`MajikKeySigningProvider` implements `SignerProvider` and `TicketAuthorityProvider`. Configure signer IDs, authority key IDs, roles, MajikKey account handles, and optional per-signer algorithm restrictions. Authority IDs map only to authority-role signer bindings.
+
+- `resolveSigner()` and `resolveAuthority()` return public descriptors only.
+- `sign()` accepts issuer, staff, and holder purposes. `signAuthority()` accepts ticket-authority and finalization-attestation purposes.
+- Each request is checked against the configured signer role, authority key ID, and allowed signature algorithms.
+- Signing uses Majik Signature V2 with the exact requested algorithm set and SHA3-512 content hashing. The returned opaque evidence wraps the V2 record JSON.
+- The V2 signed `contentType` includes the requested ticket purpose. It is an application marker, not a trust assertion or a claim that the proposed MJKTIX media type is registered.
+- The bound MajikKey must already be unlocked. The adapter does not call raw private-key getters and does not unlock or lock accounts implicitly.
+
+This provider is only the key-operation boundary. It does not authenticate a signer roster, establish trust, construct an envelope policy, collect a complete proof set, seal an envelope, create the finalization attestation, or finalize a ticket. See [Phase 3 execution plan](PHASE_3_PLAN.md).

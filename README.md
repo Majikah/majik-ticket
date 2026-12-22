@@ -6,7 +6,7 @@ MajikTicket is being designed to create, issue, distribute, parse, verify, prese
 
 The canonical binary file extension is **.mjktix**.
 
-> **Project status: Phase 0 and Phase 1 are complete; the Phase 2 V1 implementation candidate is delivered.** The candidate includes the deterministic-CBOR core, strict binary mapping and version dispatch, JSON normalization, adversarial parser tests, fixed payload-digest vectors across all built-in profiles and principal policy variants, and typed display metadata with immutable replacement and digest/proof-invariance coverage. Portable fixed-byte CBOR vectors are also included. The package currently declares Node.js `>=22.12.0`; parity against additional runtimes and maintainer-run validation remain before Phase 2 exit. Parsing remains distinct from cryptographic verification. Cryptographic issuance, trusted verification, durable redemption, and operational CLI workflows remain later phases.
+> **Project status: Phase 0, Phase 1, and the Phase 2 V1 implementation candidate are delivered.** The maintainer confirmed clean install, typecheck, build, and the full Vitest suite pass on the currently declared Node.js `>=22.12.0` runtime after PR #17. The candidate includes deterministic CBOR, strict V1 mapping/dispatch, JSON normalization, adversarial parser tests, profile/policy digest vectors, portable fixed-byte vectors, typed display metadata, and immutable metadata replacement. No additional JavaScript runtimes are currently declared or claimed. Phase 3 has begun with a MajikKey-backed signer/authority provider; complete issuance and finalization remain in development. Remaining release/security checklist gates also remain open. Parsing is distinct from cryptographic verification, and verification is distinct from redemption.
 
 ## Design goals
 
@@ -63,6 +63,7 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 
 - [Master plan](MASTERPLAN.md)
 - [Phase 1 execution plan](docs/PHASE_1_PLAN.md)
+- [Phase 3 execution plan](docs/PHASE_3_PLAN.md)
 - [Roadmap](ROADMAP.md)
 - [Development and security checklist](CHECKLIST.md)
 - [Contributor guide](CONTRIBUTING.md)

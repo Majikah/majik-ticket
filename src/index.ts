@@ -1,5 +1,6 @@
 /** Public MajikTicket protocol-aware orchestrator. */
 export * from "./cbor/index.js";
+export * from "./adapters/index.js";
 export { MajikTicket } from "./majik-ticket.js";
 export type { MajikTicketOptions } from "./majik-ticket.js";
 
