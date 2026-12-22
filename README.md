@@ -6,7 +6,7 @@ MajikTicket is being designed to create, issue, distribute, parse, verify, prese
 
 The canonical binary file extension is **.mjktix**.
 
-> **Project status: Phase 0 complete; Phase 1 is next and has not started.** The maintainer-approved design baseline establishes product scope, trust roles, protocol direction, file-format proposal, architecture, lifecycle, threat model, and development plan. Ticket issuance, signing, parsing, verification, redemption, and operational CLI commands are not yet implemented.
+> **Project status: Phase 0 and Phase 1 are complete; Phase 2 is underway.** The typed TypeScript domain/API scaffold is implemented and locally validated. The MJKTIX V1 wire-contract candidate is being reviewed before deterministic-CBOR encoding and strict parsing are implemented. Cryptographic issuance, verification, durable redemption, and operational CLI workflows remain future phases.
 
 ## Design goals
 
@@ -101,6 +101,6 @@ These are proposed design requirements for the first protocol generation. Exact 
 
 ## Development status
 
-The first implementation phase will define the TypeScript domain model, public API, provider ports, protocol handler contracts, validators, error model, and Commander command surface. Deterministic-CBOR encoding, cryptographic issuance, verification, local redemption storage, and command execution will follow as separate roadmap phases.
+Phase 1 delivered the TypeScript domain model, public API, provider ports, protocol handler contracts, validators, error model, and Commander command shell. Phase 2 freezes and implements the MJKTIX V1 deterministic-CBOR document boundary. Cryptographic issuance, verification, local redemption storage, authority trust lifecycle, and operational CLI commands remain separate roadmap phases.
 
 No command or API should claim an operation succeeded until its underlying service has completed and its result has been checked.

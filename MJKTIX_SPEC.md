@@ -3,11 +3,11 @@
 **File extension:** .mjktix  
 **Format identifier:** MJKTIX  
 **Proposed media type:** application/vnd.majikah.mjktix (proposal only; registration not asserted)  
-**Specification version:** 0.1 (design draft)  
+**Specification version:** 0.2 (V1 wire-contract candidate)  
 **Proposed current protocol:** MJKTIX V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 0-reviewed design draft. The architectural direction is accepted for Phase 1 planning, but the schema, exact Majik Signature proof mapping, deterministic-CBOR wire mapping, and conformance vectors are not frozen.
+**Status:** Phase 2 V1 wire-contract candidate. The logical document schema, CBOR map keys, canonical payload transcript, UUID/hash/timestamp mappings, Majik Signature artifact boundary, and parser ceilings are specified below for review. Codec implementation, conformance vectors, and cryptographic issuance/verification are not yet delivered; do not claim MJKTIX V1 implementation conformance.
 
 ## 1. Purpose and scope
 
@@ -55,6 +55,7 @@ interface MjktixDocumentV1 {
   containerVersion: 1;
   payload: MajikTicketPayloadV1; // schema: MJKTIX-PAYLOAD, schemaVersion: 1
   proofs: TicketProofBundleV1;
+  metadata?: TicketMetadata; // bounded display-only data; never authenticated
 }
 ~~~
 
@@ -77,165 +78,116 @@ A ticket MAY contain public-key descriptors, public-key fingerprints, key IDs, a
 
 Parsers and serializers MUST use explicit allowlisted schemas and reject secret-field injection at security-relevant boundaries. Extensions MUST contain public, bounded data only. The SDK cannot reliably infer whether arbitrary application-defined text is secret, so extension authors remain responsible for supplying non-secret values.
 
-## 5. Proposed V1 payload schema
+## 5. MJKTIX V1 payload schema
 
-The following is a logical shape, not a frozen wire-level TypeScript declaration:
+The logical payload is the Phase 1 ticket-document model expressed as a versioned V1 wire schema. The `metadata` field is deliberately outside this payload and is not signed.
 
 ~~~ts
-interface MajikTicketPayloadV1 {
-  schema: "MJKTIX-PAYLOAD";
-  schemaVersion: 1;
-
-  ticketId: TicketId; // UUIDv4 generated before signing.
-
-  authority: {
-    authorityId: string;
-    authorityKeyId: string;
-    authorityKeyFingerprint: MajikHash;
-    authorityPolicyVersion: number;
-    signerRosterDigest: MajikHash;
-  };
-
-  issuer: {
-    issuerId: string;
-    signerId: string;
-    keyId: string;
-  };
-
-  profile: {
-    id: string;
-    version: number;
-  };
-
-  issuedAt: string;
-  validity: {
-    validFrom?: string;
-    expiresAt: string; // REQUIRED
-  };
-
-  usage:
-    | { mode: "single" }
-    | { mode: "limited"; maximumRedemptions: number }
-    | { mode: "unlimited" };
-
-  holder:
-    | { mode: "bearer" }
-    | {
-        mode: "bound";
-        subjectId: string;
-        keyBindingFingerprint?: MajikHash;
-      };
-
-  recipientPolicy:
-    | { mode: "none" }
-    | { mode: "required"; holderKeyBindingFingerprint: MajikHash };
-
-  signingPolicy: {
-    policyId: string;
-    policyVersion: number;
-    requiredRoles: ["authority", "issuer"];
-    additionalStaff:
-      | { mode: "none" }
-      | { mode: "explicit"; signerIds: string[] }
-      | { mode: "all"; groupId: string }
-      | { mode: "threshold"; groupId: string; minimum: number };
-    requiredAlgorithms: string[];
-  };
-
-  profileData: Record<string, JsonValue>;
-  extensions?: TicketExtensionV1[];
-}
-
-interface TicketProofBundleV1 {
-  signatureEnvelope: MajikSignatureEnvelopeV2;
-  finalizationAttestation?: TicketFinalizationAttestationV1;
-}
+type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue };
 
 interface TicketExtensionV1 {
   namespace: string;
+  name: string;
   critical: boolean;
   value: JsonValue;
 }
+
+interface MajikTicketPayloadV1 {
+  schema: "MJKTIX-PAYLOAD";
+  schemaVersion: 1;
+  ticketId: TicketId;
+  authorityId: AuthorityId;
+  issuerId: IssuerId;
+  profile: { id: string; version: number; critical: boolean };
+  validity: { issuedAt: string; notBefore?: string; expiresAt: string };
+  usage:
+    | { mode: "single" }
+    | { mode: "limited"; maxRedemptions: number }
+    | { mode: "unlimited" };
+  signingPolicy: {
+    authoritySignerId: SignerId;
+    issuerSignerId: SignerId;
+    authorityKeyId: AuthorityKeyId;
+    issuerKeyId: AuthorityKeyId;
+    roster: { version: string; digest: MajikHash };
+    requiredAlgorithms: string[];
+    staff:
+      | { mode: "none" }
+      | { mode: "explicit"; requiredSignerIds: SignerId[] }
+      | { mode: "all-of"; groupId: string; rosterVersion: string }
+      | { mode: "threshold"; groupId: string; rosterVersion: string; requiredCount: number };
+  };
+  holderPolicy:
+    | { mode: "bearer"; acceptance: "none" }
+    | { mode: "bound"; holderRef: string; publicKeyFingerprint: MajikHash; acceptance: "optional" | "required" };
+  profileData: Record<string, JsonValue>;
+  extensions?: TicketExtensionV1[];
+  transferPolicy:
+    | { mode: "non-transferable" }
+    | { mode: "transferable"; requiresHolderAcceptance: boolean; maxTransfers?: number };
+  authorityContext?: {
+    authorityId: AuthorityId;
+    profile: { id: string; version: number; critical?: boolean };
+    revision: number;
+    digest?: MajikHash;
+  };
+  supersedes?: { ticketId: TicketId; documentDigest: MajikHash; reason?: string };
+}
 ~~~
 
-The authority, issuer, and signingPolicy descriptors are authenticated claims. The verifier still resolves the authority trust anchor independently and validates actor authorization against the authority-authenticated roster / manifest. The `signerRosterDigest` binds the ticket to the exact roster snapshot used during issuance. Digest-valued fields use the `MajikHash` value object; identifier and encoding semantics are defined in [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md). For an event-entry profile, `profileData.eventId` is an `EventId` (UUIDv4), not an arbitrary string.
+`validity.issuedAt` is the issuance timestamp. The draft factory's `createdAt` is an authoring timestamp and MUST NOT be substituted for `issuedAt`. The profile-specific `EventTicket` data includes the stable UUIDv4 `eventId` and `scheduleRevisionAtIssue`; event identity is not the generic authority identity.
 
-For acceptance-required tickets, the holder key binding must be established before the proof policy is finalized. A bearer ticket with no known holder key cannot claim to contain a pre-issuance holder acceptance.
+The wire payload keeps `authorityId` and `issuerId` distinct. Authority/issuer signer IDs and their key IDs, signer-roster reference, staff policy, and exact required algorithm set are carried by `signingPolicy`. Holder acceptance is represented by `holderPolicy.acceptance`; V1 does not introduce a separate recipient-policy field that could conflict with it.
 
-### 5.1 Ticket authority
+The profile identifier and version select the profile validator. The `critical` flag is encoded explicitly in V1; when absent in a compatible authoring object, it normalizes to `true`. Event-entry `profileData.eventId` is encoded as a 16-byte CBOR byte string. Other profile data follows the profile's typed schema and the generic bounded JSON-value rules.
 
-Every ticket MUST identify its ticket authority and the authority key ID required to sign it. The authority is the organization or scoped entity responsible for authorizing the ticket entitlement. For an event-entry ticket, the dedicated event-owner key managed by MajikEvent fulfills this role; queue, boarding, reservation, claim, and access profiles may use another authority implementation. The private key / seed is never embedded in the ticket.
+### 5.1 Ticket authority and issuer
 
-The authority public key MUST be obtained from independently provisioned trust material. A ticket-supplied authority key may be used as a display / lookup hint but cannot establish trust on its own.
+`authorityId` and `issuerId` are opaque, bounded principal identifiers, not key IDs or signer IDs. The mandatory authority and issuer signer identities remain separate values in the authenticated signing policy. A verifier resolves the authority trust anchor independently; data embedded in the ticket is never its own trust anchor.
 
-### 5.2 Issuer and staff signer identities
+### 5.2 Signer policy
 
-The issuer descriptor identifies the actor who issued the ticket. Every finalized ticket MUST carry a distinct issuer-purpose signature in addition to the authority signature.
+Authority and issuer signer IDs and key IDs MUST be distinct. The exact supported algorithm identifiers are required, unique, and serialized in ascending UTF-8 byte order. The staff policy has exactly one of the `none`, `explicit`, `all-of`, or `threshold` shapes. Explicit signer IDs are unique and sorted. Group policies carry the referenced roster version; they do not embed a new authority-manifest format in MJKTIX V1.
 
-Additional staff signers are authorized by the event's signed roster / policy. A staff signature does not satisfy the authority or issuer role. Signer IDs must be unique and must map to the expected public-key descriptor and role.
+### 5.3 Holder and transfer policy
 
-V1 should require the authority and issuer signing identities to be distinct. One public key cannot be counted twice to satisfy two distinct required signer identities.
+Bearer tickets use `mode: bearer` and `acceptance: none`. Bound tickets carry an opaque holder reference, an algorithm-tagged public-key fingerprint, and optional or required acceptance. Transfer policy is separate from holder binding and is immutable once signed. The proof-of-possession and acceptance collection workflow remains Phase 3/4 work.
 
-### 5.3 Ticket profile
+### 5.4 Extensions and metadata
 
-The profile ID and version select a typed schema for profileData. Proposed initial profile IDs include:
-- event-entry
-- queue
-- boarding
-- reservation
-- claim
-- access
+Extensions are an ordered-on-wire array normalized by `(namespace, name)`, with duplicate pairs rejected. Each extension has a namespace, name, criticality flag, and bounded public JSON value. Unknown critical extensions fail closed. Unknown non-critical extensions may be preserved only when their bounded representation is unambiguous.
 
-Profile data is bounded and authenticated as part of the canonical payload. Profiles cannot relax common ticket requirements. An unknown critical profile MUST fail closed. Unknown non-critical extensions may be retained as opaque public data only if their bounds and canonical representation are well-defined.
-
-### 5.4 Validity
-
-Every finalized ticket MUST contain an absolute validity.expiresAt timestamp. There is no perpetual ticket in the V1 proposal.
-
-validFrom is optional; when absent, the ticket becomes eligible according to the event's defined issuance-time rule. Timestamps must use a single canonical UTC representation. The verifier must reject malformed timestamps and invalid intervals.
-
-An API may accept a relative duration such as validForSeconds, but it MUST resolve that duration into an absolute expiresAt before canonicalization and signing. The relative input is not carried as an alternative authority in the finalized ticket.
-
-The verifier evaluates validity with an injected clock and explicit bounded skew configuration. A local timestamp is not a trusted clock.
-
-### 5.5 Usage policy and redemption state
-
-The proposed usage modes are:
-- single: exactly one successful redemption is permitted.
-- limited: at most maximumRedemptions successful redemptions are permitted; the maximum is a positive safe integer.
-- unlimited: repeated redemptions are permitted until expiresAt, subject to the profile and authority policy.
-
-Usage policy is immutable and signed. Actual redemption count MUST NOT be stored by editing the ticket. It is maintained in a durable redemption ledger keyed by event and ticket ID.
-
-A verifier without a redemption store can authenticate the ticket and evaluate its time / profile policy, but it cannot assert that a single-use or limited-use allowance remains unspent. A redeemer must perform an atomic check-and-record operation.
-
-A local ledger enforces usage only within its shared state boundary. Independent disconnected scanners cannot globally enforce a one-time or N-use limit without coordination. Implementations MUST expose this limitation and MUST NOT imply otherwise.
-
-### 5.6 Holder and recipient policy
-
-holder.mode = bearer means the ticket is not cryptographically bound to a specific holder. Possession is sufficient for the holder dimension, subject to all other verification and redemption checks.
-
-holder.mode = bound associates the ticket with an opaque subject identifier and optional public-key binding. A bound ticket requires the verifier's configured holder proof / binding policy.
-
-recipientPolicy.mode = none is the default. required requires an acceptance signature over a purpose-specific statement bound to the exact ticket payload digest and holder key binding.
-
-Holder acceptance, proof of possession, and real-world identity proof are separate. Holder acceptance MUST NOT create or expand ticket rights.
+Top-level `metadata` is optional display/inspection information only. It is not part of the signed payload, not a source of authority or eligibility claims, and not included in the ticket document digest. Applications MUST NOT display it as authenticated issuer data unless they separately authenticate it.
 
 ## 6. Canonical signed payload
 
-All security-relevant ticket claims MUST be authenticated. The canonical payload includes the format and protocol context, ticket ID, authority identity and policy version, issuer identity, profile ID / version and profile data, validity, usage policy, holder / recipient policy, signer policy, required algorithms, and every critical extension.
+All security-relevant ticket claims are authenticated by one deterministic payload representation. The canonical payload is the exact CBOR encoding of the V1 payload map defined in §9, excluding the outer proof map and optional display metadata.
 
-The exact canonicalization algorithm and domain-separation labels are Phase 2 decisions. It must be deterministic across supported runtimes and must not depend on object insertion order, locale, platform time formatting, or non-canonical JSON stringification.
+The bytes supplied as the canonical ticket payload are:
 
-The signature statement must bind at least:
-- A MJKTIX-specific domain-separation label.
-- Protocol and payload schema versions.
-- The UUIDv4 ticket ID and authority ID; event ID, when relevant, is included in event-entry profile data.
-- The canonical payload digest as a `MajikHash` value, including its algorithm identifier.
-- Signer ID, role, and signature purpose.
-- The exact required algorithm policy.
+~~~text
+UTF8("MajikTicket/MJKTIX/V1/payload\0") || deterministicCBOR(payloadMap)
+~~~
 
-A signature for one purpose (ticket authority, issuer, staff approval, holder acceptance, or finalization) MUST NOT be reinterpreted as a different purpose.
+The domain prefix is exact ASCII followed by one zero byte. No JSON stringification, object insertion order, locale formatting, platform-specific timestamp conversion, or implicit default is part of the transcript.
+
+The canonical payload digest is:
+
+~~~text
+MajikHash.digest(canonicalPayloadBytes, HASH_ALGORITHM_ID.SHA3_512)
+~~~
+
+Its algorithm identifier remains explicit as `hash:sha3-512`. Digest length is never used to infer the algorithm. The digest is a `MajikHash` value from Majik Signature, not a second MajikTicket hash implementation.
+
+The document digest used by `supersedes.documentDigest` is separately domain-separated over the deterministic-CBOR encoding of the complete outer document with the optional `metadata` field omitted. It therefore covers the payload and proof map but excludes unauthenticated display metadata:
+
+~~~text
+UTF8("MajikTicket/MJKTIX/V1/document\0") || deterministicCBOR(documentWithoutMetadata)
+~~~
+
+The document digest also uses `hash:sha3-512`. It is calculated only after the proof map is complete. It is not the payload digest and must not be substituted for it.
+
+Signature purposes, Majik Signature envelope canonicalization, envelope policy hashing, seal semantics, signature expiry, and the separate finalization-attestation transcript are governed by the Majik Signature SDK and Phase 3 adapter contract. MJKTIX does not redefine those internal signature transcripts.
 
 ## 7. Signature and trust model
 
@@ -259,7 +211,7 @@ Staff signature requirements are fixed by the authenticated signing policy befor
 
 Thresholds count distinct authorized signer IDs and their distinct key bindings, not raw records. A single key cannot satisfy multiple signer identities by aliasing. Authority and issuer roles remain mandatory regardless of staff policy.
 
-The precise signer-allowlist / threshold representation must be aligned with the Majik Signature V2 envelope contract during Phase 1 / Phase 3.
+The signer-allowlist / threshold policy must be mapped to the Majik Signature V2 envelope contract by the Phase 3 adapter. The V1 wire representation of the ticket policy is specified in §9.2; cryptographic enforcement remains a Phase 3/4 responsibility.
 
 ### 7.4 Algorithm agility and authority-selected requirements
 
@@ -304,7 +256,7 @@ Every finalized ticket MUST also carry a separate authority-signed finalization 
 
 The attestation is stored beside, not inside, the envelope it authenticates, avoiding recursive hashing. Replacing the envelope and recomputing an unkeyed seal must invalidate the authority attestation.
 
-The exact V2 method names, byte mapping, envelope policy, and timestamp semantics must be checked against the targeted Majik Signature SDK. MJKTIX must not assume behavior that the adapter has not verified.
+The envelope and signature-record byte artifacts are delegated to the public Majik Signature V2 `toCBOR()` / `fromCBOR()` APIs. Envelope policy construction, signature-expiry semantics, timestamp mapping, and finalization-attestation creation remain Phase 3 adapter requirements. MJKTIX MUST NOT depend on private Majik Signature internals.
 
 ### 7.7 Key rotation and delegation
 
@@ -324,63 +276,164 @@ An event-entry ticket records the stable event ID and the schedule revision know
 
 An event schedule update does not modify a ticket's `validity.expiresAt` or any other signed ticket claim. For an event ticket, the ticket expiry should cover the actual permitted admission window and an explicit operational grace period. If a rescheduled event moves beyond the signed expiry, the initial V1 policy is to reject the expired ticket and issue a replacement ticket with a new ticket ID and a signed supersession relationship. The event update alone MUST NOT extend ticket validity.
 
-A future ticket-scoped amendment facility may allow narrowly allow-listed changes such as an expiry extension. Such an amendment MUST be a separate signed document that references the exact base-ticket digest, ticket ID, monotonic amendment sequence, and previous-amendment digest. The original ticket bytes and proof bundle remain unchanged. Its signer policy, allowable fields, effective-time rules, digest-chain validation, and interaction with Majik Signature archival / expiration semantics are Phase 1–2 design gates. No amendment may silently increase usage allowance, change holder binding, or broaden the entitlement. Until that facility is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket.
+A future ticket-scoped amendment facility may allow narrowly allow-listed changes such as an expiry extension. Such an amendment MUST be a separate signed document that references the exact base-ticket digest, ticket ID, monotonic amendment sequence, and previous-amendment digest. The original ticket bytes and proof bundle remain unchanged. Its signer policy, allowable fields, effective-time rules, digest-chain validation, and interaction with Majik Signature archival / expiration semantics are deferred to the owning authority-context / amendment phase. Until that work is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket. No amendment may silently increase usage allowance, change holder binding, or broaden the entitlement. Until that facility is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket.
 
 A cancellation is a distinct authority-status update. It MUST NOT be represented as a schedule amendment or in-place ticket mutation.
 ## 8. JSON representation
 
-JSON is a secondary authoring and inspection form. It may be used for unsigned ticket drafts, diagnostic output, and tooling interoperability.
+JSON is a secondary authoring and inspection form. It may be used for unsigned drafts, diagnostic output, and tooling interoperability, but it is not the normative `.mjktix` file.
 
-JSON is not the normative .mjktix file and must not create a second signed interpretation. Binary and JSON parsers must normalize into the same typed model, run shared validation, and use the same canonical payload builder.
+JSON object key order has no signature meaning. JSON and CBOR inputs MUST normalize into the same validated typed model and use the same canonical payload builder. The mapper MUST reject accessors, sparse arrays, unsupported prototypes, duplicate logical fields after normalization, unsupported values, and values outside the V1 bounds.
 
-JSON object key order is not a source of signature meaning. Floating-point values should be excluded from security-relevant numeric fields; use bounded safe integers and canonical timestamp strings. `MajikHash` values use the shared JSON form `{ "alg": "hash:...", "hash": "lowercase-hex" }`; the algorithm identifier is mandatory. `EventId` and `TicketId` are represented as canonical lowercase UUIDv4 strings.
+`MajikHash` uses the SDK canonical JSON form `{ "alg": "hash:...", "hash": "lowercase-hex" }`. `EventId` and `TicketId` use canonical lowercase UUIDv4 strings. Security-relevant numeric fields use bounded safe integers; floating-point values are not permitted in V1 profile data, metadata, or extensions.
 
 ## 9. CBOR and .mjktix representation
 
-### 9.1 Normative binary representation
+### 9.1 Outer document map
 
-MJKTIX V1 is proposed as exactly one RFC 8949 core-deterministic CBOR data item representing MjktixDocumentV1.
+A V1 `.mjktix` file is exactly one RFC 8949 core-deterministic CBOR data item. It represents a finalized ticket; unsigned drafts remain authoring values and MUST NOT be serialized as finalized `.mjktix` documents. The outer map has the following keys:
 
-The file contains no ZIP wrapper, archive directory, JSON prefix, or alternate binary mode. The CBOR map carries the format marker and explicit version fields. The format identifier is MJKTIX.
+| Key | Field | Type | Required |
+|---:|---|---|:---:|
+| 0 | `format` | Text string, exactly `MJKTIX` | Yes |
+| 1 | `protocolVersion` | Unsigned integer, exactly `1` | Yes |
+| 2 | `containerVersion` | Unsigned integer, exactly `1` | Yes |
+| 3 | `payload` | Map defined in §9.2 | Yes |
+| 4 | `proofs` | Map defined in §9.4 | Yes |
+| 5 | `metadata` | Bounded text-keyed map | No |
 
-The file is the complete document. A transport such as QR or NFC may carry the bytes directly or use a separately documented encoding, but must not change the authenticated ticket semantics.
+No ZIP wrapper, archive directory, JSON prefix, custom preamble, padding, or trailing item is permitted. Unknown outer keys are rejected. The format marker and every version field are required; no missing version is inferred from another field.
 
-### 9.2 Deterministic encoding profile
+### 9.2 Authenticated payload map
 
-The V1 CBOR profile must define and test:
-- Core-deterministic map-key ordering.
-- Definite-length encoding rules.
-- Integer representation and safe-integer constraints.
-- Text normalization requirements, if any.
-- Byte-string mapping for public keys, signatures, fingerprints, and digests.
-- `EventId` and `TicketId` as exact 16-byte CBOR byte strings using RFC UUID octet order.
-- `MajikHash` digest values with an explicit `alg` identifier and a native CBOR byte string for `hash`; digest algorithms are never inferred from length.
-- Timestamp representation.
-- Duplicate map-key rejection.
-- Floating-point exclusion or precise allowed representations.
-- Maximum document size, depth, map / array entries, string lengths, and byte-string lengths.
+The payload map uses these fixed unsigned-integer keys:
 
-No implementation may rely on a decoder's permissive defaults without post-decode conformance validation. The exact profile will be frozen in Phase 2.
+| Key | Field | Type | Required |
+|---:|---|---|:---:|
+| 0 | `schema` | Text string, exactly `MJKTIX-PAYLOAD` | Yes |
+| 1 | `schemaVersion` | Unsigned integer, exactly `1` | Yes |
+| 2 | `ticketId` | 16-byte byte string | Yes |
+| 3 | `authorityId` | Bounded text string | Yes |
+| 4 | `issuerId` | Bounded text string | Yes |
+| 5 | `profile` | Fixed map `{0: id, 1: version, 2: critical}` | Yes |
+| 6 | `validity` | Fixed map `{0: issuedAt, 1: notBefore?, 2: expiresAt}` | Yes |
+| 7 | `usage` | Fixed map `{0: mode, 1: maxRedemptions?}` | Yes |
+| 8 | `signingPolicy` | Fixed map defined below | Yes |
+| 9 | `holderPolicy` | Fixed map defined below | Yes |
+| 10 | `profileData` | Profile-validated text-keyed map | Yes |
+| 11 | `extensions` | Array of extension maps; empty array when absent | Yes |
+| 12 | `transferPolicy` | Fixed map defined below | Yes |
+| 13 | `authorityContext` | Fixed map defined below | No |
+| 14 | `supersedes` | Fixed map defined below | No |
 
-### 9.3 Document and signature mapping
+Every sub-map rejects unknown integer keys. Optional values are omitted rather than encoded as `null`. The exact mode discriminator determines which other keys are permitted.
 
-The normalized TypeScript model may represent public binary material as Base64url or typed byte arrays according to the approved API. The wire mapper converts only schema-defined binary fields to CBOR byte strings. It must not guess that arbitrary strings are binary data.
+The `profile` map uses keys 0=`id` (text), 1=`version` (positive unsigned integer), and 2=`critical` (boolean). The authoring default for `critical` is `true` and is materialized in the wire map.
 
-The Majik Signature envelope must be mapped according to its supported public serialization contract. MajikTicket must not independently re-encode or reinterpret signature internals.
+The `validity` map uses 0=`issuedAt`, 1=`notBefore` (optional), and 2=`expiresAt`. The `usage` map uses 0=`mode` (`single`, `limited`, or `unlimited`) and, only for `limited`, key 1=`maxRedemptions` (positive safe integer).
 
-### 9.4 Parsing and version dispatch
+The `signingPolicy` map uses:
+- 0=`authoritySignerId` (text)
+- 1=`issuerSignerId` (text)
+- 2=`authorityKeyId` (text)
+- 3=`issuerKeyId` (text)
+- 4=`rosterVersion` (text)
+- 5=`rosterDigest` (MajikHash CBOR map)
+- 6=`requiredAlgorithms` (non-empty unique text array, sorted by UTF-8 bytes)
+- 7=`staff` (mode-discriminated fixed map)
 
-A parser must:
-1. Enforce a maximum input size before allocation-heavy processing.
-2. Decode one CBOR data item using bounded limits.
-3. Reject trailing data or multiple top-level items.
-4. Reject malformed / duplicate / disallowed CBOR constructs.
-5. Read only the minimum version discriminator fields required for dispatch.
-6. Select exactly one protocol and container handler.
-7. Validate the complete V1 schema and proof structure.
-8. Return a parsed but untrusted ticket value.
+The nested `staff` map uses 0=`mode`. `none` has no further fields. `explicit` uses key 1=`requiredSignerIds` (non-empty unique sorted text array). `all-of` uses key 1=`groupId` and key 2=`rosterVersion`. `threshold` uses keys 1=`groupId`, 2=`rosterVersion`, and 3=`requiredCount` (positive safe integer). The policy validator enforces signer-ID and key-ID separation; wire mapping does not relax it.
 
-An unknown protocol or container version fails closed. The parser must not retry a different handler after a failure.
+The `holderPolicy` map uses 0=`mode` and 1=`acceptance`. For `bearer`, acceptance is exactly `none` and no further fields are allowed. For `bound`, key 2=`holderRef` (text) and key 3=`publicKeyFingerprint` (MajikHash CBOR map) are required; acceptance is `optional` or `required`.
+
+The `profileData` map is validated by the selected profile version. Its text keys are ordered by bytewise lexicographic order of their deterministic CBOR encodings, as specified in RFC 8949 §4.2.1. For the built-in `event-entry` profile only, `eventId` is encoded as a 16-byte UUID byte string; the JSON authoring representation remains the canonical lowercase UUIDv4 string. Other string-valued profile claims remain text strings. Nested profile maps follow the same deterministic ordering and value restrictions.
+
+Each `extensions` array entry is a fixed map: 0=`namespace` (text), 1=`name` (text), 2=`critical` (boolean), and 3=`value` (bounded JSON-compatible CBOR value). Entries are sorted by UTF-8 `namespace`, then UTF-8 `name`; duplicate `(namespace, name)` pairs are rejected.
+
+The `transferPolicy` map uses 0=`mode`. `non-transferable` has no further fields. `transferable` uses key 1=`requiresHolderAcceptance` (boolean) and optional key 2=`maxTransfers` (positive safe integer).
+
+The `authorityContext` map uses 0=`authorityId`, 1=`profile` (the profile map), 2=`revision` (positive safe integer), and optional 3=`digest` (MajikHash CBOR map). The `supersedes` map uses 0=`ticketId` (16-byte UUID), 1=`documentDigest` (MajikHash CBOR map), and optional 2=`reason` (bounded text).
+
+### 9.3 Deterministic encoding profile
+
+The V1 CBOR profile uses RFC 8949 core deterministic encoding with these restrictions:
+
+- Definite-length byte strings, text strings, arrays, and maps only.
+- Shortest-form unsigned and negative integer encodings.
+- Fixed-schema maps use the integer keys in the order assigned above. All fixed map keys are below 24, so their deterministic key order is ascending numeric order.
+- The keys in every map are sorted by bytewise lexicographic order of their deterministic CBOR encodings, as specified in RFC 8949 §4.2.1. Length-first map-key ordering from §4.2.3 is not used.
+- Duplicate map keys are rejected while decoding, before insertion into a JavaScript `Map` or object.
+- Text is strict UTF-8. Unpaired UTF-16 surrogates are rejected on encoding. No Unicode normalization is performed.
+- Tags, floating-point values, `undefined`, break codes, and unsupported simple values are rejected.
+- Integer values entering the JSON-compatible model must be safe integers. Negative integers are allowed only where the selected field schema permits them.
+- Arrays retain semantic order except where this specification explicitly defines a normalized set order.
+- Parsers MUST reject non-deterministic representations instead of decoding and silently normalizing them.
+- Exactly one complete data item is accepted; trailing bytes and concatenated CBOR items are rejected.
+
+### 9.4 Proof map and Majik Signature artifact boundary
+
+The proof map has these fixed integer keys:
+
+| Key | Field | Type | Required |
+|---:|---|---|:---:|
+| 0 | `signatureEnvelope` | CBOR byte string containing one raw Majik Signature V2 envelope CBOR document | Yes |
+| 1 | `signerProofs` | Array of MajikTicket signer-proof reference maps | Yes |
+| 2 | `finalizationAttestation` | CBOR byte string containing one raw Majik Signature V2 signature-record CBOR document | Yes |
+| 3 | `finalizationAttestationSigner` | Fixed signer-reference map | Yes |
+
+Each signer-proof reference map uses 0=`signerId` (text), 1=`keyId` (text), 2=`role` (`authority`, `issuer`, `staff`, or `holder`), 3=`purpose` (the exact MajikTicket signature-purpose value), and 4=`algorithms` (a non-empty unique sorted text array). The finalization-attestation signer map uses 0=`signerId`, 1=`keyId`, and 2=`algorithms`.
+
+The inner CBOR byte strings are produced and parsed only with public APIs from the pinned `@majikah/majik-signature` V2 envelope and signature-record models. MajikTicket MUST NOT duplicate their schemas or reinterpret their keys, public-key descriptors, signatures, seal, or policy internals.
+
+The V2 envelope carries its seal and signer records. The top-level proof map therefore does not duplicate an `envelopeSeal` object or a separate holder-acceptance object. Holder acceptance, when required, is represented by the holder-purpose signer record in the envelope and the matching signer-proof reference. The separate finalization-attestation record remains outside the envelope because it authenticates the exact sealed envelope. The V1 mapper must validate consistency between the signer references, envelope records, policy, and attestation signer; cryptographic verification remains Phase 4.
+
+The envelope's byte string contains exactly the raw CBOR bytes returned by the Majik Signature public V2 envelope serializer. It does not contain `.mjksig` magic bytes or a second container header. The finalization-attestation byte string contains the raw CBOR bytes returned by the public V2 signature-record serializer.
+
+### 9.5 MajikHash representation
+
+Every digest map uses the exact public `MajikHash` CBOR representation: text key `alg` carrying the fully namespaced algorithm identifier, and text key `hash` carrying a native CBOR byte string. The algorithm identifier is mandatory. For V1 ticket digest fields it MUST be `hash:sha3-512`. Hash length MUST NOT be used to infer or replace the algorithm. The canonical JSON representation remains lowercase hexadecimal as defined in §8.
+
+### 9.6 Timestamps and UUIDs
+
+V1 timestamps are exactly UTC strings in the form `YYYY-MM-DDTHH:mm:ss.sssZ`, matching canonical `Date.prototype.toISOString()` output. Parsers reject offset timestamps, local timestamps, missing milliseconds, invalid calendar values, and values whose parsed instant does not re-serialize to the identical string.
+
+UUID fields are validated as canonical lowercase UUIDv4 values at the JSON boundary and encoded as 16-byte CBOR byte strings in RFC 9562 octet order. No mixed-endian UUID conversion is permitted. The event-entry profile's `profileData.eventId` uses the same mapping.
+
+### 9.7 Parsing and version dispatch
+
+A parser MUST:
+1. Check the complete byte length against the hard file ceiling before decoding.
+2. Traverse the CBOR item with depth, item-count, collection-count, and string/byte-string budgets.
+3. Reject malformed UTF-8, non-shortest encodings, indefinite lengths, tags, floats, duplicate map keys, and trailing bytes.
+4. Read only the outer format and version discriminator fields needed to select a handler.
+5. Dispatch to exactly one `(format, protocolVersion, containerVersion)` handler.
+6. Validate the complete payload, proof-reference, profile, and extension schemas.
+7. Parse the inner Majik Signature artifacts through their public version-specific SDK parsers.
+8. Return an immutable parsed document in the unverified state.
+
+Unknown versions and unsupported critical profiles/extensions fail closed. A failed V1 parse MUST NOT fall back to another protocol version or another decoder mode.
+
+### 9.8 Hard parser ceilings
+
+The following values are hard V1 protocol ceilings. Applications may set lower limits but MUST NOT raise them:
+
+| Resource | Maximum |
+|---|---:|
+| Complete `.mjktix` document | 4,194,304 bytes |
+| CBOR nesting depth | 16 |
+| Total CBOR items, including map keys | 16,384 |
+| Entries in an individual map or array | 256 |
+| UTF-8 text string | 16,384 bytes |
+| General byte string | 1,048,576 bytes |
+| Majik Signature envelope byte string | 2,097,152 bytes |
+| Finalization-attestation byte string | 262,144 bytes |
+| Encoded `profileData` map | 1,048,576 bytes |
+| Encoded `metadata` map | 65,536 bytes |
+| Ticket extensions | 64 |
+| Signer-proof references | 128 |
+| Required algorithms per signer | 8 |
+
+The parser MUST check declared lengths against both the remaining input and the applicable ceiling before allocation. It MUST enforce depth and aggregate item budgets during traversal. Oversized input must be rejected before invoking cryptographic operations.
 
 ## 10. Factory, verification, and redemption contracts
 
@@ -399,17 +452,11 @@ The redeemer additionally requires a durable redemption store. It atomically che
 
 ## 11. Bounded input and parser hardening
 
-V1 implementation must define hard ceilings for:
-- Total file bytes.
-- CBOR nesting depth.
-- Total map / array entries.
-- Text-string and byte-string length.
-- Number of extensions and profile-specific fields.
-- Number of signers and signature records.
-- Public-key and signature byte lengths.
-- Ticket profile data size.
+The V1 hard ceilings are defined normatively in §9.8. Applications may choose lower limits but MUST NOT raise those protocol limits.
 
-Applications may configure stricter limits but cannot raise protocol hard ceilings. Oversized, malformed, ambiguous, or deeply nested documents fail before expensive cryptographic verification.
+The parser checks the complete document size before decoding. It checks declared byte/text lengths against both the remaining input and the applicable ceiling before allocation. It enforces depth and aggregate item budgets during traversal, detects duplicate map keys before object materialization, and rejects indefinite-length and non-deterministic encodings, unsupported values, malformed UTF-8, and trailing data.
+
+Oversized, malformed, ambiguous, or deeply nested documents fail before invoking cryptographic verification. Profile validators may impose stricter profile-specific bounds.
 
 ## 12. Validity, redemption, revocation, and offline use
 
@@ -431,16 +478,18 @@ The core protocol owns common invariants. A profile or extension cannot override
 
 ## 14. Versioning and compatibility
 
-The following versions are independent:
+The following versions are independent and MUST be checked explicitly:
 - MJKTIX protocol version.
 - Payload schema version.
 - Container version.
 - Ticket profile version.
 - Majik Signature envelope / protocol version.
 
-A protocol version defines security semantics and a handler. New optional payload fields do not automatically require a new protocol generation if the schema's compatibility rules explicitly permit them. A change to required signer roles, canonicalization, proof purpose, algorithm semantics, expiry semantics, or redemption meaning may require a new protocol or payload schema version.
+For V1, the outer format marker, protocol version, and container version are all mandatory. The payload carries its own schema identifier and schema version; the selected profile carries its own identifier and version. Majik Signature V2 artifacts are parsed only by the exact V2 public SDK parser.
 
-Every parser uses strict version dispatch. No downgrade or cross-version retry is allowed. Legacy support must be explicit and isolated.
+Unknown fixed map keys are rejected. Adding or changing a fixed payload field requires a new payload schema version. Changing the outer container framing or its interpretation requires a new container version. Changes to protocol security semantics, mandatory roles, canonicalization, proof purpose, algorithm semantics, expiry semantics, or redemption meaning require a reviewed protocol-version decision. A profile-specific claim change must use an explicit profile version.
+
+No version may be inferred from an absent field, key length, decoder behavior, or a failed attempt to parse another version. Every parser uses strict version dispatch. No downgrade or cross-version retry is allowed. Legacy support must be explicit and isolated.
 
 ## 15. Required conformance vectors
 
@@ -460,28 +509,32 @@ Before V1 freeze, publish vectors for:
 - Deterministic re-encoding across supported runtimes.
 - Duplicate and exhausted redemption attempts using a reference ledger.
 
-## 16. Open specification decisions
+## 16. Open and deferred specification decisions
 
-The following remain open and must be resolved before V1 is frozen:
+The Phase 2 wire-contract PR closes the following V1 wire decisions:
 
-1. Exact V1 field names, required fields, and CBOR integer / text map keys.
-2. Whether profile data is represented as a typed map or a profile-specific tagged structure.
-3. Canonicalization and domain-separation values.
-4. Exact authority manifest / signer roster / key-transition representation.
-5. Whether staff all-of / threshold policy snapshots are embedded, referenced, or both.
-6. Exact distinction and public representation of issuer versus staff co-signer roles.
-7. Exact Majik Signature V2 signer allowlist, algorithm rule, seal, finalization, and expiry adapter contracts.
-8. Whether signature validUntil is mandatory per signer and exact archival-verification semantics.
-9. How holder key binding and acceptance are established for bound and bearer tickets.
-10. Hard parser and profile bounds.
-11. Redemption receipt structure, ledger transactions, quota allocation, and multi-device conflict policy.
-12. Signed revocation / cancellation and freshness representation.
-13. Whether a signed authority manifest is embedded in tickets or provisioned separately for offline verification.
-14. Transport encoding for QR / barcode / NFC without changing the normative .mjktix bytes.
-15. Proposed media-type registration and any future registry requirements.
-16. Exact UUIDv4 validation, canonical text representation, and CBOR byte-order mapping for event and ticket identifiers.
+1. Top-level document, payload, proof, and metadata fields, including exact fixed integer map keys.
+2. The logical payload representation and the profile-data map boundary.
+3. The canonical payload transcript, domain-separation prefix, and payload/document digest scopes.
+4. UUIDv4 JSON and 16-byte CBOR mapping in RFC octet order.
+5. MajikHash JSON and CBOR mapping using the public Majik Signature value object.
+6. Opaque Majik Signature V2 envelope and finalization-attestation embedding.
+7. V1 canonical UTC timestamp representation.
+8. Hard parser size, depth, item, collection, extension, signer, and artifact limits.
 
-Until these decisions are closed, MJKTIX V1 is a design draft, not a stable interoperability contract.
+The following decisions remain open and are assigned to later phases:
 
+1. The authority manifest/trust-bundle wire format and whether it is separately provisioned or embedded by a future protocol.
+2. Key rotation, delegation, recovery, revocation, cancellation, and authority-context update record formats.
+3. Cryptographic proof collection, exact envelope policy setup, signature `validUntil` requirements, and finalization-attestation signing transcript; Phase 3.
+4. Holder enrollment, proof-of-possession, acceptance workflow, and how holder keys are resolved; Phases 3–4.
+5. Current authority-context trust and freshness evaluation; Phase 4.
+6. Redemption receipts, atomic store transactions, quotas, and multi-device synchronization; Phase 5.
+7. Transport profiles for QR, barcode, and NFC; Phase 7.
+8. Media-type registration and stable public interoperability commitments; Phase 8.
+
+No future field may be assigned an implicit interpretation. Any incompatible change to the V1 fixed schema, security semantics, canonicalization, or parser ceilings requires an explicit reviewed specification update and, where compatibility requires it, a new schema or protocol version.
+
+V1 implementation conformance is not claimed until the codec, protocol handler, conformance vectors, and adversarial parser tests pass.
 
 See also [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md) for the normative identifier distinctions, digest scopes, and required test cases.
