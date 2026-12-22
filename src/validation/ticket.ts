@@ -1,4 +1,4 @@
-import { MajikHash } from "@majikah/majik-signature";
+import { assertTicketDigest } from "../identity/digests.js";
 import { MAJIK_TICKET_ERROR, MajikTicketValidationError } from "../errors/errors.js";
 import { parseAuthorityId, parseIssuerId, parseTicketId } from "../identity/ids.js";
 import type {
@@ -161,11 +161,8 @@ export function validateAuthorityContextReference(
   }
   assertPositiveInteger(reference.profile.version, "authorityContext.profile.version");
   assertPositiveInteger(reference.revision, "authorityContext.revision");
-  if (reference.digest !== undefined && !(reference.digest instanceof MajikHash)) {
-    throw new MajikTicketValidationError(
-      "authorityContext.digest must be a MajikHash value.",
-      "authorityContext.digest",
-    );
+  if (reference.digest !== undefined) {
+    assertTicketDigest(reference.digest, "authorityContext.digest");
   }
 }
 
@@ -184,12 +181,7 @@ export function validateTicketSupersession(
       "supersedes.ticketId",
     );
   }
-  if (!(reference.documentDigest instanceof MajikHash)) {
-    throw new MajikTicketValidationError(
-      "supersedes.documentDigest must be a MajikHash value.",
-      "supersedes.documentDigest",
-    );
-  }
+  assertTicketDigest(reference.documentDigest, "supersedes.documentDigest");
   if (reference.reason !== undefined) {
     assertNonEmptyString(reference.reason, "supersedes.reason", 512);
   }
