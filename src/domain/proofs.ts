@@ -1,5 +1,5 @@
 import type { KeyId } from "@majikah/majik-key";
-import type { SignerId } from "../identity/ids.js";
+import type { AuthorityKeyId, SignerId } from "../identity/ids.js";
 import type { TicketSignaturePurpose, TicketSignerRole } from "./policy.js";
 
 /**
@@ -15,6 +15,7 @@ export interface OpaqueSignatureArtifact {
 /** Reference to one signer proof within the signature envelope. */
 export interface TicketSignerProofReference {
   readonly signerId: SignerId;
+  readonly keyId: AuthorityKeyId;
   readonly role: TicketSignerRole;
   readonly purpose: TicketSignaturePurpose;
   readonly algorithms: readonly KeyId[];
