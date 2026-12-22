@@ -82,7 +82,7 @@ describe("MajikTicketRedeemer", () => {
       reasonCode: "INVALID_SIGNATURE",
       message: "invalid",
     }, parseVerifierId("scanner")) as never).rejects.toThrow(TicketRedemptionError);
-    expect(consume).toHaveBeenCalledTimes(1);
+    expect(consume).not.toHaveBeenCalled();
   });
 
   it("maps atomic store outcomes without claiming cross-device uniqueness", async () => {
@@ -190,7 +190,7 @@ describe("MajikTicketRedeemer", () => {
     }, parseVerifierId("scanner"))).rejects.toMatchObject({
       code: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
     });
-    expect(consume).not.toHaveBeenCalled();
+    expect(consume).toHaveBeenCalledTimes(1);
   });
 
   it("surfaces redemption-ID reuse with different request content as a conflict", async () => {

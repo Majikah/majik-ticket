@@ -839,6 +839,7 @@ describe("MajikTicket redemption boundary E2E", () => {
     expect(requests[0]!.validity).toEqual(ticket.validity);
     expect(requests[0]!.usage).toEqual({ mode: "limited", maxRedemptions: 3 });
     expect(requests[0]!.redeemedAt).toBe(INITIAL_NOW);
+    expect(requests[0]!.checkedAt).toBe(INITIAL_NOW);
     expect(result).toMatchObject({ ordinal: 1, replayed: false });
   });
 
