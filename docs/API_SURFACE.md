@@ -1,6 +1,6 @@
 # MajikTicket API Surface
 
-**Status:** Phase 1 contracts, Phase 2 V1 binary/JSON normalization, and typed display metadata with immutable replacement are implemented in the current candidate. Maintainer-run typecheck/build/tests and cross-runtime byte-parity remain release gates. The package currently declares Node.js `>=22.12.0`; no additional JavaScript runtime is claimed as supported. Cryptographic verification and issuance remain phase-gated.
+**Status:** Phase 1 contracts and the Phase 2 V1 implementation candidate are delivered. The maintainer confirmed clean install, typecheck, build, and full Vitest suite pass on the declared Node.js `>=22.12.0` runtime. No additional JavaScript runtime is claimed. Phase 3 now includes a MajikKey-backed signer/authority provider; issuance orchestration, envelope finalization, and trusted verification remain incomplete.
 
 ## 1. Root orchestrator
 
