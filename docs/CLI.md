@@ -63,9 +63,9 @@ The generic CLI may verify or inspect authority-context update bundles supplied 
 A future ticket-amendment command may inspect or verify separate ticket amendment documents after that protocol is specified. No CLI command may append signatures to an existing finalized .mjktix file or imply that an event schedule update changes the ticket's expiresAt.
 ## 2. Identifier presentation
 
-The CLI displays `TicketId` as 64 lowercase hexadecimal characters. Commands that look up tickets or ledger entries accept that same representation and reject values that do not decode to exactly 32 bytes. The CLI does not generate a new ID when inspecting or parsing an existing ticket, and it does not allow a finalized ticket's ID to be edited.
+The CLI displays `EventId` and `TicketId` as canonical lowercase UUIDv4 strings. Commands that look up tickets or event context reject malformed UUIDs and UUIDs with unsupported version / variant bits. The CLI does not generate a new ID when inspecting or parsing an existing ticket, and it does not allow a finalized ticket's ID to be edited.
 
-Event IDs and digest-valued fields are displayed using the `MajikHash` JSON representation, including the `alg` field. A bare hexadecimal digest without its algorithm identifier is not a complete digest representation. The CLI must not present the current `MajikKey.fingerprint` as though it were an MJKTIX `MajikHash` value.
+Event IDs are displayed as UUIDv4 strings. Digest-valued fields are displayed using the `MajikHash` JSON representation, including the `alg` field. A bare hexadecimal digest without its algorithm identifier is not a complete digest representation. The CLI must not present the current `MajikKey.fingerprint` as though it were an MJKTIX `MajikHash` value.
 
 See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
 
