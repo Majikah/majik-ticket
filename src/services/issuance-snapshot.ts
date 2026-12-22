@@ -38,6 +38,7 @@ const SIGNATURE_TRANSCRIPT_DOMAIN = new TextEncoder().encode(
 /** Public, immutable view of a purpose-bound signing transcript. */
 export interface TicketSignatureTranscript {
   readonly ticketId: TicketId;
+  readonly payloadDigest: TicketDigest;
   readonly purpose: TicketIssuanceSignaturePurpose;
   readonly role: TicketIssuanceSignerRole;
   readonly signerId: SignerId;
@@ -77,7 +78,6 @@ function digestToCbor(digest: TicketDigest): DeterministicCborValue {
 
 class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
   readonly ticketId: TicketId;
-  readonly payloadDigest: TicketDigest;
   readonly purpose: TicketIssuanceSignaturePurpose;
   readonly role: TicketIssuanceSignerRole;
   readonly signerId: SignerId;
