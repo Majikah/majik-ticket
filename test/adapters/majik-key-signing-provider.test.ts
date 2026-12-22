@@ -227,7 +227,7 @@ describe("MajikKeySigningProvider", () => {
         signerId: AUTHORITY_SIGNER_ID,
         keyId: AUTHORITY_KEY_ID,
         role: "authority",
-        key: authorityKey,
+        key: authorityKey!,
       }],
     })).toThrow(MajikTicketValidationError);
   });
@@ -238,7 +238,7 @@ describe("MajikKeySigningProvider", () => {
         signerId: ISSUER_SIGNER_ID,
         keyId: ISSUER_KEY_ID,
         role: "issuer",
-        key: issuerKey,
+        key: issuerKey!,
         algorithms: [KeyId.ML_KEM_768],
       }],
     })).toThrow(MajikTicketValidationError);
