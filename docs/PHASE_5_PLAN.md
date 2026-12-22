@@ -1,6 +1,6 @@
 # Phase 5 — Durable Offline Redemption
 
-**Status:** Planning baseline. The existing `RedemptionStore` port and `MajikTicketRedeemer` façade provide the initial service boundary, but the repository does not yet include a concrete durable store, atomic quota enforcement, or signed redemption receipts.
+**Status:** Planning baseline accepted in PR #23. Initial digest-bound redemption and receipt contracts are implemented in PR #24 pending maintainer validation. The repository still does not include a concrete durable store, atomic quota implementation, or signed redemption receipt lifecycle.
 
 ## 1. Goal
 
