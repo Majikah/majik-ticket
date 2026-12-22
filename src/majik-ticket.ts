@@ -6,6 +6,9 @@ import { TicketProtocolRegistry } from "./protocol/registry.js";
 import type { TicketProtocolDescriptor, TicketProtocolHandler } from "./protocol/types.js";
 import type { TicketDraftInput } from "./domain/types.js";
 import type { TicketProfileId } from "./domain/profiles.js";
+import { MajikTicketIssuer } from "./services/issuer.js";
+import { MajikTicketVerifier } from "./services/verifier.js";
+import { MajikTicketRedeemer } from "./services/redeemer.js";
 import type { MajikTicketDocument } from "./domain/ticket-document.js";
 
 /** Construction options for the protocol-aware public MajikTicket façade. */
@@ -14,6 +17,10 @@ export interface MajikTicketOptions {
   readonly profiles?: TicketProfileRegistry;
   readonly factory?: MajikTicketFactory;
   readonly factoryOptions?: MajikTicketFactoryOptions;
+  readonly issuer?: MajikTicketIssuer;
+  readonly verifier?: MajikTicketVerifier;
+  /** A redeemer is available only when the application supplies a durable store-backed instance. */
+  readonly redeemer?: MajikTicketRedeemer;
 }
 
 /**
@@ -34,6 +41,13 @@ export class MajikTicket {
   readonly #dispatcher: TicketProtocolDispatcher;
   readonly #factory: MajikTicketFactory;
 
+  /** Issuance façade; operations require an injected Phase 3 implementation. */
+  readonly issuer: MajikTicketIssuer;
+  /** Stateless verification façade; operations require an injected Phase 4 implementation. */
+  readonly verifier: MajikTicketVerifier;
+  /** Stateful redemption façade; present only when an application supplies a store. */
+  readonly redeemer?: MajikTicketRedeemer;
+
   constructor(options: MajikTicketOptions = {}) {
     this.#profiles = options.profiles ?? createDefaultTicketProfileRegistry();
     this.#protocols = new TicketProtocolRegistry(
@@ -44,6 +58,9 @@ export class MajikTicket {
       ...options.factoryOptions,
       profiles: this.#profiles,
     });
+    this.issuer = options.issuer ?? new MajikTicketIssuer();
+    this.verifier = options.verifier ?? new MajikTicketVerifier();
+    this.redeemer = options.redeemer;
   }
 
   /** Access the profile registry used to validate draft/profile claims. */
@@ -63,7 +80,7 @@ export class MajikTicket {
   }
 
   /** Create an unsigned validated draft and assign its UUIDv4 ticket ID. */
-  createDraft<P extends TicketDraftInput["profile"]["id"]>(
+  createDraft<P extends TicketProfileId>(
     input: TicketDraftInput<P>,
   ) {
     return this.#factory.createDraft(input);
