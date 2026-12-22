@@ -44,8 +44,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 - [ ] The authority public key is trusted independently of the ticket.
 - [ ] Every finalized ticket contains the mandatory authority signature.
-- [ ] Every finalized ticket contains the mandatory issuer signature.
-- [ ] Staff signatures satisfy the event's authenticated policy.
+- [ ] Every finalized ticket contains the mandatory issuer signature, distinct from the authority signature.
+- [ ] Staff signatures satisfy the ticket authority's authenticated policy.
 - [ ] Signer purpose is bound to the exact canonical ticket payload.
 - [ ] Signature records cannot be reinterpreted as another signer role or purpose.
 - [ ] Exact required algorithms are selected by policy and enforced for every required signer.
@@ -72,9 +72,9 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Redemption state is stored outside the immutable ticket document.
 - [ ] Local redemption updates are atomic.
 - [ ] Duplicate presentations are detected within the configured coordination scope.
-- [ ] Redemption receipts are bound to ticket ID, event, verifier, and redemption ID.
+- [ ] Redemption receipts are bound to authority ID, ticket ID, verifier, and redemption ID.
 - [ ] Offline multi-scanner limitations are explained to deployers.
-- [ ] Synchronization merges deduplicate receipts and report conflicts rather than silently discarding them.
+- [ ] Event schedule updates are independently signed and validated through a monotonic predecessor-linked revision chain.\n- [ ] Synchronization merges deduplicate receipts and report conflicts rather than silently discarding them.
 - [ ] Cancellation and revocation use authenticated status evidence, not in-place ticket mutation.
 - [ ] Event schedule updates are monotonic, chained to the prior revision digest, and report offline freshness.
 - [ ] A rescheduled date outside the ticket's signed expiry is rejected unless a separately authorized ticket amendment or replacement is provided.
