@@ -36,6 +36,7 @@ These are typed views / specializations of the common ticket model, not separate
 | MajikTicketRedeemer | Evaluate stateful use limits and atomically record a redemption through an injected store. |
 | TicketProfileRegistry | Resolve known profile handlers and reject unsupported critical profiles. |
 | TicketAuthorityProvider | Supply authority ID, trusted authority-key descriptor, authority policy / roster snapshot, and authority signing operation. |
+| AuthorityContextResolver | Supply an authenticated, versioned profile-context snapshot and report its freshness / chain status; MajikEvent implements the event-specific behavior. |
 | SignerProvider | Resolve signer identity and request signatures without exporting private-key bytes. |
 | RedemptionStore | Persist and atomically consume ticket redemption allowance. |
 | ClockProvider | Supply current time for deterministic, testable validity checks. |
