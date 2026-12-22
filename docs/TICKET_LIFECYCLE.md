@@ -66,7 +66,7 @@ The authority manifest and trust-bundle format are later design gates. The ticke
 ## 3. Ticket draft and policy freeze
 
 The issuer creates a draft with:
-- Factory-generated 32-byte `TicketId` and ticket-authority ID; `eventId` and schedule revision are event-entry profile claims.
+- Factory-generated UUIDv4 `TicketId` and ticket-authority ID; UUIDv4 `eventId` and schedule revision are event-entry profile claims.
 - Ticket profile and profile version.
 - Profile-specific claims.
 - Mandatory absolute expiry and optional not-before time.
@@ -77,7 +77,7 @@ The issuer creates a draft with:
 - Exact required algorithm set and authority roster / policy version.
 - Namespaced public extensions, if any.
 
-The factory generates the random `TicketId` before signing begins. For an event-entry profile, `eventId` is the stable `MajikHash` fingerprint of the dedicated event genesis identity public-key descriptor. Digest-valued claims use Majik Signature's algorithm-tagged `MajikHash` representation, not untyped digest strings.
+The factory generates the random UUIDv4 `TicketId` before signing begins. MajikEvent generates and retains a UUIDv4 `eventId` for each event occurrence. Both IDs are independent of the signing key. Digest-valued claims use Majik Signature's algorithm-tagged `MajikHash` representation, not untyped digest strings.
 
 Relative durations may be accepted as input but must be normalized to an absolute expiresAt before signing. The ticket's security-relevant claims and proof policy are immutable after the first signature is collected.
 
@@ -177,7 +177,7 @@ The local store enforces the limit only within its own shared state boundary. Tw
 
 A normal postponement or date/time change is a change to event context, not a change to each issued ticket.
 
-1. The organizer calls the future MajikEvent reschedule/update operation on the existing event identity. The genesis identity and `eventId` remain stable; operational signing keys may rotate only through an authenticated transition chain.
+1. The organizer calls the future MajikEvent reschedule/update operation on the existing event identity. The UUIDv4 `eventId` remains stable; operational signing keys may rotate only through an authenticated transition chain.
 2. MajikEvent creates a new signed schedule-amendment record. It includes a new monotonic schedule revision, the prior revision and digest, issue/effective timestamps, and the replacement schedule. Additional staff approvals follow the authenticated event policy.
 3. MajikEvent retains the prior amendment history and publishes the new record (or a verifiable chain / checkpoint) to scanners and trusted clients.
 4. The event-entry ticket profile identifies the event and the schedule revision at issuance. MajikTicket asks the injected authority-context resolver for the latest authenticated event context.
@@ -205,4 +205,4 @@ A cancellation is a separate signed event-status update, not a schedule amendmen
 
 ## Identifier and digest handling
 
-A ticket ID is generated once from a CSPRNG before the canonical payload is signed; parsing and re-serialization preserve it. Replacements receive new ticket IDs. Event IDs are derived from dedicated genesis identity keys and survive ordinary schedule amendments and operational-key rotation. Payload, roster, envelope, amendment, and document digests use `MajikHash` with an explicit algorithm identifier and domain-separated canonical bytes. See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
+A UUIDv4 ticket ID is generated once from a CSPRNG before the canonical payload is signed; parsing and re-serialization preserve it. Replacements receive new UUIDv4 ticket IDs. Event IDs are also UUIDv4 values and survive ordinary schedule amendments and operational-key rotation. Payload, roster, envelope, amendment, and document digests use `MajikHash` with an explicit algorithm identifier and domain-separated canonical bytes. See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
