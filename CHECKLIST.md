@@ -123,7 +123,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Parser does not retry under older or weaker semantics (PR #9).
 - [x] Golden vectors cover valid and invalid documents (PRs #10–#11).
 - [x] Portable fixed-byte vectors cover integer width boundaries, UTF-8 text, mixed map-key ordering, and nested values (PR #17).
-- [ ] Cross-runtime deterministic output is tested against every declared supported runtime; the current package declares Node.js only, and parity beyond that runtime remains unverified.
+- [ ] Declare and test any additional runtime targets against the same fixed-byte corpus; the package currently declares Node.js `>=22.12.0` only, so multi-runtime parity is not yet established.
 - [ ] Private-key and secret-field exclusions are enforced.
 
 
