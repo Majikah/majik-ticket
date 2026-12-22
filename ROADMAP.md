@@ -1,7 +1,7 @@
 ## Phase 0 — Repository and design foundation
 
 **Goal:** establish product scope, terminology, trust roles, lifecycle, threat model, file-format direction, architecture, and contributor workflow.  
-**Status:** <badge>Complete</badge> Maintainer-approved design baseline, accepted 2026-12-22 through merged PRs #1–#3.
+**Status:** Complete — maintainer-approved design baseline, accepted 2026-12-22 through merged PRs #1–#3.
 
 - [x] Review the broad ticket scope: event, queue, boarding, reservation, claim, and access profiles.
 - [x] Approve the mandatory generic ticket-authority signature and separate issuer signature.
