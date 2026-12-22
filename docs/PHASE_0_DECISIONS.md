@@ -33,13 +33,13 @@ The authority key is independently provisioned to offline verifiers. Event key r
 
 The design distinguishes the event occurrence, authority principal, individual authority key, ticket instance, and content digests:
 
-- An EventTicket's `eventId` is a stable `MajikHash` fingerprint of a dedicated genesis identity public-key descriptor, created once for one event occurrence. A normal reschedule or operational-key rotation does not change it. One genesis identity key must not be reused for multiple independent events.
+- An EventTicket's `eventId` is a UUIDv4 generated when the event is created. It is independent of the authority's signing keys and remains stable across rescheduling and operational-key rotation.
 - `authorityId` identifies the generic organizer / authority principal and is separate from `eventId`; one authority may own many events.
 - `authorityKeyId` identifies a particular key entry in the authority manifest. `authorityKeyFingerprint` identifies that exact public-key descriptor using `MajikHash`.
-- `ticketId` is a 32-byte CSPRNG-generated identifier created before signing. It is not derived from the signature, signature envelope, ticket payload, or timestamp.
+- `ticketId` is a UUIDv4 generated with a CSPRNG when the draft is created, before signing. It is not derived from the signature, signature envelope, ticket payload, or timestamp.
 - Digest-bearing fields reuse Majik Signature's public `MajikHash` format with explicit algorithm identifiers and purpose-specific domain separation. No new hash registry is defined in MajikTicket.
 
-Compatibility note: the currently documented `MajikKey.fingerprint` is a Base64 SHA-256 digest of an X25519 public key and is not a `MajikHash`. MajikTicket must not silently relabel or reinterpret it. The MJKTIX event ID is a separate domain-separated `MajikHash` over the canonical genesis identity public-key descriptor. The initial digest profile selects `hash:sha3-512` explicitly, subject to verification against the target Majik Signature public registry. A hash fingerprint is collision-resistant, not mathematically unique, and does not make a classical key post-quantum.
+Compatibility note: the currently documented `MajikKey.fingerprint` is a Base64 SHA-256 digest of an X25519 public key and is not a `MajikHash`. MajikTicket must not silently relabel or reinterpret it. UUID identifiers are independent of this fingerprint. The initial digest profile selects `hash:sha3-512` explicitly for digest-valued fields, subject to verification against the target Majik Signature public registry. Hash fingerprints are collision-resistant, not mathematically unique, and do not make a classical key post-quantum.
 
 The detailed rules and required vectors are in [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
 
