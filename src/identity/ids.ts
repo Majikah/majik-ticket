@@ -45,6 +45,21 @@ export function parseUuidV4(value: unknown, field = "id"): UUIDv4 {
   return value as UUIDv4;
 }
 
+/** Parse the permanent UUIDv4 identity of one event occurrence. */
+export function parseEventId(value: unknown): EventId {
+  return parseUuidV4(value, "eventId") as EventId;
+}
+
+/** Parse the UUIDv4 identity assigned to one ticket before signing. */
+export function parseTicketId(value: unknown): TicketId {
+  return parseUuidV4(value, "ticketId") as TicketId;
+}
+
+/** Parse the UUIDv4 identity of one redemption operation. */
+export function parseRedemptionId(value: unknown): RedemptionId {
+  return parseUuidV4(value, "redemptionId") as RedemptionId;
+}
+
 function parseOpaqueId<T extends string>(value: unknown, field: string): T {
   if (
     typeof value !== "string" ||
