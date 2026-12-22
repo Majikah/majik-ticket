@@ -8,7 +8,7 @@ This document describes intended public boundaries. It is not an implementation 
 
 ### MajikTicketDraft
 
-A validated, unsigned issuance request. It contains intended ticket claims, profile, event context, usage policy, validity, holder policy, and signer-policy snapshot. It is not a ticket and cannot be verified or redeemed as one.
+A validated, unsigned issuance request. It contains intended ticket claims, profile, authority context, usage policy, validity, holder policy, and signer-policy snapshot. It is not a ticket and cannot be verified or redeemed as one.
 
 ### MajikTicket
 
@@ -95,8 +95,8 @@ The example illustrates responsibilities only. It does not prescribe final metho
 
 The planned MajikEvent package should compose Majik Key and MajikTicket:
 
-- MajikEvent creates or loads the event-scoped key through Majik Key.
-- MajikEvent maintains its authority manifest, key identity, roster, and signing policy.
+- MajikEvent creates or loads the event-scoped authority key through Majik Key.
+- MajikEvent maintains its event-authority manifest, key identity, roster, signing policy, and schedule revision history.
 - MajikEvent implements MajikTicket's `TicketAuthorityProvider` and `AuthorityContextResolver` ports.
 - MajikTicket calls the provider for authority signing and consumes validated context snapshots from the resolver, but it does not depend on the MajikEvent package.
 - Ticket issuer and staff keys are resolved through signer-provider interfaces backed by Majik Key or an application-managed provider.
