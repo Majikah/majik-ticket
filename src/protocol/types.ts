@@ -24,4 +24,8 @@ export interface TicketProtocolHandler {
   readonly containerVersion: number;
   parse(input: unknown): Promise<MajikTicketDocument> | MajikTicketDocument;
   serialize(document: MajikTicketDocument): Promise<Uint8Array> | Uint8Array;
+  /** Optional secondary JSON parser for this exact protocol/container tuple. */
+  parseJSON?(input: unknown): MajikTicketDocument;
+  /** Optional secondary JSON inspection serializer for this exact tuple. */
+  serializeJSON?(document: MajikTicketDocument): unknown;
 }

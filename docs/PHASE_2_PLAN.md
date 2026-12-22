@@ -1,6 +1,6 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** V1 wire-contract PR #6 and deterministic-CBOR PR #7 are merged. The MajikKey fingerprint binding correction is in PR #8; the V1 wire mapper and strict dispatcher are in this stacked implementation PR and await maintainer validation.  
+**Status:** V1 wire-contract PR #6, deterministic-CBOR PR #7, MajikKey fingerprint binding PR #8, and the V1 wire mapper/strict dispatcher PR #9 are merged. This implementation batch adds JSON object/text normalization, inspection output, profile timestamp parity, and initial conformance vectors/adversarial cases. Phase 2 remains subject to the broader golden-vector matrix and maintainer validation.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
 **Goal:** freeze one interoperable V1 logical payload and binary representation before implementing the encoder, decoder, and V1 protocol handler.
 
@@ -13,7 +13,7 @@ Phase 2 owns the immutable V1 document boundary:
 - Deterministic-CBOR restrictions, fixed map keys, bytewise lexicographic encoded-key ordering, UUID/hash/timestamp mapping.
 - Canonical signed-payload transcript and ticket digest domains.
 - Hard parser ceilings, strict version dispatch, and malformed-input rejection.
-- JSON normalization through the same typed model and canonical payload builder.
+- JSON normalization through the same typed model and canonical payload builder, with exact built-in profile-claim schemas and timestamp parity.
 - Golden vectors and conformance tests for encoding, parsing, and round-trips.
 
 Cryptographic issuance, proof collection, signature verification, authority manifest verification, revocation, persistent redemption, and operational CLI workflows remain outside Phase 2. No CI/workflow files are added.
@@ -37,8 +37,8 @@ Any public TypeScript model changes must be explicit, validated, tested, and doc
 
 1. **Wire-contract freeze (PR #6):** merged; the normative V1 schema, fixed map keys, canonical transcripts, UUID/hash/timestamp mapping, proof boundary, and parser limits are specified.
 2. **Deterministic-CBOR core (PR #7):** merged; the restricted encoder/decoder enforces shortest forms, one-item parsing, duplicate-key rejection, RFC 8949 core deterministic key order, and hard limits.
-3. **V1 wire mapper and protocol handler (this PR):** map validated domain values to/from the frozen schema, bind ticket signer IDs and manifest key IDs to MajikKey fingerprints, delegate Majik Signature artifacts to public V2 CBOR parsers, add byte-level `(format, protocolVersion, containerVersion)` dispatch, and connect `MajikTicket.parse()` / `serialize()` without fallback. Set-like algorithm and extension arrays are sorted on write and rejected on read when their order is non-canonical.
-4. **JSON normalization and conformance corpus:** add JSON object/text input and inspection output through the shared typed model and canonical payload builder; add golden vectors and a malformed-input corpus.
+3. **V1 wire mapper and protocol handler (PR #9):** merged. Maps validated domain values to/from the frozen schema, binds ticket signer IDs and manifest key IDs to MajikKey fingerprints, delegates Majik Signature artifacts to public V2 CBOR parsers, and adds byte-level `(format, protocolVersion, containerVersion)` dispatch without fallback. Set-like algorithm and extension arrays are normalized on write and checked on read.
+4. **JSON normalization and initial conformance corpus (this batch):** adds JSON object/text input and inspection output through the shared typed model and canonical payload builder; strict duplicate-member detection for JSON text; exact built-in profile claims and profile-specific V1 timestamp parity; an exact payload/digest golden vector; and adversarial JSON/CBOR boundary tests. Full per-profile/policy golden coverage remains a Phase 2 exit item.
 
 PRs may be consolidated where that produces a coherent review, but implementation must not alter schema decisions implicitly.
 

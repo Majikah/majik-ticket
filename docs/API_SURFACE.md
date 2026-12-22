@@ -1,6 +1,6 @@
 # MajikTicket API Surface
 
-**Status:** Phase 1 TypeScript contract scaffold implemented. Wire-format and cryptographic behavior remain phase-gated.
+**Status:** Phase 1 contracts and Phase 2 V1 binary/JSON normalization are implemented in the current candidate; maintainer-run typecheck/build/tests and full conformance coverage remain release gates. Cryptographic verification and issuance remain phase-gated.
 
 ## 1. Root orchestrator
 
@@ -8,11 +8,14 @@
 
 - `createDraft(input)` validates profile/domain input and generates a UUIDv4 ticket ID before signing.
 - `detectProtocol(input)` reads the structured MJKTIX format/version header and resolves one exact registered handler.
-- `parse(input)` delegates to the selected protocol handler.
-- `serialize(document)` delegates to the document's exact protocol handler.
-- `registerProtocol(handler)` registers another isolated protocol generation; duplicate format/version entries are rejected.
+- `parse(input)` parses deterministic-CBOR bytes through the exact registered protocol/container handler.
+- `serialize(document)` writes a finalized binary ticket through the document's exact protocol/container handler.
+- `parseJSON(input)` normalizes a materialized JSON-compatible document through the same V1 domain model and canonical payload builder.
+- `parseJSONText(text)` performs strict, duplicate-aware JSON text parsing before JSON normalization.
+- `serializeJSON(document)` returns a normalized secondary inspection object; it is not a canonical payload or binary serialization.
+- `registerProtocol(handler)` registers another isolated protocol generation; duplicate format/protocol/container tuples are rejected.
 
-The Phase 1 V1 handler registers version 1 but deliberately does not implement parsing or serialization. Header detection applies to already-decoded structured values; the binary format probe and V1 codec are Phase 2 tasks. No version fallback is permitted.
+The V1 handler implements binary and JSON object/text parsing and JSON inspection. All inputs use exact `(format, protocolVersion, containerVersion)` dispatch without version fallback. Use `parseJSONText` rather than `JSON.parse` when duplicate JSON member names must be detected.
 
 ## 2. Domain model
 
@@ -41,4 +44,4 @@ The infrastructure ports are `TicketAuthorityProvider`, `SignerProvider`, `Trust
 
 ## 5. Scope boundary
 
-Phase 1 supplies contracts, validation, dispatch, and CLI routing only. Deterministic CBOR, V1 wire mapping, cryptographic issuance, proof collection, envelope sealing, cryptographic verification, authority-manifest serialization, and durable redemption storage are not implemented.
+Phase 2 supplies the deterministic-CBOR core, strict MJKTIX V1 binary mapper/dispatcher, JSON normalization/inspection, and initial conformance tests. Parsing and structural proof consistency do not establish cryptographic authenticity. Cryptographic issuance, signer proof collection, ticket-signature verification, trust-manifest verification, and global redemption coordination remain later phases.
