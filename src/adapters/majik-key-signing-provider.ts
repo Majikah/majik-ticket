@@ -78,6 +78,19 @@ const PURPOSE_ROLE: Readonly<Record<TicketSignaturePurpose, TicketSignerRole>> =
     "finalization-attestation": "authority",
   });
 
+/**
+ * Signed Majik Signature V2 content-type discriminator for one MJKTIX purpose.
+ *
+ * This is an application-level marker, not a claim that the proposed MJKTIX
+ * media type has completed IANA registration. Verifiers must still validate
+ * the signer role and purpose against authenticated policy.
+ */
+export function majikTicketSignatureContentType(
+  purpose: TicketSignaturePurpose,
+): string {
+  return SIGNATURE_CONTENT_TYPE + "; purpose=" + purpose;
+}
+
 const AUTHORITY_PURPOSES = new Set<TicketSignaturePurpose>([
   "ticket-authority",
   "finalization-attestation",
@@ -344,7 +357,7 @@ implements SignerProvider, TicketAuthorityProvider {
       );
     }
 
-    const contentType = SIGNATURE_CONTENT_TYPE + "; purpose=" + request.purpose;
+    const contentType = majikTicketSignatureContentType(request.purpose);
     const record = await MajikSignature.v2.sign(
       Uint8Array.from(request.payload),
       binding.key,
