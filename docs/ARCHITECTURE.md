@@ -62,7 +62,7 @@ MajikEvent (higher-level event SDK)
            +---- Majik Signature adapter
 ~~~
 
-MajikEvent composes MajikKey and MajikTicket and implements the generic authority ports declared by MajikTicket. MajikTicket must never import MajikEvent, including through type-only imports. This rule applies to runtime imports, type-only imports, path aliases, and build-time package references. MajikEvent implements those ports. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows queue, transport, reservation, and other applications to supply their own authority implementations.
+MajikEvent composes MajikKey and MajikTicket and implements the generic authority ports declared by MajikTicket. MajikTicket must never import MajikEvent, including through type-only imports, path aliases, or build-time package references. This avoids a dependency cycle, keeps the ticket SDK independently usable, and allows queue, transport, reservation, and other applications to supply their own authority implementations.
 
 A dedicated authority key should be created or loaded through Majik Key. For event tickets, MajikEvent retains a Majik Key handle / provider reference for its event-owner key; it never places a raw seed in ticket data or routine public objects. A signer adapter asks Majik Key to sign; it never extracts the private key to implement signing itself.
 
