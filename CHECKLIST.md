@@ -91,6 +91,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Every finalized ticket has a mandatory absolute expiresAt.
 - [ ] Relative validity input is normalized to absolute UTC expiry before signing.
 - [ ] validFrom and expiresAt boundaries are checked using an injected clock.
+- [x] Issuance refuses to begin, collect additional signatures, or finalize at/after expiry using an injected clock (PR #21).
 - [ ] Clock-skew tolerance is explicit, bounded, and testable.
 - [ ] Single-use tickets allow one successful redemption.
 - [ ] Limited-use tickets enforce a positive maximum redemption count.
@@ -154,14 +155,14 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Unit tests — Vitest is mandatory
 
-- [ ] Model construction and immutability.
-- [ ] Ticket-profile validation.
-- [ ] UUIDv4 version / variant validation and ID preservation across parse / serialize.
+- [x] Model construction and immutability.
+- [x] Ticket-profile validation.
+- [x] UUIDv4 version / variant validation and ID preservation across parse / serialize.
 - [ ] Event ID stability across rescheduling and operational-key rotation.
 - [ ] MajikHash algorithm-ID preservation, unsupported-algorithm rejection, and no implicit fallback.
 - [ ] Domain-separation and digest-scope golden-vector tests.
-- [ ] Validity and expiry boundary tests.
-- [ ] Usage-policy validation.
+- [x] Issuance-time expiry boundary tests using an injected clock; consumer-side presentation eligibility remains Phase 4.
+- [x] Usage-policy validation.
 - [x] Authority / issuer / staff signer-policy tests for mandatory signatures, explicit staff, all-of groups, K-of-N alternatives, and authenticated roster failure (PR #20).
 - [ ] Event schedule amendment chain, rollback, stale-context, and fork detection tests.
 - [ ] Ticket amendment/replacement linkage and expiry-boundary tests.
@@ -179,12 +180,27 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Image URL, Base64, and bounded binary metadata round-trip tests (PR #15).
 - [x] Metadata-only replacement preserves canonical payload bytes, payload digest, document digest, and proof bytes (PR #16).
 - [ ] Metadata refresh success, failure fallback, trust-origin, redirect, timeout, and response-size tests.
-- [ ] Strict version-dispatch tests.
-- [ ] Typed error and result tests.
+- [x] Strict version-dispatch tests.
+- [x] Typed error and result tests.
 - [x] MajikKey signer/authority provider integration tests cover public identity resolution, exact hybrid signatures, purpose/role separation, locked-key handling, and identity alias rejection (PR #18).
-- [ ] Commander routing / handler-injection tests.
+- [x] Commander routing / handler-injection tests.
 - [ ] Redemption ledger atomicity and concurrency tests.
 
+## Lifecycle end-to-end tests
+
+- [x] Exercise all six built-in profile draft constructors with generated UUIDv4 ticket IDs.
+- [x] Exercise immutable draft defaults, all usage-policy variants, and invalid draft / profile / expiry inputs.
+- [x] Exercise real hybrid authority and issuer signatures with an authenticated roster test fixture.
+- [x] Exercise required staff collection, missing-proof rejection, unauthorized signer rejection, and one-use pending-handle behavior.
+- [x] Exercise Majik Signature V2 envelope policy integrity, sealing, finalization attestation, and exact ticket-expiry binding.
+- [x] Exercise successful issuance immediately before expiry and rejection at the exact `expiresAt` boundary for issue, collection, and finalization.
+- [x] Exercise canonical CBOR and JSON-text round trips while preserving ticket identity and unverified parse state.
+- [x] Exercise verifier façade delegation and explicit failure when no verifier implementation is configured.
+- [x] Exercise redemption-store request mapping, same-ticket verification gating, duplicate/exhausted outcomes, and persistence-error mapping.
+- [ ] Implement and test consumer-side cryptographic verification, not-before eligibility, post-issuance expiration, revocation, and current authority-context evaluation (Phase 4).
+- [ ] Implement and test durable atomic redemption, concurrent presentation, replay coordination, and crash recovery (Phase 5).
+- [ ] Implement and test authenticated root trust, roster signature verification, key transition, delegation, retirement, compromise, and revocation lifecycle (Phase 6).
+- [ ] Implement and test event-context amendments, ticket replacement, and metadata refresh lifecycle.
 ## Adversarial and security-focused tests — release gate
 
 - [ ] Replace the authority key in an untrusted ticket.

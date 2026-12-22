@@ -123,6 +123,55 @@ describe("MJKTIX V1 JSON normalization", () => {
     });
   });
 
+  it("round-trips extension schema versions through the MJKTIX JSON inspection API", () => {
+    const sdk = new MajikTicket();
+    const input = makeJson();
+    input.payload.extensions = [
+      {
+        namespace: "example.org",
+        name: "legacy-v1",
+        version: 1,
+        critical: false,
+        value: { enabled: true },
+      },
+      {
+        namespace: "example.org",
+        name: "next-v2",
+        version: 2,
+        critical: true,
+        value: { enabled: false },
+      },
+    ];
+
+    const first = sdk.parseJSON(input);
+    expect(first.extensions.map((extension) => extension.version)).toEqual([1, 2]);
+
+    const inspected = sdk.serializeJSON(first) as TicketJsonInput;
+    expect(inspected.payload.extensions).toEqual(input.payload.extensions);
+
+    const second = sdk.parseJSON(inspected);
+    expect(second.extensions).toEqual(first.extensions);
+    expect(buildCanonicalTicketPayloadBytes(second.toData())).toEqual(
+      buildCanonicalTicketPayloadBytes(first.toData()),
+    );
+  });
+
+  it("rejects extension schema versions that are not positive safe integers", () => {
+    const sdk = new MajikTicket();
+    const input = makeJson();
+    input.payload.extensions = [{
+      namespace: "example.org",
+      name: "invalid-version",
+      version: 0,
+      critical: false,
+      value: null,
+    }];
+
+    expect(() => sdk.parseJSON(input)).toThrow(
+      expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_JSON }),
+    );
+  });
+
   it("round-trips typed event metadata through the MJKTIX JSON inspection API", () => {
     const sdk = new MajikTicket();
     const input = makeJson();

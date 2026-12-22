@@ -324,12 +324,15 @@ function parseHolderPolicy(value: unknown): TicketHolderPolicy {
 function parseExtension(value: unknown, index: number): TicketExtension {
   const field = "payload.extensions[" + index + "]";
   const item = record(value, field);
-  exactKeys(item, ["namespace", "name", "critical", "value"], [], field);
+  exactKeys(item, ["namespace", "name", "critical", "value"], ["version"], field);
   if (typeof item.critical !== "boolean") invalid(field + ".critical", "critical must be a boolean.");
   return {
     namespace: text(item.namespace, field + ".namespace", 128),
     name: text(item.name, field + ".name", 128),
     critical: item.critical,
+    version: item.version === undefined
+      ? 1
+      : integer(item.version, field + ".version", 1),
     value: item.value as TicketExtension["value"],
   };
 }
