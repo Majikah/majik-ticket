@@ -42,7 +42,7 @@ Inspection parses and displays untrusted claims. Verification requires independe
 ~~~sh
 mjktix redeem ./ticket.mjktix --trust-store ./authority-trust.json --ledger ./authority-ledger.db --scanner-id north-gate
 mjktix ledger inspect ./authority-ledger.db --ticket-id <ticket-id>
-mjktix ledger export ./event-ledger.db --output ./redemptions.json
+mjktix ledger export ./authority-ledger.db --output ./redemptions.json
 ~~~
 
 Redemption is stateful and must use an atomic local store. It is not equivalent to verify. The command must report the ledger's coordination scope and must not claim global single-use enforcement across disconnected scanners.
@@ -50,8 +50,8 @@ Redemption is stateful and must use an atomic local store. It is not equivalent 
 ### Ticket-authority trust material
 
 ~~~sh
-mjktix authority trust inspect ./event-trust.json
-mjktix authority trust import ./event-trust.json
+mjktix authority trust inspect ./authority-trust.json
+mjktix authority trust import ./authority-trust.json
 ~~~
 
 These command names are provisional and depend on the generic authority-manifest / trust-bundle design. Event schedule amendment creation and publication belong to the MajikEvent SDK, not the generic MajikTicket CLI. Importing a bundle does not make it trusted automatically; the provenance / trust-on-first-use workflow must be explicit.
