@@ -41,7 +41,12 @@ export class TicketProtocolRegistry {
         { details: { format: handler.format, version: handler.version } },
       );
     }
-    this.#handlers.set(key, handler);
+    this.#handlers.set(key, Object.freeze({
+      format: handler.format,
+      version: handler.version,
+      parse: handler.parse,
+      serialize: handler.serialize,
+    }));
     return this;
   }
 
