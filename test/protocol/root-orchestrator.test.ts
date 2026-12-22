@@ -41,6 +41,20 @@ describe("MajikTicket root orchestrator", () => {
     )).resolves.toEqual(new Uint8Array([7]));
   });
 
+  it("requires an explicit container when multiple containers are registered for one protocol", async () => {
+    const handler = (containerVersion: number): TicketProtocolHandler => ({
+      format: "MJKTIX",
+      version: 9,
+      containerVersion,
+      parse: () => ({} as MajikTicketDocument),
+      serialize: () => new Uint8Array([containerVersion]),
+    });
+    const sdk = new MajikTicket({ protocols: [handler(1), handler(2)] });
+    const document = { format: "MJKTIX", protocolVersion: 9 } as MajikTicketDocument;
+    await expect(sdk.serialize(document)).rejects.toThrow(/specify a containerVersion/);
+    await expect(sdk.serialize(document, 2)).resolves.toEqual(new Uint8Array([2]));
+  });
+
   it("does not invoke accessors while inspecting untrusted protocol headers", () => {
     const sdk = new MajikTicket();
     let invoked = false;

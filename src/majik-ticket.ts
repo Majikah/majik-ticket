@@ -26,11 +26,11 @@ export interface MajikTicketOptions {
 /**
  * Public protocol-aware orchestrator.
  *
- * It creates validated drafts and detects the declared MJKTIX protocol version
- * before delegating parsing/serialization to one exact handler. It never tries
- * an older protocol after a newer handler fails. The default registry contains
- * only the V1 contract handler; its parser/serializer are intentionally
- * unimplemented until Phase 2.
+ * It creates validated drafts and detects the declared MJKTIX protocol and
+ * container versions before delegating parsing/serialization to one exact
+ * handler. It never retries another protocol or container after a failure.
+ * The default registry includes the strict MJKTIX V1 CBOR parser/serializer;
+ * cryptographic issuance and verification remain separate lifecycle phases.
  */
 export class MajikTicket {
   static readonly format = "MJKTIX" as const;
@@ -73,7 +73,7 @@ export class MajikTicket {
     return this.#protocols.list();
   }
 
-  /** Register another isolated protocol version; duplicate versions are rejected. */
+  /** Register another isolated protocol/container tuple; duplicate tuples are rejected. */
   registerProtocol(handler: TicketProtocolHandler): this {
     this.#protocols.register(handler);
     return this;
