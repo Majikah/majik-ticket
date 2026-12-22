@@ -69,7 +69,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Every finalized ticket contains the mandatory authority signature.
 - [ ] Every finalized ticket contains the mandatory issuer signature, distinct from the authority signature.
 - [ ] Staff signatures satisfy the ticket authority's authenticated policy.
-- [ ] Signer purpose is bound to the exact canonical ticket payload.
+- [ ] Signer purpose is bound to the exact canonical ticket payload for every required role.
+- [x] Freeze one canonical V1 issuance payload and SHA3-512 digest before signing; bind mandatory authority/issuer purpose, role, signer ID, key ID, and exact algorithms into domain-separated transcripts (PR #19).
 - [ ] Signature records cannot be reinterpreted as another signer role or purpose.
 - [ ] Exact required algorithms are selected by policy and enforced for every required signer.
 - [ ] Unsupported algorithms, partial hybrid signatures, and weaker fallback fail closed.

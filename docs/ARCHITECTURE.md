@@ -1,6 +1,6 @@
 # MajikTicket Architecture and Design
 
-**Status:** Phase 1/2 implementation candidate delivered; the initial Phase 3 MajikKey signing-provider adapter is implemented in PR #18. Issuance orchestration, envelope finalization, trust resolution, and cryptographic verification remain phase-gated.
+**Status:** Phase 1/2 implementation candidate delivered; Phase 3 includes the MajikKey signing-provider adapter (PR #18) and immutable V1 issuance snapshot/signing transcript (PR #19). Issuance orchestration, authenticated roster resolution, envelope finalization, trust resolution, and cryptographic verification remain phase-gated.
 
 ## 1. Architectural objectives
 
@@ -78,7 +78,7 @@ Provides one validated path for creating drafts and parsing supported representa
 
 ### Issuer
 
-Coordinates the issuance lifecycle. It freezes the ticket's canonical claims and required signer policy before collecting signatures. It requires the authority and issuer signatures, resolves additional staff / holder requirements, and refuses finalization until every required proof is present and valid.
+Coordinates the issuance lifecycle. It freezes the ticket's canonical claims and required signer policy before collecting signatures. PR #19 supplies `MajikTicketIssuanceSnapshotFactory`, which captures the V1 issue timestamp separately from draft creation time, calculates one canonical payload digest, and creates domain-separated authority/issuer transcripts bound to that digest. The complete coordinator must still require the mandatory authority and issuer signatures, resolve authenticated staff / holder requirements, and refuse finalization until every required proof is present and valid.
 
 ### Verifier
 
