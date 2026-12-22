@@ -102,6 +102,19 @@ describe("MJKTIX V1 typed metadata validation and codecs", () => {
     expect(parseTicketMetadataJSON(json).attachment).toEqual(Uint8Array.of(1, 2, 3));
   });
 
+  it("preserves nested custom maps whose keys resemble reserved event fields", () => {
+    const original = {
+      custom: {
+        venue: { label: "Sponsor lounge", latitude: "upper floor" },
+        image: { kind: "badge", label: "VIP" },
+      },
+    };
+    const cbor = decodeTicketMetadataCbor(encodeTicketMetadataCbor(original)!);
+    expect(cbor).toEqual(original);
+    const json = serializeTicketMetadataJSON(original)!;
+    expect(parseTicketMetadataJSON(json)).toEqual(original);
+  });
+
   it("rejects malformed event timestamps, floating values, untrusted image formats, and noncanonical Base64", () => {
     expect(() => validateTicketMetadata({
       name: "Event",
@@ -121,6 +134,9 @@ describe("MJKTIX V1 typed metadata validation and codecs", () => {
     expect(() => parseTicketMetadataJSON({
       image: { type: "base64", mediaType: "image/png", data: "not base64" },
     })).toThrow(/canonical padded Base64/);
+    expect(() => parseTicketMetadataJSON({
+      image: { type: "base64", mediaType: "image/png", data: "AB==" },
+    })).toThrow(/canonical Base64 padding bits/);
   });
 
   it("requires venue coordinates as a pair and bounds their precision", () => {

@@ -61,6 +61,11 @@ function decodeBase64(value: string, field: string): Uint8Array {
   ) invalid(field, field + " must be canonical padded Base64.");
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
   const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+  const finalSextet = alphabet.indexOf(value[value.length - (padding === 2 ? 3 : 2)]!);
+  if ((padding === 2 && (finalSextet & 0x0f) !== 0) ||
+      (padding === 1 && (finalSextet & 0x03) !== 0)) {
+    invalid(field, field + " must use canonical Base64 padding bits.");
+  }
   const output = new Uint8Array((value.length / 4) * 3 - padding);
   let offset = 0;
   for (let i = 0; i < value.length; i += 4) {
@@ -337,6 +342,7 @@ export function validateTicketMetadata(metadata: unknown): asserts metadata is T
   validateEventFields(metadata);
   const ancestors = new Set<object>();
   for (const key of keys) {
+    assertBoundedText(key, "metadata key", 128);
     if (key === "__proto__" || key === "constructor" || key === "prototype") invalid("metadata." + key, "Disallowed metadata key.");
     if (EVENT_RESERVED_KEYS.has(key)) continue;
     validateGenericValue(metadata[key], "metadata." + key, 0, ancestors, !Object.hasOwn(metadata, "name") && !Object.hasOwn(metadata, "startsAt"));

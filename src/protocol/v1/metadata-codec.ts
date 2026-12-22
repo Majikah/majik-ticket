@@ -46,6 +46,11 @@ function base64ToBytes(value: string, field: string, cbor = false): Uint8Array {
     !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
   ) invalid(field, field + " must be canonical padded Base64.", cbor);
   const padding = value.endsWith("==") ? 2 : value.endsWith("=") ? 1 : 0;
+  const finalSextet = BASE64_ALPHABET.indexOf(value[value.length - (padding === 2 ? 3 : 2)]!);
+  if ((padding === 2 && (finalSextet & 0x0f) !== 0) ||
+      (padding === 1 && (finalSextet & 0x03) !== 0)) {
+    invalid(field, field + " must use canonical Base64 padding bits.", cbor);
+  }
   const output = new Uint8Array((value.length / 4) * 3 - padding);
   let offset = 0;
   for (let index = 0; index < value.length; index += 4) {
@@ -267,8 +272,8 @@ function decodeNodeCbor(value: unknown, field: string, depth: number): unknown {
     }
     const output: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
     for (const [key, child] of entries) {
-      if (key === "image") output[key] = decodeImageCbor(child, field + ".image");
-      else if (key === "venue") output[key] = decodeVenueCbor(child, field + ".venue");
+      if (depth === 0 && key === "image") output[key] = decodeImageCbor(child, field + ".image");
+      else if (depth === 0 && key === "venue") output[key] = decodeVenueCbor(child, field + ".venue");
       else output[key] = decodeNodeCbor(child, field + "." + key, depth + 1);
     }
     return output;
@@ -286,13 +291,13 @@ function toJsonNode(value: unknown, field: string, depth: number): unknown {
   const output: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const [key, child] of Object.entries(value)) {
     if (child === undefined) continue;
-    if (key === "image" && isPlainRecord(child) && child.type === "binary" && child.data instanceof Uint8Array) {
+    if (depth === 0 && key === "image" && isPlainRecord(child) && child.type === "binary" && child.data instanceof Uint8Array) {
       output[key] = {
         type: "base64",
         mediaType: child.mediaType,
         data: bytesToBase64(child.data),
       };
-    } else if (key === "venue" && isPlainRecord(child)) {
+    } else if (depth === 0 && key === "venue" && isPlainRecord(child)) {
       const venue: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
       for (const [venueKey, venueValue] of Object.entries(child)) {
         venue[venueKey] = (venueKey === "latitude" || venueKey === "longitude") && typeof venueValue === "number"
@@ -314,10 +319,10 @@ function fromJsonNode(value: unknown, field: string, depth: number): unknown {
   if (value.__type === BYTES_TAG) return parseByteRecord(value, field);
   const output: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const [key, child] of Object.entries(value)) {
-    if (key === "image" && isPlainRecord(child)) {
+    if (depth === 0 && key === "image" && isPlainRecord(child)) {
       if (child.type === "binary") invalid(field + ".image", "JSON inspection images must use the Base64 representation.");
       output[key] = fromJsonNode(child, field + ".image", depth + 1);
-    } else if (key === "venue" && isPlainRecord(child)) {
+    } else if (depth === 0 && key === "venue" && isPlainRecord(child)) {
       const venue: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
       for (const [venueKey, venueValue] of Object.entries(child)) {
         if (venueKey === "latitude") venue[venueKey] = coordinateFromText(venueValue, field + ".venue.latitude", -90, 90);
