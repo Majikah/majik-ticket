@@ -53,7 +53,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 ## Phase 2 — MJKTIX V1 schema and deterministic CBOR
 
 **Goal:** freeze the V1 logical payload and implement strict, deterministic binary serialization.  
-**Status:** Wire-contract candidate prepared for review in the Phase 2 specification PR; runtime codec and parser implementation pending. See [Phase 2 execution plan](docs/PHASE_2_PLAN.md).
+**Status:** V1 implementation candidate delivered through PR #11. Cross-runtime deterministic-byte parity and maintainer-run validation remain before Phase 2 exit. See [Phase 2 execution plan](docs/PHASE_2_PLAN.md).
 
 - [x] Resolve the V1 field and version model against the delivered Phase 1 domain contracts.
 - [x] Define the top-level document, authenticated payload, proof map, and display-only metadata boundary.
@@ -62,13 +62,14 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Freeze UUIDv4 text and 16-byte CBOR octet-order mapping.
 - [x] Freeze MajikHash JSON/CBOR mapping and the opaque Majik Signature V2 proof boundary.
 - [x] Define V1 canonical UTC timestamp representation and protocol hard parser ceilings.
-- [ ] Review and accept the wire-contract candidate.
-- [ ] Implement the restricted deterministic-CBOR encoder and decoder.
-- [ ] Implement strict V1 payload/proof wire mapping and binary format detection.
-- [ ] Implement JSON normalization and inspection conversion.
-- [ ] Reject duplicate map keys, non-deterministic encodings, unsupported values, and unknown critical extensions.
-- [ ] Add positive, negative, cross-runtime, and golden-vector tests.
-- [ ] Implement MJKTIX parse/serialize APIs through the V1 protocol handler.
+- [x] Review and accept the V1 wire-contract candidate.
+- [x] Implement the restricted deterministic-CBOR encoder and decoder.
+- [x] Implement strict V1 payload/proof wire mapping and binary format detection.
+- [x] Implement JSON normalization and inspection conversion.
+- [x] Reject duplicate map keys, non-deterministic encodings, unsupported values, and unknown critical extensions.
+- [x] Add positive and negative protocol tests plus the per-profile/policy payload-digest golden-vector matrix.
+- [ ] Confirm byte-for-byte deterministic output across supported runtimes.
+- [x] Implement MJKTIX parse/serialize APIs through the V1 protocol handler.
 - [ ] Define versioned external authority-context update and ticket-amendment records in their owning phase.
 
 **Exit:** a V1 ticket document round-trips to one canonical CBOR representation and passes malformed-input and conformance suites.

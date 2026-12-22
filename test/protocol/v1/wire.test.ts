@@ -172,3 +172,258 @@ describe("MJKTIX V1 wire mapping", () => {
     );
   });
 });
+interface GoldenPayloadVector {
+  readonly name: string;
+  readonly document: TicketDocumentData;
+  readonly expectedDigest: string;
+}
+
+const withOverrides = (overrides: Record<string, unknown>): TicketDocumentData =>
+  ({ ...data(), ...overrides }) as unknown as TicketDocumentData;
+
+const goldenHolderFingerprint = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+
+const goldenPayloadVectors: readonly GoldenPayloadVector[] = [
+  {
+    name: "event-entry-complete",
+    document: withOverrides({
+      profileData: {
+        eventId: parseEventId("123e4567-e89b-42d3-a456-426614174001"),
+        scheduleRevisionAtIssue: 3,
+        admissionClass: "standard",
+        section: "orchestra",
+        seat: "A-12",
+        gateId: "north",
+      },
+    }),
+    expectedDigest: "21a2f8869b4a49e749ad403bad0591787b53502208ddc6aad6eb7ac83b1ff5be47c32d1d6aafd82af147227ed84828ef5b7c9ed7ca2f517f14c02ca01fdb8bb8",
+  },
+  {
+    name: "queue-complete",
+    document: withOverrides({
+      profile: { id: "queue", version: 1 },
+      profileData: {
+        queueId: "queue-general",
+        serviceId: "counter-1",
+        claimNumber: "Q-042",
+        priorityClass: "priority",
+      },
+    }),
+    expectedDigest: "4a244309c75e616dc6c2f089f64658f8fd5623d9a9eb466d3a2d33c77d7e30c396edf53c0b4a6acffeafbcb9c86dfb449a80abf3b72a7f266037e519f37d2062",
+  },
+  {
+    name: "boarding-complete",
+    document: withOverrides({
+      profile: { id: "boarding", version: 1 },
+      profileData: {
+        carrierId: "carrier-1",
+        journeyId: "journey-1",
+        origin: "MNL",
+        destination: "CEB",
+        departureAt: "2027-04-01T10:00:00.000Z",
+        seat: "12A",
+        boardingGroup: "B",
+      },
+    }),
+    expectedDigest: "1044dfdba8b40e04be9ca1500c6b8b90d62f23fb08f92e2fbf1ad44a05ec9644a8f31a30da6b512d3d0cc422a546551feb0661f2d8968605d98433fc27620568",
+  },
+  {
+    name: "reservation-complete",
+    document: withOverrides({
+      profile: { id: "reservation", version: 1 },
+      profileData: {
+        resourceId: "room-204",
+        startsAt: "2027-04-01T09:00:00.000Z",
+        endsAt: "2027-04-01T17:00:00.000Z",
+        locationRef: "building-a",
+        capacityRef: "capacity-1",
+      },
+    }),
+    expectedDigest: "68a57722f4035b9004eaed4bb03c680f4170e847a0d9507162e1cbce207141ac6dc043421f9e594586236b6b3cbee1b6616dbbc364f138d90347d956997cea42",
+  },
+  {
+    name: "claim-complete",
+    document: withOverrides({
+      profile: { id: "claim", version: 1 },
+      profileData: {
+        itemRef: "parcel-123",
+        collectionLocation: "pickup-desk",
+        claimWindow: {
+          startsAt: "2027-04-01T09:00:00.000Z",
+          endsAt: "2027-04-01T17:00:00.000Z",
+        },
+      },
+    }),
+    expectedDigest: "4736bb8806d46fcbdd374de52d813e5da19ce19c41494b120a88a620cfc002451a9fa806de42f4f9ed4bc4390c64196ed8c8b3ea562a0a43b71f9ff852c4bffa",
+  },
+  {
+    name: "access-pass-complete",
+    document: withOverrides({
+      profile: { id: "access-pass", version: 1 },
+      profileData: {
+        facilityId: "campus-1",
+        zoneIds: ["north", "south"],
+        accessWindow: {
+          startsAt: "2027-04-01T09:00:00.000Z",
+          endsAt: "2027-04-01T17:00:00.000Z",
+        },
+      },
+    }),
+    expectedDigest: "e49af8eb64dc57dfcf25d9a3b13b53617da3471a28a7200b53a9890e24e24debe7b5e22c40d3d1a8898bf3ec8cec288a663768e933cc4e88f3833b4656bc0c7b",
+  },
+  {
+    name: "usage-limited",
+    document: withOverrides({ usage: { mode: "limited", maxRedemptions: 3 } }),
+    expectedDigest: "36648ee0cb9ba292045cad59c7333de6ce7f8d9d4975b77ae44785dec0e81b27e69ba5e78fc7b7cb825ade964d8b16fdf47e374df3542898178eaf654e22e827",
+  },
+  {
+    name: "usage-unlimited",
+    document: withOverrides({ usage: { mode: "unlimited" } }),
+    expectedDigest: "0a51bcb5df5cf4a67f6bf8fc6d7ca8a4c817c478d4d60f2227c1edf8292acaaaef79fd8bc24f9fca1f95d2466b47c72aae3591fdd1f6bcb8576e8fbc899d5cc4",
+  },
+  {
+    name: "holder-bound-optional",
+    document: withOverrides({
+      holderPolicy: {
+        mode: "bound",
+        acceptance: "optional",
+        holderRef: "holder-1",
+        publicKeyFingerprint: goldenHolderFingerprint,
+      },
+    }),
+    expectedDigest: "ecae93acf0c5ad63f2ad8dca6759e3e51e9008f9cf014d4837957aac9dbec585648c5ee445f2cbc804b4fd7c60cb1078edc12c06b7221d36540631bf887db339",
+  },
+  {
+    name: "holder-bound-required",
+    document: withOverrides({
+      holderPolicy: {
+        mode: "bound",
+        acceptance: "required",
+        holderRef: "holder-1",
+        publicKeyFingerprint: goldenHolderFingerprint,
+      },
+    }),
+    expectedDigest: "933874d9d2254e165bfa9e2dc72e57ddd9f3cb3e75292ff9ed695cc40c171d500fe79010df2995f2f4790b4532bfc57c62b134e5a010cd1936252146d08d19b8",
+  },
+  {
+    name: "staff-explicit",
+    document: withOverrides({
+      signingPolicy: {
+        ...data().signingPolicy,
+        staff: {
+          mode: "explicit",
+          requiredSignerIds: [parseSignerId("security-b"), parseSignerId("security-a")],
+        },
+      },
+    }),
+    expectedDigest: "7cc0b3a52157aa4743f2ebaaaa0dec5604722f76be31326e6ccf421a240572c569a78b3416158b10d72841525b5d6d27148e89bf9958f0a0626cf684b08e5e77",
+  },
+  {
+    name: "staff-all-of",
+    document: withOverrides({
+      signingPolicy: {
+        ...data().signingPolicy,
+        staff: { mode: "all-of", groupId: "gate-staff", rosterVersion: "roster-v1" },
+      },
+    }),
+    expectedDigest: "7f4ff69c3562f367f0e2a2cd137c6bb737c542874ce852bbb3b3f9544e1819b3c7bc4f762329483f13f4b0928593e58551097d81817c504eed645433d78a54f7",
+  },
+  {
+    name: "staff-threshold",
+    document: withOverrides({
+      signingPolicy: {
+        ...data().signingPolicy,
+        staff: {
+          mode: "threshold",
+          groupId: "gate-staff",
+          rosterVersion: "roster-v1",
+          requiredCount: 2,
+        },
+      },
+    }),
+    expectedDigest: "ed5c9b4b7a40afd8a4e023b97e9394f8346a40a1178271281b9536d92df86a623d7d1d9b14c865033f3c3c85cd6fbd26cfd8b42d5f0922d0f1447c5ec57bcf47",
+  },
+  {
+    name: "algorithm-input-order-normalized",
+    document: withOverrides({
+      signingPolicy: {
+        ...data().signingPolicy,
+        requiredAlgorithms: ["pq:ml-dsa-87", "classic:ed25519"],
+      },
+    }),
+    expectedDigest: "b8b6d2b8d47e3491eabd9ac492becd59a16568bf64aca8245fc53d769b8b036ca3649256e6856085914efd91a60587e1328be62e74fcd449a458b7c7ac4df707",
+  },
+  {
+    name: "extensions-sorted-nested-json",
+    document: withOverrides({
+      extensions: [
+        {
+          namespace: "zeta",
+          name: "last",
+          critical: false,
+          value: { enabled: true, level: 2 },
+        },
+        {
+          namespace: "alpha",
+          name: "first",
+          critical: false,
+          value: [1, "two", null],
+        },
+      ],
+    }),
+    expectedDigest: "21ef7b3c6f93d510847b3aba6b201d10585a942bf00d0e21336224d4fe6a5d9d375c10c627fa162db97d4ccd611679300c11b5b6f224edc29c2ed1fa3e0e4d00",
+  },
+  {
+    name: "transferable-with-explicit-validity",
+    document: withOverrides({
+      validity: {
+        issuedAt: "2027-04-01T08:00:00.000Z",
+        notBefore: "2027-04-01T07:00:00.000Z",
+        expiresAt: "2027-04-01T18:00:00.000Z",
+      },
+      transferPolicy: {
+        mode: "transferable",
+        requiresHolderAcceptance: true,
+        maxTransfers: 2,
+      },
+    }),
+    expectedDigest: "5a47d5bcd6c1f67b99406de775f61d19d8e45952f0c41a6e89563ad454f96b6cc7d087203b6e126ef25d7c7400a493d2d920955a2d366a901edc1f6428c65dcf",
+  },
+  {
+    name: "authority-context-and-supersedes",
+    document: withOverrides({
+      authorityContext: {
+        authorityId: parseAuthorityId("authority-1"),
+        profile: { id: "event-entry", version: 1 },
+        revision: 3,
+        digest: MajikHash.digest("context", HASH_ALGORITHM_ID.SHA3_512),
+      },
+      supersedes: {
+        ticketId: parseTicketId("123e4567-e89b-42d3-a456-426614174002"),
+        documentDigest: MajikHash.digest("previous-ticket-document", HASH_ALGORITHM_ID.SHA3_512),
+        reason: "replacement",
+      },
+    }),
+    expectedDigest: "84777d0e789750cb639a22c8dacb2e195878fbe3f8fb7b0c5a70415152e374525386a29981bdb9b47e7ebde4e162179aa9df15c52c6fa92fcb03d8c58f414af0",
+  },
+];
+
+describe("MJKTIX V1 golden payload matrix", () => {
+  it.each(goldenPayloadVectors)(
+    "matches the $name canonical SHA3-512 payload digest",
+    ({ document, expectedDigest }) => {
+      expect(buildCanonicalTicketPayloadDigest(document).toJSON().hash).toBe(expectedDigest);
+    },
+  );
+
+  it("keeps display metadata outside the canonical payload digest", () => {
+    const original = data();
+    const relabeled = {
+      ...original,
+      metadata: { label: "Different display label", counter: 99 },
+    };
+    expect(buildCanonicalTicketPayloadDigest(relabeled).equals(
+      buildCanonicalTicketPayloadDigest(original),
+    )).toBe(true);
+  });
+});

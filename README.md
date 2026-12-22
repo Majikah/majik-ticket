@@ -6,7 +6,7 @@ MajikTicket is being designed to create, issue, distribute, parse, verify, prese
 
 The canonical binary file extension is **.mjktix**.
 
-> **Project status: Phase 0 and Phase 1 are complete; Phase 2 implementation is in review.** The current V1 candidate includes the deterministic-CBOR core, strict binary mapping and version dispatch, JSON object/text normalization, JSON inspection output, and initial conformance vectors. Parsing remains distinct from cryptographic verification. Cryptographic issuance, trusted verification, durable redemption, and operational CLI workflows remain later phases.
+> **Project status: Phase 0 and Phase 1 are complete; the Phase 2 V1 implementation candidate is delivered.** The candidate includes the deterministic-CBOR core, strict binary mapping and version dispatch, JSON object/text normalization, JSON inspection output, adversarial parser tests, and fixed payload-digest vectors across all built-in profiles and principal policy variants. Cross-runtime byte-parity and maintainer-run validation remain before Phase 2 exit. Parsing remains distinct from cryptographic verification. Cryptographic issuance, trusted verification, durable redemption, and operational CLI workflows remain later phases.
 
 ## Design goals
 

@@ -2,7 +2,7 @@
 
 **Status:** V1 wire-contract PR #6, deterministic-CBOR PR #7, MajikKey fingerprint binding PR #8, and the V1 wire mapper/strict dispatcher PR #9 are merged. This implementation batch adds JSON object/text normalization, inspection output, profile timestamp parity, and initial conformance vectors/adversarial cases. Phase 2 remains subject to the broader golden-vector matrix and maintainer validation.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
-**Goal:** freeze one interoperable V1 logical payload and binary representation before implementing the encoder, decoder, and V1 protocol handler.
+**Goal:** freeze one interoperable V1 logical payload and binary representation, then establish a reproducible conformance baseline before advancing to cryptographic issuance.
 
 ## 1. Scope
 

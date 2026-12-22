@@ -1,6 +1,6 @@
 # MajikTicket API Surface
 
-**Status:** Phase 1 contracts and Phase 2 V1 binary/JSON normalization are implemented in the current candidate; maintainer-run typecheck/build/tests and full conformance coverage remain release gates. Cryptographic verification and issuance remain phase-gated.
+**Status:** Phase 1 contracts and Phase 2 V1 binary/JSON normalization are implemented in the current candidate; maintainer-run typecheck/build/tests and cross-runtime byte-parity remain release gates. Cryptographic verification and issuance remain phase-gated.
 
 ## 1. Root orchestrator
 
@@ -44,4 +44,4 @@ The infrastructure ports are `TicketAuthorityProvider`, `SignerProvider`, `Trust
 
 ## 5. Scope boundary
 
-Phase 2 supplies the deterministic-CBOR core, strict MJKTIX V1 binary mapper/dispatcher, JSON normalization/inspection, and initial conformance tests. Parsing and structural proof consistency do not establish cryptographic authenticity. Cryptographic issuance, signer proof collection, ticket-signature verification, trust-manifest verification, and global redemption coordination remain later phases.
+Phase 2 supplies the deterministic-CBOR core, strict MJKTIX V1 binary mapper/dispatcher, JSON normalization/inspection, adversarial parser tests, and fixed profile/policy payload-digest vectors. Parsing and structural proof consistency do not establish cryptographic authenticity. Cryptographic issuance, signer proof collection, ticket-signature verification, trust-manifest verification, and global redemption coordination remain later phases.
