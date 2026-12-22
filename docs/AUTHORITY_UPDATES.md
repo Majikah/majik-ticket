@@ -67,7 +67,7 @@ interface EventScheduleAmendment {
 
 This is an architectural sketch, not a frozen wire schema. Exact timestamp rules, venue representation, co-signature policy, record digest, and key-rotation behavior are Phase 1–2 decisions. The event authority key must be resolved from independently provisioned trust, not trusted from the amendment itself.
 
-An event-entry ticket should identify the stable `eventId` and `scheduleRevisionAtIssue` in profile-specific claims. At verification, the MajikTicket verifier asks the injected authority-context resolver for the current authenticated event context. The resolver validates the amendment chain and exposes current schedule plus freshness / completeness state. MajikTicket does not parse or instantiate a MajikEvent object.
+An event-entry ticket should identify the stable `eventId` and `scheduleRevisionAtIssue` in profile-specific claims. Mutable schedule fields such as current start/end time and venue should live in authenticated event context, not be duplicated as independently authoritative claims in every ticket. An issuance-time schedule snapshot retained for display or audit must be identified as historical, not as the current schedule. At verification, the MajikTicket verifier asks the injected authority-context resolver for the current authenticated event context. The resolver validates the amendment chain and exposes current schedule plus freshness / completeness state. MajikTicket does not parse or instantiate a MajikEvent object.
 
 ### What the verifier reports
 
