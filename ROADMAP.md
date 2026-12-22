@@ -106,7 +106,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Execution plan:** [Phase 4 plan](docs/PHASE_4_PLAN.md) · [Offline verification integration](docs/OFFLINE_VERIFICATION.md)
 
-**Status:** implementation delivered in the current Phase 4 review PR; awaiting maintainer typecheck, full test, and build validation.
+**Status:** Merged in PR #22. The maintainer confirmed that the full test suite passes; typecheck and build validation are not separately recorded in this roadmap.
 
 **Goal:** verify a finalized MJKTIX V1 ticket without required network access and return explainable authenticity and eligibility results.
 
@@ -129,13 +129,17 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Trust boundary:** the Phase 4 service is offline-capable and performs no network requests. TrustResolver, AuthoritySignerRosterResolver, TicketStatusResolver, HolderSignerResolver, and AuthorityContextResolver are host-supplied trust-bearing adapters. The host must authenticate authority roots, roster / manifest signatures and transitions, status evidence, holder identity, and authority-context revision chains using independently provisioned trust. The SDK validates resolver outputs and recomputes the normalized roster digest, but does not implement the root-trust / key-lifecycle system (Phase 6) or a signed status-feed distribution protocol.
 
-**Exit:** the SDK verifies finalized V1 proofs and current eligibility from ticket plus local trust / status / context data, while returning indeterminate when required evidence is absent, stale, or unavailable. Implementation is present in this branch; merge remains gated on maintainer validation of typecheck, tests, and build.
+**Exit:** satisfied by merged PR #22. The SDK verifies finalized V1 proofs and current eligibility from ticket plus local trust / status / context data, while returning indeterminate when required evidence is absent, stale, or unavailable.
 
 ## Phase 5 — Durable offline redemption
 
+**Execution plan:** [Phase 5 plan](docs/PHASE_5_PLAN.md)
+
+**Status:** planning baseline established; durable storage and signed-receipt implementation have not started.
+
 **Goal:** enforce one-time and limited-use policies locally and record authenticated redemption evidence.
 
-- [ ] Define the redemption-store interface and atomic consume operation.
+- [ ] Complete the redemption-store contract for idempotent, atomic consume, ordinal allocation, receipt persistence, and explicit coordination scope.
 - [ ] Implement a reference local durable store.
 - [ ] Prevent concurrent local scanners from exceeding a ticket's usage allowance.
 - [ ] Record ticket ID, redemption ID, scanner / verifier identity, ordinal, and timestamp.

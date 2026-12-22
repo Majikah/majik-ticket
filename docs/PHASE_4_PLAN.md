@@ -1,6 +1,6 @@
 # Phase 4 — Offline Verification and Eligibility Evaluation
 
-**Implementation status:** completed in this review branch. Maintainer validation of typecheck, tests, and build is still required before merge.
+**Implementation status:** merged in PR #22. The maintainer confirmed that the full test suite passes; typecheck and build results are not separately recorded in this plan.
 
 ## Goal
 
@@ -55,4 +55,4 @@ Before merge, run from the repository root using the declared Node.js runtime:
     npm test
     npm run build
 
-These commands have not been executed in this review environment. Phase 4 should be marked merged / validated only after the maintainer confirms the results.
+The maintainer merged PR #22 and confirmed the full test suite passes. The commands above remain the recommended local validation sequence for future changes; this plan does not claim that the assistant executed them.

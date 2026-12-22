@@ -1,6 +1,6 @@
 # MajikTicket Issuance, Presentation, and Redemption Lifecycle
 
-**Status:** The V1 lifecycle is implemented through the MajikTicket domain and issuance coordinator (PRs #18–#20). Consumer-side verification, concrete authority trust provisioning, and durable redemption remain later phases.
+**Status:** V1 issuance is implemented through PRs #18–#20, and consumer-side verification / eligibility is delivered in merged PR #22. Durable redemption is the next Phase 5 implementation; concrete authority trust provisioning and key lifecycle remain Phase 6 work.
 
 ## 1. Lifecycle at a glance
 
