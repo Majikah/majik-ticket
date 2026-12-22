@@ -26,11 +26,11 @@ export interface MajikTicketOptions {
 /**
  * Public protocol-aware orchestrator.
  *
- * It creates validated drafts and detects the declared MJKTIX protocol version
- * before delegating parsing/serialization to one exact handler. It never tries
- * an older protocol after a newer handler fails. The default registry contains
- * only the V1 contract handler; its parser/serializer are intentionally
- * unimplemented until Phase 2.
+ * It creates validated drafts and detects the declared MJKTIX protocol and
+ * container versions before delegating parsing/serialization to one exact
+ * handler. It never retries another protocol or container after a failure.
+ * The default registry includes the strict MJKTIX V1 CBOR parser/serializer;
+ * cryptographic issuance and verification remain separate lifecycle phases.
  */
 export class MajikTicket {
   static readonly format = "MJKTIX" as const;
@@ -51,7 +51,7 @@ export class MajikTicket {
   constructor(options: MajikTicketOptions = {}) {
     this.#profiles = options.profiles ?? createDefaultTicketProfileRegistry();
     this.#protocols = new TicketProtocolRegistry(
-      options.protocols ?? [new MajikTicketV1Protocol()],
+      options.protocols ?? [new MajikTicketV1Protocol(this.#profiles)],
     );
     this.#dispatcher = new TicketProtocolDispatcher(this.#protocols);
     this.#factory = options.factory ?? new MajikTicketFactory({
@@ -73,7 +73,7 @@ export class MajikTicket {
     return this.#protocols.list();
   }
 
-  /** Register another isolated protocol version; duplicate versions are rejected. */
+  /** Register another isolated protocol/container tuple; duplicate tuples are rejected. */
   registerProtocol(handler: TicketProtocolHandler): this {
     this.#protocols.register(handler);
     return this;
@@ -91,13 +91,13 @@ export class MajikTicket {
     return this.#dispatcher.detect(input);
   }
 
-  /** Parse only through the detected protocol. The Phase 1 V1 parser is a contract stub. */
-  parse(input: unknown): Promise<MajikTicketDocument> {
+  /** Parse one binary ticket using its exact format/protocol/container version tuple. */
+  parse(input: Uint8Array | ArrayBuffer): Promise<MajikTicketDocument> {
     return this.#dispatcher.parse(input);
   }
 
-  /** Serialize through the document's exact protocol handler. */
-  serialize(document: MajikTicketDocument): Promise<Uint8Array> {
-    return this.#dispatcher.serialize(document);
+  /** Serialize through the document protocol and its sole registered container version. */
+  serialize(document: MajikTicketDocument, containerVersion?: number): Promise<Uint8Array> {
+    return this.#dispatcher.serialize(document, containerVersion);
   }
 }

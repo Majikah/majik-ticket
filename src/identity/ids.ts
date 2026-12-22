@@ -1,3 +1,5 @@
+import type { MajikKeyFingerprint } from "@majikah/majik-key";
+import { v4 as uuidv4 } from "uuid";
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
 
 declare const uuidV4Brand: unique symbol;
@@ -93,43 +95,65 @@ export const parseAuthorityKeyId = (value: unknown): AuthorityKeyId =>
 export const parseVerifierId = (value: unknown): VerifierId =>
   parseOpaqueId<VerifierId>(value, "verifierId");
 
-/** Cryptographically secure random-byte source used by the UUIDv4 generator. */
-export type RandomBytesSource = (length: number) => Uint8Array;
-
-function webCryptoRandomBytes(length: number): Uint8Array {
-  const cryptoProvider = globalThis.crypto;
-  if (!cryptoProvider || typeof cryptoProvider.getRandomValues !== "function") {
-    throw new Error("A cryptographically secure Web Crypto provider is required.");
+/**
+ * Parse the canonical Base64 SHA-256 X25519 identity fingerprint used by
+ * MajikKey and exposed as the signerId by Majik Signature V2 records.
+ */
+export function parseMajikKeyFingerprint(
+  value: unknown,
+  field = "keyFingerprint",
+): MajikKeyFingerprint {
+  if (typeof value !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+    throw new MajikTicketValidationError(
+      `${field} must be a canonical Base64-encoded 32-byte MajikKey fingerprint.`,
+      field,
+      MAJIK_TICKET_ERROR.INVALID_IDENTIFIER,
+    );
   }
-  return cryptoProvider.getRandomValues(new Uint8Array(length));
+  try {
+    const decoded = atob(value);
+    if (decoded.length !== 32 || btoa(decoded) !== value) {
+      throw new Error("Fingerprint is not canonical Base64.");
+    }
+  } catch (cause) {
+    throw new MajikTicketValidationError(
+      `${field} must be a canonical Base64-encoded 32-byte MajikKey fingerprint.`,
+      field,
+      MAJIK_TICKET_ERROR.INVALID_IDENTIFIER,
+      cause,
+    );
+  }
+  return value as MajikKeyFingerprint;
 }
 
-/** Injectable UUIDv4 generator. Production defaults exclusively to Web Crypto. */
-export class UUIDv4Generator {
-  readonly #randomBytes: RandomBytesSource;
+/** Optional injectable random-byte source for deterministic UUIDv4 tests. */
+export type RandomBytesSource = (length: number) => Uint8Array;
 
-  constructor(randomBytes: RandomBytesSource = webCryptoRandomBytes) {
+/**
+ * UUIDv4 generator backed by the uuid package's RFC 9562 implementation.
+ * Its default path uses the package's secure platform-native randomness.
+ */
+export class UUIDv4Generator {
+  readonly #randomBytes?: RandomBytesSource;
+
+  constructor(randomBytes?: RandomBytesSource) {
     this.#randomBytes = randomBytes;
   }
 
-  /** Generate a UUIDv4 using 122 random bits plus the RFC version/variant bits. */
+  /** Generate and validate a canonical UUIDv4. */
   generate(): UUIDv4 {
+    if (this.#randomBytes === undefined) {
+      return parseUuidV4(uuidv4());
+    }
+
     const supplied = this.#randomBytes(16);
     if (!(supplied instanceof Uint8Array) || supplied.byteLength !== 16) {
       throw new Error("The UUID random-byte provider must return exactly 16 bytes.");
     }
-    const bytes = Uint8Array.from(supplied);
-    bytes[6] = (bytes[6] & 0x0f) | 0x40;
-    bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-    const value = [
-      hex.slice(0, 8),
-      hex.slice(8, 12),
-      hex.slice(12, 16),
-      hex.slice(16, 20),
-      hex.slice(20),
-    ].join("-");
-    return parseUuidV4(value);
+
+    // uuid mutates the supplied random array while setting RFC version/variant bits.
+    // Copy it so an injected provider retains ownership of its original buffer.
+    return parseUuidV4(uuidv4({ random: Uint8Array.from(supplied) }));
   }
 }
 

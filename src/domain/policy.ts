@@ -1,4 +1,4 @@
-import type { KeyId } from "@majikah/majik-key";
+import type { KeyId, MajikKeyFingerprint } from "@majikah/majik-key";
 import type { TicketDigest } from "../identity/digests.js";
 import type {
   AuthorityKeyId,
@@ -45,7 +45,7 @@ export interface TicketSignerDescriptor {
   readonly signerId: SignerId;
   readonly role: TicketSignerRole;
   readonly keyId: AuthorityKeyId;
-  readonly publicKeyFingerprint: TicketDigest;
+  readonly publicKeyFingerprint: MajikKeyFingerprint;
   readonly algorithmCapabilities: readonly KeyId[];
   readonly scopes?: readonly string[];
   readonly notBefore?: string;
@@ -80,6 +80,6 @@ export type TicketHolderPolicy =
   | {
       readonly mode: "bound";
       readonly holderRef: string;
-      readonly publicKeyFingerprint: TicketDigest;
+      readonly publicKeyFingerprint: MajikKeyFingerprint;
       readonly acceptance: "optional" | "required";
     };

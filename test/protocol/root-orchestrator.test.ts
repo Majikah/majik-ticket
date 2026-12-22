@@ -4,21 +4,23 @@ import { MajikTicketIssuer } from "../../src/services/issuer.js";
 import { MajikTicketVerifier } from "../../src/services/verifier.js";
 import type { MajikTicketDocument } from "../../src/domain/ticket-document.js";
 import type { TicketProtocolHandler } from "../../src/protocol/types.js";
+import { encodeDeterministicCbor } from "../../src/cbor/deterministic-cbor.js";
 
 describe("MajikTicket root orchestrator", () => {
-  it("exposes the lifecycle façades and the default V1 protocol", () => {
+  it("exposes the lifecycle façades and default V1 protocol/container", () => {
     const sdk = new MajikTicket();
-    expect(sdk.protocols).toEqual([{ format: "MJKTIX", version: 1 }]);
+    expect(sdk.protocols).toEqual([{ format: "MJKTIX", version: 1, containerVersion: 1 }]);
     expect(sdk.issuer).toBeInstanceOf(MajikTicketIssuer);
     expect(sdk.verifier).toBeInstanceOf(MajikTicketVerifier);
     expect(sdk.redeemer).toBeUndefined();
   });
 
-  it("delegates to the exact registered protocol version", async () => {
+  it("delegates to the exact registered protocol and container version", async () => {
     let parsed = 0;
     const handler: TicketProtocolHandler = {
       format: "MJKTIX",
       version: 7,
+      containerVersion: 3,
       parse: () => {
         parsed += 1;
         return {} as MajikTicketDocument;
@@ -26,35 +28,55 @@ describe("MajikTicket root orchestrator", () => {
       serialize: () => new Uint8Array([7]),
     };
     const sdk = new MajikTicket({ protocols: [handler] });
-    await sdk.parse({ format: "MJKTIX", protocolVersion: 7 });
+    const header = encodeDeterministicCbor(new Map([
+      [0, "MJKTIX"], [1, 7], [2, 3],
+    ]));
+    await sdk.parse(header);
     expect(parsed).toBe(1);
-    expect(sdk.detectProtocol({ format: "MJKTIX", protocolVersion: 7 }))
-      .toEqual({ format: "MJKTIX", version: 7 });
+    expect(sdk.detectProtocol({ format: "MJKTIX", protocolVersion: 7, containerVersion: 3 }))
+      .toEqual({ format: "MJKTIX", version: 7, containerVersion: 3 });
+    await expect(sdk.serialize(
+      { format: "MJKTIX", protocolVersion: 7 } as MajikTicketDocument,
+      3,
+    )).resolves.toEqual(new Uint8Array([7]));
   });
 
-  it("does not invoke accessor properties while inspecting untrusted protocol headers", () => {
+  it("requires an explicit container when multiple containers are registered for one protocol", async () => {
+    const handler = (containerVersion: number): TicketProtocolHandler => ({
+      format: "MJKTIX",
+      version: 9,
+      containerVersion,
+      parse: () => ({} as MajikTicketDocument),
+      serialize: () => new Uint8Array([containerVersion]),
+    });
+    const sdk = new MajikTicket({ protocols: [handler(1), handler(2)] });
+    const document = { format: "MJKTIX", protocolVersion: 9 } as MajikTicketDocument;
+    await expect(sdk.serialize(document)).rejects.toThrow(/specify a containerVersion/);
+    await expect(sdk.serialize(document, 2)).resolves.toEqual(new Uint8Array([2]));
+  });
+
+  it("does not invoke accessors while inspecting untrusted protocol headers", () => {
     const sdk = new MajikTicket();
     let invoked = false;
     const input = Object.defineProperty({}, "format", {
       enumerable: true,
-      get() {
-        invoked = true;
-        return "MJKTIX";
-      },
+      get() { invoked = true; return "MJKTIX"; },
     });
     Object.defineProperty(input, "protocolVersion", { value: 1 });
+    Object.defineProperty(input, "containerVersion", { value: 1 });
     expect(() => sdk.detectProtocol(input)).toThrow();
     expect(invoked).toBe(false);
   });
 
-  it("rejects arrays, class instances, and unsafe/malformed protocol versions", () => {
+  it("rejects arrays, class instances, and unsafe/malformed version values", () => {
     const sdk = new MajikTicket();
     expect(() => sdk.detectProtocol([])).toThrow();
     expect(() => sdk.detectProtocol(new (class TicketHeader {
       format = "MJKTIX";
       protocolVersion = 1;
+      containerVersion = 1;
     })())).toThrow();
-    expect(() => sdk.detectProtocol({ format: "MJKTIX", protocolVersion: 0 })).toThrow();
-    expect(() => sdk.detectProtocol({ format: "MJKTIX", protocolVersion: 1.5 })).toThrow();
+    expect(() => sdk.detectProtocol({ format: "MJKTIX", protocolVersion: 0, containerVersion: 1 })).toThrow();
+    expect(() => sdk.detectProtocol({ format: "MJKTIX", protocolVersion: 1.5, containerVersion: 1 })).toThrow();
   });
 });

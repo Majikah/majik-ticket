@@ -2,33 +2,33 @@ import type { MajikTicketDocument } from "../domain/ticket-document.js";
 import type { TicketProtocolDescriptor } from "./types.js";
 import { TicketProtocolRegistry, readTicketProtocolHeader } from "./registry.js";
 
-/**
- * Detects the declared format/version once and delegates to exactly one
- * registered handler. A failed parse never triggers a downgrade retry.
- */
+/** Dispatches only on the declared format, protocol, and container versions. */
 export class TicketProtocolDispatcher {
   constructor(readonly registry: TicketProtocolRegistry) {}
 
-  /** Detect a declared MJKTIX version from a structured, already-decoded header. */
+  /** Detect and resolve a complete version tuple without parser fallback. */
   detect(input: unknown): TicketProtocolDescriptor {
     const descriptor = readTicketProtocolHeader(input);
     this.registry.resolve(descriptor);
     return descriptor;
   }
 
-  /** Parse through the exact selected version handler; no downgrade fallback exists. */
-  async parse(input: unknown): Promise<MajikTicketDocument> {
+  /** Parse bytes through one exact registered handler. */
+  async parse(input: Uint8Array | ArrayBuffer): Promise<MajikTicketDocument> {
     const descriptor = this.detect(input);
-    const handler = this.registry.resolve(descriptor);
-    return handler.parse(input);
+    return this.registry.resolve(descriptor).parse(input);
   }
 
-  /** Serialize through the exact handler matching the document's protocol version. */
-  async serialize(document: MajikTicketDocument): Promise<Uint8Array> {
-    const handler = this.registry.resolve({
-      format: document.format,
-      version: document.protocolVersion,
-    });
+  /** Serialize through the document's sole registered container unless specified. */
+  async serialize(
+    document: MajikTicketDocument,
+    containerVersion?: number,
+  ): Promise<Uint8Array> {
+    const handler = this.registry.resolveForDocument(
+      document.format,
+      document.protocolVersion,
+      containerVersion,
+    );
     return handler.serialize(document);
   }
 }

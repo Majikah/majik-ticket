@@ -1,4 +1,4 @@
-import type { KeyId } from "@majikah/majik-key";
+import type { KeyId, MajikKeyFingerprint } from "@majikah/majik-key";
 import type { AuthorityKeyId, SignerId } from "../identity/ids.js";
 import type { TicketSignaturePurpose, TicketSignerRole } from "./policy.js";
 
@@ -16,6 +16,8 @@ export interface OpaqueSignatureArtifact {
 export interface TicketSignerProofReference {
   readonly signerId: SignerId;
   readonly keyId: AuthorityKeyId;
+  /** MajikKey X25519 identity fingerprint matching the V2 record signerId. */
+  readonly keyFingerprint: MajikKeyFingerprint;
   readonly role: TicketSignerRole;
   readonly purpose: TicketSignaturePurpose;
   readonly algorithms: readonly KeyId[];
@@ -25,6 +27,8 @@ export interface TicketSignerProofReference {
 export interface TicketFinalizationAttestationReference {
   readonly signerId: SignerId;
   readonly keyId: AuthorityKeyId;
+  /** Must match the authority-role signature record signerId. */
+  readonly keyFingerprint: MajikKeyFingerprint;
   readonly algorithms: readonly KeyId[];
 }
 
