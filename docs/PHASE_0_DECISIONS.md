@@ -1,6 +1,6 @@
 # Phase 0 — Repository and Design Decisions
 
-**Status:** Proposed design baseline for review. These decisions establish direction for the API and protocol phases; they do not claim that MJKTIX V1 or the TypeScript API is stable.
+**Status:** Approved Phase 0 design baseline (2026-12-22). The decisions establish the accepted direction for the API and protocol phases; they do not claim that MJKTIX V1, its wire format, or the TypeScript API is stable.
 
 This document consolidates the intended behavior across the README, Master Plan, MJKTIX specification, architecture, lifecycle, threat model, API surface, and CLI direction.
 
@@ -143,3 +143,18 @@ MajikTicket owns the generic authority-context resolver and ticket-amendment bou
 ## 13. Phase 0 acceptance criteria
 
 Phase 0 is accepted when the repository's scope, trust roles, offline boundary, lifecycle, security model, CBOR-first file proposal, architecture, API surface, CLI direction, contributor workflow, roadmap, and open decisions have been reviewed together. This is a documentation baseline only; it does not imply runtime or wire-format conformance.
+
+
+## 14. Phase 0 closeout record
+
+**Acceptance date:** 2026-12-22.  
+**Acceptance basis:** maintainer acceptance through the merge of the three Phase 0 design pull requests:
+
+- [PR #1 — establish the Phase 0 foundation](https://github.com/Majikah/majik-ticket/pull/1).
+- [PR #2 — define the generic authority model and signed event-context amendments](https://github.com/Majikah/majik-ticket/pull/2).
+- [PR #3 — define UUIDv4 identifiers and MajikHash conventions](https://github.com/Majikah/majik-ticket/pull/3).
+
+The accepted baseline covers product scope and terminology; mandatory, distinct authority and issuer roles; signer and holder-policy direction; expiry and offline-redemption boundaries; the MajikEvent → MajikTicket dependency direction; immutable ticket and append-only authority-update boundaries; UUIDv4 identity semantics; MajikHash reuse; the proposed CBOR-first MJKTIX document model; architecture, lifecycle, threat model, API and CLI responsibilities; contributor workflow; and the phase-gated open-decision register.
+
+**Approval boundary:** Phase 0 is documentation and design approval only. It does not freeze MJKTIX V1, settle the deferred decisions in Section 12, establish Majik Signature adapter compatibility, publish conformance vectors, implement source code, add CI, or claim a security audit. Those items remain owned by the phases identified in the roadmap and open-decision register.
+
