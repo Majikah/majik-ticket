@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseSignerId, parseTicketId, parseEventId } from "../../src/identity/ids.js";
 import { EventTicket, FinalizedTicket, MajikTicketDocument } from "../../src/domain/ticket-document.js";
-import { MajikTicketValidationError } from "../../src/errors/errors.js";
 import type { TicketDocumentData, FinalizedTicketData } from "../../src/domain/types.js";
 
 const baseData = (): TicketDocumentData<"event-entry"> => ({
@@ -15,6 +14,7 @@ const baseData = (): TicketDocumentData<"event-entry"> => ({
   profileData: { eventId: parseEventId("123e4567-e89b-42d3-a456-426614174001"), scheduleRevisionAtIssue: 1 },
   validity: { issuedAt: "2027-04-01T08:00:00Z", expiresAt: "2027-04-01T18:00:00Z" },
   usage: { mode: "single" },
+  transferPolicy: { mode: "non-transferable" },
   signingPolicy: {
     authoritySignerId: parseSignerId("owner"),
     issuerSignerId: parseSignerId("issuer"),
@@ -57,8 +57,8 @@ describe("ticket document value classes", () => {
         signatureEnvelope: artifact,
         envelopeSeal: artifact,
         signerProofs: [
-          { signerId: parseSignerId("owner"), role: "authority", purpose: "ticket-authority", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
-          { signerId: parseSignerId("issuer"), role: "issuer", purpose: "ticket-issuer", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
+          { signerId: parseSignerId("owner"), keyId: parseAuthorityKeyId("owner-key"), role: "authority", purpose: "ticket-authority", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
+          { signerId: parseSignerId("issuer"), keyId: parseAuthorityKeyId("issuer-key"), role: "issuer", purpose: "ticket-issuer", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
         ],
         finalizationAttestation: artifact,
       },
