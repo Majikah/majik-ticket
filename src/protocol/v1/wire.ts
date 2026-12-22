@@ -182,6 +182,25 @@ function compareUtf8(left: string, right: string): number {
   return a.length - b.length;
 }
 
+function readSortedTextArray(
+  value: unknown,
+  field: string,
+  maximumEntries: number,
+  allowEmpty = false,
+): string[] {
+  const items = requireArray(value, field);
+  if (items.length > maximumEntries || (!allowEmpty && items.length === 0)) {
+    invalid(field, field + " contains an invalid number of entries.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+  }
+  const result = items.map((item, index) => readText(item, field + "[" + index + "]", 128));
+  for (let index = 1; index < result.length; index += 1) {
+    if (compareUtf8(result[index - 1]!, result[index]!) >= 0) {
+      invalid(field, field + " must be unique and sorted by ascending UTF-8 byte order.", MAJIK_TICKET_ERROR.INVALID_CBOR);
+    }
+  }
+  return result;
+}
+
 function asMap(entries: readonly (readonly [string | number, DeterministicCborValue])[]): CborMap {
   return new Map(entries);
 }
@@ -353,8 +372,11 @@ function staffFromCbor(value: unknown): StaffSignerPolicy {
     exactKeys(map, [0,1], [0,1], "payload.signingPolicy.staff");
     return {
       mode: "explicit",
-      requiredSignerIds: requireArray(map.get(1), "payload.signingPolicy.staff.requiredSignerIds")
-        .map((item, index) => parseSignerId(readText(item, "payload.signingPolicy.staff.requiredSignerIds[" + index + "]", 256))),
+      requiredSignerIds: readSortedTextArray(
+        map.get(1),
+        "payload.signingPolicy.staff.requiredSignerIds",
+        128,
+      ).map(item => parseSignerId(item)),
     };
   }
   if (mode === "all-of") {
@@ -393,8 +415,11 @@ function signingPolicyToCbor(policy: TicketSigningPolicy): CborMap {
 function signingPolicyFromCbor(value: unknown): TicketSigningPolicy {
   const map = requireMap(value, "payload.signingPolicy");
   exactKeys(map, [0,1,2,3,4,5,6,7], [0,1,2,3,4,5,6,7], "payload.signingPolicy");
-  const algorithms = requireArray(map.get(6), "payload.signingPolicy.requiredAlgorithms")
-    .map((item, index) => readText(item, "payload.signingPolicy.requiredAlgorithms[" + index + "]", 128) as KeyId);
+  const algorithms = readSortedTextArray(
+    map.get(6),
+    "payload.signingPolicy.requiredAlgorithms",
+    8,
+  ) as KeyId[];
   return {
     authoritySignerId: parseSignerId(readText(map.get(0), "payload.signingPolicy.authoritySignerId", 256)),
     issuerSignerId: parseSignerId(readText(map.get(1), "payload.signingPolicy.issuerSignerId", 256)),
@@ -539,7 +564,11 @@ function extensionsToCbor(extensions: readonly TicketExtension[]): readonly Dete
 }
 
 function extensionsFromCbor(value: unknown): readonly TicketExtension[] {
-  return requireArray(value, "payload.extensions").map((entry, index) => {
+  const entries = requireArray(value, "payload.extensions");
+  if (entries.length > 64) {
+    invalid("payload.extensions", "Ticket extensions exceed the V1 maximum of 64.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+  }
+  const result = entries.map((entry, index) => {
     const field = "payload.extensions[" + index + "]";
     const map = requireMap(entry, field);
     exactKeys(map, [0,1,2,3], [0,1,2,3], field);
@@ -550,6 +579,16 @@ function extensionsFromCbor(value: unknown): readonly TicketExtension[] {
       value: cborToJson(map.get(3)!, field + ".value") as TicketExtension["value"],
     };
   });
+  for (let index = 1; index < result.length; index += 1) {
+    const previous = result[index - 1]!;
+    const current = result[index]!;
+    const order = compareUtf8(previous.namespace, current.namespace) ||
+      compareUtf8(previous.name, current.name);
+    if (order >= 0) {
+      invalid("payload.extensions", "Extensions must be unique and sorted by namespace then name.", MAJIK_TICKET_ERROR.INVALID_CBOR);
+    }
+  }
+  return result;
 }
 
 function authorityContextToCbor(reference: AuthorityContextReference): CborMap {
@@ -697,7 +736,11 @@ function signerProofsToCbor(proofs: readonly TicketSignerProofReference[]): read
 }
 
 function signerProofsFromCbor(value: unknown): readonly TicketSignerProofReference[] {
-  return requireArray(value, "proofs.signerProofs").map((entry, index) => {
+  const entries = requireArray(value, "proofs.signerProofs");
+  if (entries.length > 128) {
+    invalid("proofs.signerProofs", "Signer-proof references exceed the V1 maximum of 128.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+  }
+  return entries.map((entry, index) => {
     const field = "proofs.signerProofs[" + index + "]";
     const map = requireMap(entry, field);
     exactKeys(map, [0,1,2,3,4,5], [0,1,2,3,4,5], field);
@@ -707,8 +750,7 @@ function signerProofsFromCbor(value: unknown): readonly TicketSignerProofReferen
       keyFingerprint: parseMajikKeyFingerprint(map.get(2), field + ".keyFingerprint"),
       role: readText(map.get(3), field + ".role", 32) as TicketSignerRole,
       purpose: readText(map.get(4), field + ".purpose", 64) as TicketSignaturePurpose,
-      algorithms: requireArray(map.get(5), field + ".algorithms")
-        .map((item, algorithmIndex) => readText(item, field + ".algorithms[" + algorithmIndex + "]", 128) as KeyId),
+      algorithms: readSortedTextArray(map.get(5), field + ".algorithms", 8) as KeyId[],
     };
   });
 }
@@ -830,8 +872,11 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
     signerId: parseSignerId(readText(signerMap.get(0), "proofs.finalizationAttestationSigner.signerId", 256)),
     keyId: parseAuthorityKeyId(readText(signerMap.get(1), "proofs.finalizationAttestationSigner.keyId", 256)),
     keyFingerprint: parseMajikKeyFingerprint(signerMap.get(2), "proofs.finalizationAttestationSigner.keyFingerprint"),
-    algorithms: requireArray(signerMap.get(3), "proofs.finalizationAttestationSigner.algorithms")
-      .map((item, index) => readText(item, "proofs.finalizationAttestationSigner.algorithms[" + index + "]", 128) as KeyId),
+    algorithms: readSortedTextArray(
+      signerMap.get(3),
+      "proofs.finalizationAttestationSigner.algorithms",
+      8,
+    ) as KeyId[],
   };
   if (
     attestation.signerId !== signer.keyFingerprint ||

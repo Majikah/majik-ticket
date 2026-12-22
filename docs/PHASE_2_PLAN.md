@@ -37,7 +37,7 @@ Any public TypeScript model changes must be explicit, validated, tested, and doc
 
 1. **Wire-contract freeze (PR #6):** merged; the normative V1 schema, fixed map keys, canonical transcripts, UUID/hash/timestamp mapping, proof boundary, and parser limits are specified.
 2. **Deterministic-CBOR core (PR #7):** merged; the restricted encoder/decoder enforces shortest forms, one-item parsing, duplicate-key rejection, RFC 8949 core deterministic key order, and hard limits.
-3. **V1 wire mapper and protocol handler (this PR):** map validated domain values to/from the frozen schema, bind ticket signer IDs and manifest key IDs to MajikKey fingerprints, delegate Majik Signature artifacts to public V2 CBOR parsers, add byte-level `(format, protocolVersion, containerVersion)` dispatch, and connect `MajikTicket.parse()` / `serialize()` without fallback.
+3. **V1 wire mapper and protocol handler (this PR):** map validated domain values to/from the frozen schema, bind ticket signer IDs and manifest key IDs to MajikKey fingerprints, delegate Majik Signature artifacts to public V2 CBOR parsers, add byte-level `(format, protocolVersion, containerVersion)` dispatch, and connect `MajikTicket.parse()` / `serialize()` without fallback. Set-like algorithm and extension arrays are sorted on write and rejected on read when their order is non-canonical.
 4. **JSON normalization and conformance corpus:** add JSON object/text input and inspection output through the shared typed model and canonical payload builder; add golden vectors and a malformed-input corpus.
 
 PRs may be consolidated where that produces a coherent review, but implementation must not alter schema decisions implicitly.
