@@ -371,6 +371,7 @@ export function validateTicketProofBundle(
       MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
     );
   }
+  const expectedAlgorithms = [...policy.requiredAlgorithms].sort();
   validateOpaqueArtifact(value.signatureEnvelope, "proofs.signatureEnvelope");
   validateOpaqueArtifact(value.envelopeSeal, "proofs.envelopeSeal");
   validateOpaqueArtifact(value.finalizationAttestation, "proofs.finalizationAttestation");
@@ -410,7 +411,6 @@ export function validateTicketProofBundle(
     );
   }
 
-  const expectedAlgorithms = [...policy.requiredAlgorithms].sort();
   const signerIds = new Set<string>();
   const keyIds = new Set<string>();
   const staffSignerIds = new Set<string>();
