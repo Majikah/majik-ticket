@@ -45,3 +45,17 @@ The infrastructure ports are `TicketAuthorityProvider`, `SignerProvider`, `Trust
 ## 5. Scope boundary
 
 Phase 2 supplies the deterministic-CBOR core, strict MJKTIX V1 binary mapper/dispatcher, JSON normalization/inspection, adversarial parser tests, and fixed profile/policy payload-digest vectors. Parsing and structural proof consistency do not establish cryptographic authenticity. Cryptographic issuance, signer proof collection, ticket-signature verification, trust-manifest verification, and global redemption coordination remain later phases.
+
+
+## Majik Key signing provider
+
+`MajikKeySigningProvider` implements `SignerProvider` and `TicketAuthorityProvider`. Configure signer IDs, authority key IDs, roles, MajikKey account handles, and optional per-signer algorithm restrictions. Authority IDs map only to authority-role signer bindings.
+
+- `resolveSigner()` and `resolveAuthority()` return public descriptors only.
+- `sign()` accepts issuer, staff, and holder purposes. `signAuthority()` accepts ticket-authority and finalization-attestation purposes.
+- Each request is checked against the configured signer role, authority key ID, and allowed signature algorithms.
+- Signing uses Majik Signature V2 with the exact requested algorithm set and SHA3-512 content hashing. The returned opaque evidence wraps the V2 record JSON.
+- The V2 signed `contentType` includes the requested ticket purpose. It is an application marker, not a trust assertion or a claim that the proposed MJKTIX media type is registered.
+- The bound MajikKey must already be unlocked. The adapter does not call raw private-key getters and does not unlock or lock accounts implicitly.
+
+This provider is only the key-operation boundary. It does not authenticate a signer roster, establish trust, construct an envelope policy, collect a complete proof set, seal an envelope, create the finalization attestation, or finalize a ticket. See [Phase 3 execution plan](PHASE_3_PLAN.md).
