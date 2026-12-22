@@ -82,7 +82,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 ## Phase 3 — Ticket authority and multi-party issuance
 
-**Goal:** issue finalized tickets with mandatory authority and issuer signatures plus policy-controlled co-signatures.
+**Goal:** issue finalized tickets with mandatory authority and issuer signatures plus policy-controlled co-signatures. See [Phase 3 execution plan](docs/PHASE_3_PLAN.md).
 
 - [x] Implement the initial MajikKey-backed `SignerProvider` / `TicketAuthorityProvider` using Majik Signature V2 (PR #18).
 - [x] Resolve authority public-key references and sign through MajikKey handles without raw private-key export (PR #18).
