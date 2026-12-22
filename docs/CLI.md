@@ -20,9 +20,9 @@ Draft validation checks local input structure and policy completeness. It does n
 ### Issuance and co-signing
 
 ~~~sh
-mjktix issue ./ticket-draft.json --authority-key <event-key-ref> --issuer-key <issuer-key-ref> --output ./ticket.mjktix
+mjktix issue ./ticket-draft.json --authority-key <authority-key-ref> --issuer-key <issuer-key-ref> --output ./ticket.mjktix
 mjktix cosign ./ticket-pending.mjktix --key <staff-key-ref> --output ./ticket-updated.mjktix
-mjktix finalize ./ticket-pending.mjktix --authority-key <event-key-ref> --output ./ticket-final.mjktix
+mjktix finalize ./ticket-pending.mjktix --authority-key <authority-key-ref> --output ./ticket-final.mjktix
 ~~~
 
 The authority key and issuer key are separate required roles. Additional staff signers follow the signed policy. A ticket requiring holder acceptance remains pending until that proof is collected. Finalization revalidates every required proof before sealing and creating the authority attestation.
@@ -32,7 +32,7 @@ The authority key and issuer key are separate required roles. Additional staff s
 ~~~sh
 mjktix inspect ./ticket.mjktix
 mjktix inspect ./ticket.mjktix --json
-mjktix verify ./ticket.mjktix --trust-store ./event-trust.json
+mjktix verify ./ticket.mjktix --trust-store ./authority-trust.json
 ~~~
 
 Inspection parses and displays untrusted claims. Verification requires independently provisioned authority trust and applicable local policy / status inputs. Inspection must never be presented as successful verification.
@@ -40,8 +40,8 @@ Inspection parses and displays untrusted claims. Verification requires independe
 ### Redemption and ledger
 
 ~~~sh
-mjktix redeem ./ticket.mjktix --trust-store ./event-trust.json --ledger ./event-ledger.db --scanner-id north-gate
-mjktix ledger inspect ./event-ledger.db --ticket-id <ticket-id>
+mjktix redeem ./ticket.mjktix --trust-store ./authority-trust.json --ledger ./authority-ledger.db --scanner-id north-gate
+mjktix ledger inspect ./authority-ledger.db --ticket-id <ticket-id>
 mjktix ledger export ./event-ledger.db --output ./redemptions.json
 ~~~
 
