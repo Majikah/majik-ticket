@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { MajikTicketRedeemer } from "../../src/services/redeemer.js";
 import { parseTicketId, parseVerifierId, parseAuthorityId, parseIssuerId, parseAuthorityKeyId, parseSignerId } from "../../src/identity/ids.js";
-import { MajikHash } from "@majikah/majik-signature";
+import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import { FinalizedTicket } from "../../src/domain/ticket-document.js";
 import type { FinalizedTicketData } from "../../src/domain/types.js";
 import { TicketRedemptionError } from "../../src/errors/errors.js";
@@ -24,7 +24,7 @@ const makeTicket = () => {
       issuerSignerId: parseSignerId("issuer-signer"),
       authorityKeyId: parseAuthorityKeyId("owner-key"),
       issuerKeyId: parseAuthorityKeyId("issuer-key"),
-      roster: { version: "v1", digest: MajikHash.digest("roster") },
+      roster: { version: "v1", digest: MajikHash.digest("roster", HASH_ALGORITHM_ID.SHA3_512) },
       requiredAlgorithms: ["classic:ed25519", "pq:ml-dsa-87"],
       staff: { mode: "none" },
     },
