@@ -221,10 +221,15 @@ describe("ticket document value classes", () => {
 
   it("isolates metadata byte buffers at construction and on every read", () => {
     const suppliedBytes = Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a);
-    const metadata: EventMetadata<{ readonly label: string }> = {
+    const suppliedTags = ["first"];
+    const metadata: EventMetadata<{
+      readonly label: string;
+      readonly tags: readonly string[];
+    }> = {
       name: "Conference",
       startsAt: "2027-04-01T09:00:00.000Z",
       label: "Original",
+      tags: suppliedTags,
       image: { type: "binary", mediaType: "image/png", data: suppliedBytes },
     };
     const document = new EventTicket({
@@ -233,7 +238,9 @@ describe("ticket document value classes", () => {
     });
 
     suppliedBytes[0] = 0;
+    suppliedTags.push("mutated");
     expect((document.metadata?.image as { data: Uint8Array }).data[0]).toBe(0x89);
+    expect(document.metadata?.tags).toEqual(["first"]);
 
     const returnedMetadata = document.metadata!;
     (returnedMetadata.image as { data: Uint8Array }).data[0] = 0;
