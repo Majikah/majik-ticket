@@ -4,6 +4,7 @@ import { validateTicketDocumentData } from "../validation/ticket.js";
 import type {
   FinalizedTicketData,
   TicketDocumentData,
+  TicketMetadata,
 } from "./types.js";
 import type { TicketProfileDataFor, TicketProfileId } from "./profiles.js";
 import { TICKET_PROFILE_IDS } from "./profiles.js";
@@ -13,11 +14,14 @@ import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "
  * Immutable parsed ticket document. Parsing does not establish authenticity:
  * every instance starts unverified and requires an independent verifier.
  */
-export class MajikTicketDocument<P extends TicketProfileId = TicketProfileId> {
-  readonly #data: TicketDocumentData<P>;
+export class MajikTicketDocument<
+  P extends TicketProfileId = TicketProfileId,
+  TMetadata extends object = TicketMetadata,
+> {
+  readonly #data: TicketDocumentData<P, TMetadata>;
 
   constructor(
-    data: TicketDocumentData<P>,
+    data: TicketDocumentData<P, TMetadata>,
     expectedProfileId?: P,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
     requireProofs = false,
@@ -28,7 +32,7 @@ export class MajikTicketDocument<P extends TicketProfileId = TicketProfileId> {
         `Expected profile ${expectedProfileId}, received ${data.profile.id}.`,
       );
     }
-    this.#data = deepFreeze(data) as TicketDocumentData<P>;
+    this.#data = deepFreeze(data) as TicketDocumentData<P, TMetadata>;
     Object.freeze(this);
   }
 
@@ -44,7 +48,7 @@ export class MajikTicketDocument<P extends TicketProfileId = TicketProfileId> {
   get signingPolicy() { return this.#data.signingPolicy; }
   get holderPolicy() { return this.#data.holderPolicy; }
   get extensions() { return this.#data.extensions; }
-  get metadata() { return this.#data.metadata; }
+  get metadata(): TMetadata | undefined { return this.#data.metadata; }
   get proofs() { return this.#data.proofs; }
   get transferPolicy() { return this.#data.transferPolicy; }
   get authorityContext() { return this.#data.authorityContext; }
@@ -53,7 +57,7 @@ export class MajikTicketDocument<P extends TicketProfileId = TicketProfileId> {
   get trustState(): "unverified" { return "unverified"; }
 
   /** Read-only logical view. This is not a canonical wire serialization. */
-  toData(): TicketDocumentData<P> {
+  toData(): TicketDocumentData<P, TMetadata> {
     return this.#data;
   }
 }
@@ -62,10 +66,12 @@ export class MajikTicketDocument<P extends TicketProfileId = TicketProfileId> {
  * Structurally finalized document. Its cryptographic authenticity and current
  * eligibility still have to be established by MajikTicketVerifier.
  */
-export class FinalizedTicket<P extends TicketProfileId = TicketProfileId>
-  extends MajikTicketDocument<P> {
+export class FinalizedTicket<
+  P extends TicketProfileId = TicketProfileId,
+  TMetadata extends object = TicketMetadata,
+> extends MajikTicketDocument<P, TMetadata> {
   constructor(
-    data: FinalizedTicketData<P>,
+    data: FinalizedTicketData<P, TMetadata>,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
   ) {
     super(data, undefined, profiles, true);
@@ -77,8 +83,8 @@ export class FinalizedTicket<P extends TicketProfileId = TicketProfileId>
 }
 
 /** Event-specific typed view over the common ticket document. */
-export class EventTicket extends MajikTicketDocument<"event-entry"> {
-  constructor(data: TicketDocumentData<"event-entry">, profiles?: TicketProfileRegistry) {
+export class EventTicket<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"event-entry", TMetadata> {
+  constructor(data: TicketDocumentData<"event-entry", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.EVENT_ENTRY, profiles);
   }
   get eventId() { return this.profileData.eventId; }
@@ -86,58 +92,61 @@ export class EventTicket extends MajikTicketDocument<"event-entry"> {
 }
 
 /** Queue-specific typed view over the common ticket document. */
-export class QueueTicket extends MajikTicketDocument<"queue"> {
-  constructor(data: TicketDocumentData<"queue">, profiles?: TicketProfileRegistry) {
+export class QueueTicket<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"queue", TMetadata> {
+  constructor(data: TicketDocumentData<"queue", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.QUEUE, profiles);
   }
 }
 
 /** Boarding-specific typed view over the common ticket document. */
-export class BoardingPass extends MajikTicketDocument<"boarding"> {
-  constructor(data: TicketDocumentData<"boarding">, profiles?: TicketProfileRegistry) {
+export class BoardingPass<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"boarding", TMetadata> {
+  constructor(data: TicketDocumentData<"boarding", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.BOARDING, profiles);
   }
 }
 
 /** Reservation-specific typed view over the common ticket document. */
-export class ReservationTicket extends MajikTicketDocument<"reservation"> {
-  constructor(data: TicketDocumentData<"reservation">, profiles?: TicketProfileRegistry) {
+export class ReservationTicket<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"reservation", TMetadata> {
+  constructor(data: TicketDocumentData<"reservation", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.RESERVATION, profiles);
   }
 }
 
 /** Claim-stub typed view over the common ticket document. */
-export class ClaimTicket extends MajikTicketDocument<"claim"> {
-  constructor(data: TicketDocumentData<"claim">, profiles?: TicketProfileRegistry) {
+export class ClaimTicket<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"claim", TMetadata> {
+  constructor(data: TicketDocumentData<"claim", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.CLAIM, profiles);
   }
 }
 
 /** Facility access typed view over the common ticket document. */
-export class AccessPass extends MajikTicketDocument<"access-pass"> {
-  constructor(data: TicketDocumentData<"access-pass">, profiles?: TicketProfileRegistry) {
+export class AccessPass<TMetadata extends object = TicketMetadata> extends MajikTicketDocument<"access-pass", TMetadata> {
+  constructor(data: TicketDocumentData<"access-pass", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.ACCESS_PASS, profiles);
   }
 }
 
 /** Project a common parsed document into its built-in profile subclass. */
-export function projectTicketProfile(
-  document: MajikTicketDocument,
-): MajikTicketDocument {
+export function projectTicketProfile<
+  P extends TicketProfileId = TicketProfileId,
+  TMetadata extends object = TicketMetadata,
+>(
+  document: MajikTicketDocument<P, TMetadata>,
+): MajikTicketDocument<P, TMetadata> {
   const data = document.toData();
   switch (data.profile.id) {
     case TICKET_PROFILE_IDS.EVENT_ENTRY:
-      return new EventTicket(data as TicketDocumentData<"event-entry">);
+      return new EventTicket<TMetadata>(data as unknown as TicketDocumentData<"event-entry", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.QUEUE:
-      return new QueueTicket(data as TicketDocumentData<"queue">);
+      return new QueueTicket<TMetadata>(data as unknown as TicketDocumentData<"queue", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.BOARDING:
-      return new BoardingPass(data as TicketDocumentData<"boarding">);
+      return new BoardingPass<TMetadata>(data as unknown as TicketDocumentData<"boarding", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.RESERVATION:
-      return new ReservationTicket(data as TicketDocumentData<"reservation">);
+      return new ReservationTicket<TMetadata>(data as unknown as TicketDocumentData<"reservation", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.CLAIM:
-      return new ClaimTicket(data as TicketDocumentData<"claim">);
+      return new ClaimTicket<TMetadata>(data as unknown as TicketDocumentData<"claim", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.ACCESS_PASS:
-      return new AccessPass(data as TicketDocumentData<"access-pass">);
+      return new AccessPass<TMetadata>(data as unknown as TicketDocumentData<"access-pass", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
     default:
       return document;
   }

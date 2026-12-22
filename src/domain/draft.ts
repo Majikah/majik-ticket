@@ -1,4 +1,4 @@
-import type { TicketDraftSnapshot } from "./types.js";
+import type { TicketDraftSnapshot, TicketMetadata } from "./types.js";
 import { deepFreeze } from "../validation/common.js";
 import { validateTicketDraftSnapshot } from "../validation/ticket.js";
 import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "../profiles/registry.js";
@@ -8,20 +8,26 @@ import { TicketProfileId } from "./profiles.js";
  * Validated unsigned issuance request. It has no proof bundle and cannot be
  * treated as a parsed, verified, finalized, or redeemable ticket document.
  */
-export class MajikTicketDraft<P extends TicketProfileId = TicketProfileId> {
-  readonly #snapshot: TicketDraftSnapshot<P>;
+export class MajikTicketDraft<
+  P extends TicketProfileId = TicketProfileId,
+  TMetadata extends object = TicketMetadata,
+> {
+  readonly #snapshot: TicketDraftSnapshot<P, TMetadata>;
 
-  private constructor(snapshot: TicketDraftSnapshot<P>, profiles: TicketProfileRegistry) {
+  private constructor(snapshot: TicketDraftSnapshot<P, TMetadata>, profiles: TicketProfileRegistry) {
     validateTicketDraftSnapshot(snapshot, profiles);
-    this.#snapshot = deepFreeze(snapshot) as TicketDraftSnapshot<P>;
+    this.#snapshot = deepFreeze(snapshot) as TicketDraftSnapshot<P, TMetadata>;
     Object.freeze(this);
   }
 
   /** Create a validated draft snapshot. Prefer MajikTicketFactory.createDraft(). */
-  static create<P extends TicketProfileId>(
-    snapshot: TicketDraftSnapshot<P>,
+  static create<
+    P extends TicketProfileId,
+    TMetadata extends object = TicketMetadata,
+  >(
+    snapshot: TicketDraftSnapshot<P, TMetadata>,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
-  ): MajikTicketDraft<P> {
+  ): MajikTicketDraft<P, TMetadata> {
     return new MajikTicketDraft(snapshot, profiles);
   }
 
@@ -36,13 +42,13 @@ export class MajikTicketDraft<P extends TicketProfileId = TicketProfileId> {
   get signingPolicy() { return this.#snapshot.signingPolicy; }
   get holderPolicy() { return this.#snapshot.holderPolicy; }
   get extensions() { return this.#snapshot.extensions; }
-  get metadata() { return this.#snapshot.metadata; }
+  get metadata(): TMetadata | undefined { return this.#snapshot.metadata; }
   get transferPolicy() { return this.#snapshot.transferPolicy; }
   get authorityContext() { return this.#snapshot.authorityContext; }
   get supersedes() { return this.#snapshot.supersedes; }
 
   /** Return the immutable normalized snapshot used by issuance services. */
-  toSnapshot(): TicketDraftSnapshot<P> {
+  toSnapshot(): TicketDraftSnapshot<P, TMetadata> {
     return this.#snapshot;
   }
 }
