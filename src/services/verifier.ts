@@ -520,7 +520,7 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
       const transcript = createTicketSignatureTranscript(
         data,
         payloadDigest,
-        reference.purpose,
+        PURPOSE_BY_ROLE[reference.role],
         resolved.identity,
       );
       const verificationNow = Math.min(
