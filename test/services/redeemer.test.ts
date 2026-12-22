@@ -38,6 +38,11 @@ const makeTicket = () => {
         { signerId: parseSignerId("issuer-signer"), keyId: parseAuthorityKeyId("issuer-key"), role: "issuer", purpose: "ticket-issuer", algorithms: ["classic:ed25519", "pq:ml-dsa-87"] },
       ],
       finalizationAttestation: artifact,
+      finalizationAttestationSigner: {
+        signerId: parseSignerId("owner"),
+        keyId: parseAuthorityKeyId("owner-key"),
+        algorithms: ["classic:ed25519", "pq:ml-dsa-87"],
+      },
     },
   };
   return new FinalizedTicket(data);
