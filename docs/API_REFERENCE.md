@@ -17,7 +17,7 @@ const protocol = sdk.detectProtocol({
 });
 ```
 
-The orchestrator owns a profile registry, protocol registry, dispatcher, and draft factory. It reads the declared format/version and delegates to exactly one registered handler. Unknown versions fail closed; a parse error is never retried using another protocol.
+The orchestrator owns a profile registry, protocol registry, dispatcher, draft factory, issuer façade, and verifier façade. A store-backed redeemer may be injected. It reads the declared format/version and delegates to exactly one registered handler. Unknown versions fail closed; a parse error is never retried using another protocol.
 
 The Phase 1 V1 handler recognizes the structured MJKTIX header but deliberately throws `OPERATION_NOT_IMPLEMENTED` for parse/serialize until Phase 2 implements the V1 schema and deterministic-CBOR boundary. Raw binary header detection is also Phase 2 work.
 
@@ -25,7 +25,7 @@ The Phase 1 V1 handler recognizes the structured MJKTIX header but deliberately 
 
 - `MajikTicketDraft` is a validated unsigned request. Its UUIDv4 `ticketId` is assigned before signing.
 - `MajikTicketDocument` is an immutable parsed logical document and is always marked unverified.
-- `FinalizedTicket` requires a structurally complete proof bundle but is not trusted until verification succeeds.
+- `FinalizedTicket` requires a structurally complete proof bundle, including distinct authority/issuer proof references and an authority-bound finalization-attestation reference; it is not trusted until cryptographic verification succeeds.
 - `EventTicket`, `QueueTicket`, `BoardingPass`, `ReservationTicket`, `ClaimTicket`, and `AccessPass` are typed subclasses of the same document model.
 - `TicketProfileRegistry` validates known built-in and application-defined profile/version pairs. Unknown critical profiles fail closed.
 
@@ -35,7 +35,7 @@ Event-specific `eventId` and `scheduleRevisionAtIssue` remain in the EventTicket
 
 `EventId`, `TicketId`, and `RedemptionId` are UUIDv4-branded values. `AuthorityId`, `IssuerId`, `SignerId`, authority key IDs, and verifier IDs are separate opaque types. The default identifier provider uses Web Crypto only; an injected random-byte source is available for deterministic tests.
 
-Digest values are `MajikHash` instances from `@majikah/majik-signature`. The initial helper selects `hash:sha3-512` explicitly. MajikTicket adds no hash registry and does not reinterpret `MajikKey.fingerprint`.
+Digest values are `MajikHash` instances from `@majikah/majik-signature`. The initial helper and validators select `hash:sha3-512` explicitly. MajikTicket adds no hash registry and does not reinterpret `MajikKey.fingerprint`.
 
 ## Services and provider ports
 
