@@ -1,3 +1,4 @@
+import type { MajikKeyFingerprint } from "@majikah/majik-key";
 import {
   HASH_ALGORITHM_ID,
   MajikHash,
@@ -11,7 +12,7 @@ import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors
  * immutable value object instead of introducing a second digest registry.
  */
 /** Public-key fingerprint type for one exact authority key descriptor. */
-export type AuthorityKeyFingerprint = MajikHash;
+export type AuthorityKeyFingerprint = MajikKeyFingerprint;
 /** Digest-bearing ticket field backed by Majik Signature's immutable value object. */
 export type TicketDigest = MajikHash;
 export type TicketDigestJSON = MajikHashJSON;

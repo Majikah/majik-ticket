@@ -123,7 +123,7 @@ export interface TicketSignerIdentity {
   readonly signerId: SignerId;
   readonly role: "authority" | "issuer" | "staff" | "holder";
   readonly keyId: AuthorityKeyId;
-  readonly publicKeyFingerprint: TicketDigest;
+  readonly publicKeyFingerprint: AuthorityKeyFingerprint;
   readonly algorithmCapabilities: readonly KeyId[];
 }
 

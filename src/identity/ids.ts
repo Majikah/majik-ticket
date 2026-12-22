@@ -1,3 +1,4 @@
+import type { MajikKeyFingerprint } from "@majikah/majik-key";
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
 
 declare const uuidV4Brand: unique symbol;
@@ -92,6 +93,37 @@ export const parseAuthorityKeyId = (value: unknown): AuthorityKeyId =>
 /** Parse a verifier/scanner identifier. */
 export const parseVerifierId = (value: unknown): VerifierId =>
   parseOpaqueId<VerifierId>(value, "verifierId");
+
+/**
+ * Parse the canonical Base64 SHA-256 X25519 identity fingerprint used by
+ * MajikKey and exposed as the signerId by Majik Signature V2 records.
+ */
+export function parseMajikKeyFingerprint(
+  value: unknown,
+  field = "keyFingerprint",
+): MajikKeyFingerprint {
+  if (typeof value !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+    throw new MajikTicketValidationError(
+      `${field} must be a canonical Base64-encoded 32-byte MajikKey fingerprint.`,
+      field,
+      MAJIK_TICKET_ERROR.INVALID_IDENTIFIER,
+    );
+  }
+  try {
+    const decoded = atob(value);
+    if (decoded.length !== 32 || btoa(decoded) !== value) {
+      throw new Error("Fingerprint is not canonical Base64.");
+    }
+  } catch (cause) {
+    throw new MajikTicketValidationError(
+      `${field} must be a canonical Base64-encoded 32-byte MajikKey fingerprint.`,
+      field,
+      MAJIK_TICKET_ERROR.INVALID_IDENTIFIER,
+      cause,
+    );
+  }
+  return value as MajikKeyFingerprint;
+}
 
 /** Cryptographically secure random-byte source used by the UUIDv4 generator. */
 export type RandomBytesSource = (length: number) => Uint8Array;
