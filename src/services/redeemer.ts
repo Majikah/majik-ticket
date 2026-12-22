@@ -119,20 +119,13 @@ export class MajikTicketRedeemer {
       );
     }
 
-    const issuedAt = Date.parse(ticket.validity.issuedAt);
-    const notBefore = ticket.validity.notBefore === undefined
-      ? issuedAt
-      : Date.parse(ticket.validity.notBefore);
-    const expiresAt = Date.parse(ticket.validity.expiresAt);
     const redemptionAttempt = attempt ?? Object.freeze({
       redemptionId: parseRedemptionId(this.#identifiers.createRedemptionId()),
       redeemedAt: now.toISOString(),
     });
-    let redeemedAtMs: number;
     try {
       parseRedemptionId(redemptionAttempt.redemptionId);
       assertCanonicalUtcTimestamp(redemptionAttempt.redeemedAt, "redemptionAttempt.redeemedAt");
-      redeemedAtMs = Date.parse(redemptionAttempt.redeemedAt);
     } catch (cause) {
       throw new TicketRedemptionError(
         "Redemption attempt identity or timestamp is invalid.",
@@ -140,21 +133,12 @@ export class MajikTicketRedeemer {
         cause,
       );
     }
-    if (
-      redeemedAtMs > nowMs ||
-      redeemedAtMs < issuedAt ||
-      redeemedAtMs < notBefore ||
-      redeemedAtMs >= expiresAt
-    ) {
-      throw new TicketRedemptionError(
-        "The persisted redemption attempt timestamp is outside the verified ticket window.",
-        redeemedAtMs >= expiresAt
-          ? MAJIK_TICKET_ERROR.TICKET_EXPIRED
-          : redeemedAtMs < notBefore || redeemedAtMs < issuedAt
-            ? MAJIK_TICKET_ERROR.NOT_YET_VALID
-            : MAJIK_TICKET_ERROR.REDEMPTION_NOT_AUTHORIZED,
-      );
-    }
+
+    // Keep time-window enforcement inside the atomic store operation. The store
+    // must resolve an existing redemption ID before evaluating checkedAt or
+    // redeemedAt, so an exact retry remains replayable after expiry or a clock
+    // adjustment. For a new ID, the store validates both timestamps against
+    // the signed validity window before allocating a redemption ordinal.
 
     const trustedVerifierId = parseVerifierId(verifierId);
     try {

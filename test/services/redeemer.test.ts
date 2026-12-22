@@ -191,6 +191,10 @@ describe("MajikTicketRedeemer", () => {
       code: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
     });
     expect(consume).toHaveBeenCalledTimes(1);
+    expect(consume).toHaveBeenCalledWith(expect.objectContaining({
+      redeemedAt: "2027-04-01T18:00:00.000Z",
+      checkedAt: "2027-04-01T18:00:00.000Z",
+    }));
   });
 
   it("surfaces redemption-ID reuse with different request content as a conflict", async () => {

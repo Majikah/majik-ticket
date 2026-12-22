@@ -11,9 +11,9 @@ export interface RedemptionConsumeRequest {
   readonly redemptionId: RedemptionId;
   readonly verifierId: VerifierId;
   readonly usage: TicketUsagePolicy;
-  /** Exact signed validity snapshot used to validate the redemption timestamp. */
+  /** Exact signed validity snapshot used for atomic attempt/current-time validation. */
   readonly validity: TicketValidity;
-  /** Timestamp fixed by the caller's persisted redemption attempt. */
+  /** Timestamp fixed by the caller's persisted redemption attempt; stable across retries. */
   readonly redeemedAt: string;
   /** Current injected-clock timestamp for this consume invocation; unlike redeemedAt it changes on retry. */
   readonly checkedAt: string;
@@ -39,11 +39,16 @@ export type RedemptionStoreResult =
 /**
  * Persistence port only. Implementations must atomically enforce the signed
  * allowance and redemption-ID uniqueness within their documented coordination
- * scope. For a new ID they must validate checkedAt against the signed validity
- * window inside the atomic operation. For an existing ID they must first compare
- * the stable request fields and return the original commit on an exact retry,
- * even when the ticket has since expired. They must not claim global uniqueness
- * across disconnected stores.
+ * scope. They must first resolve an existing redemption ID: compare all stable
+ * request fields (excluding checkedAt) and return the original commit for an
+ * exact retry before applying any time-window checks. This preserves retries
+ * after expiry or local clock adjustment.
+ *
+ * For a new ID, validate both redeemedAt and checkedAt against the signed
+ * validity window inside the atomic operation. Require issuedAt <= redeemedAt
+ * <= checkedAt < expiresAt, and, when present, notBefore <= redeemedAt and
+ * notBefore <= checkedAt. The expiresAt boundary is exclusive. They must not
+ * claim global uniqueness across disconnected stores.
  */
 export interface RedemptionStore {
   consume(request: RedemptionConsumeRequest): Promise<RedemptionStoreResult>;
