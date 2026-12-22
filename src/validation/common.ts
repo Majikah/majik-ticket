@@ -104,7 +104,7 @@ export function deepFreeze<T>(value: T): T {
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
       if (descriptor && "value" in descriptor) deepFreeze(descriptor.value);
     }
-    return Object.isFrozen(value) ? value : Object.freeze(value);
+    return (Object.isFrozen(value) ? value : Object.freeze(value)) as T;
   }
 
   if (isPlainRecord(value)) {
