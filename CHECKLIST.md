@@ -171,7 +171,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Signature-expiration mapping tests.
 - [ ] Seal and finalization-attestation tests.
 - [x] Deterministic-CBOR round-trip tests (PR #7).
-- [x] Portable deterministic-CBOR fixed-byte conformance vectors (this PR).
+- [x] Portable deterministic-CBOR fixed-byte conformance vectors (PR #17).
 - [x] JSON normalization tests (PR #10).
 - [x] Typed event metadata and custom generic-extension type tests (PR #14).
 - [x] Event metadata timestamp, color, venue, display-reference, and URL validation tests (PR #15).
