@@ -99,6 +99,8 @@ describe("MJKTIX V1 typed metadata validation and codecs", () => {
       __type: "MajikTicketBytes",
       data: "AQID",
     });
+    expect(decodeTicketMetadataCbor(encodeTicketMetadataCbor(original)!).attachment)
+      .toEqual(Uint8Array.of(1, 2, 3));
     expect(parseTicketMetadataJSON(json).attachment).toEqual(Uint8Array.of(1, 2, 3));
   });
 

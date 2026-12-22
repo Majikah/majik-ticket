@@ -171,7 +171,7 @@ describe("MJKTIX V1 JSON normalization", () => {
 
   it("allows bounded Base64 image data up to the metadata byte ceiling in JSON text", () => {
     const sdk = new MajikTicket();
-    const imageBytes = Buffer.alloc(12_300);
+    const imageBytes = Buffer.alloc(62_000);
     imageBytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     const base64 = imageBytes.toString("base64");
     expect(Buffer.byteLength(base64, "utf8")).toBeGreaterThan(16_384);
