@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { KeyId, MajikKey } from "@majikah/majik-key";
+import type { KeyId as MajikKeyId } from "@majikah/majik-key";
 import {
   HASH_ALGORITHM_ID,
   MajikSignature,
@@ -31,8 +32,8 @@ const ISSUER_SIGNER_ID = parseSignerId("box-office");
 const ISSUER_KEY_ID = parseAuthorityKeyId("box-office-key");
 const HYBRID_ALGORITHMS = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
 
-let authorityKey: MajikKey;
-let issuerKey: MajikKey;
+let authorityKey: MajikKey | undefined;
+let issuerKey: MajikKey | undefined;
 
 beforeAll(async () => {
   const authorityMnemonic = await MajikKey.generateMnemonic(128, "en");
@@ -47,21 +48,21 @@ afterAll(() => {
 });
 
 function createProvider(
-  issuerAlgorithms?: readonly (typeof KeyId)[keyof typeof KeyId][],
+  issuerAlgorithms?: readonly MajikKeyId[],
 ): MajikKeySigningProvider {
   const signers: MajikKeySignerBinding[] = [
     {
       signerId: AUTHORITY_SIGNER_ID,
       keyId: AUTHORITY_KEY_ID,
       role: "authority",
-      key: authorityKey,
+      key: authorityKey!,
       algorithms: [KeyId.ED25519, KeyId.ML_DSA_87],
     },
     {
       signerId: ISSUER_SIGNER_ID,
       keyId: ISSUER_KEY_ID,
       role: "issuer",
-      key: issuerKey,
+      key: issuerKey!,
       ...(issuerAlgorithms !== undefined ? { algorithms: issuerAlgorithms } : {}),
     },
   ];
@@ -85,7 +86,7 @@ function signatureRequest(
   };
 }
 
-function expectedSigner(key: MajikKey, algorithms: readonly (typeof KeyId)[keyof typeof KeyId][]) {
+function expectedSigner(key: MajikKey, algorithms: readonly MajikKeyId[]) {
   return {
     signerId: key.fingerprint,
     keys: algorithms.map((id) => ({
@@ -105,16 +106,16 @@ describe("MajikKeySigningProvider", () => {
       signerId: ISSUER_SIGNER_ID,
       role: "issuer",
       keyId: ISSUER_KEY_ID,
-      publicKeyFingerprint: issuerKey.fingerprint,
+      publicKeyFingerprint: issuerKey!.fingerprint,
       algorithmCapabilities: [KeyId.ED25519, KeyId.ML_DSA_87],
     });
     expect(authority).toMatchObject({
       authorityId: AUTHORITY_ID,
       keyId: AUTHORITY_KEY_ID,
-      publicKeyFingerprint: authorityKey.fingerprint,
+      publicKeyFingerprint: authorityKey!.fingerprint,
       algorithmCapabilities: [KeyId.ED25519, KeyId.ML_DSA_87],
     });
-    expect(authority?.publicKey).toEqual(authorityKey.getPublicKey(KeyId.X25519));
+    expect(authority?.publicKey).toEqual(authorityKey!.getPublicKey(KeyId.X25519));
     expect(Object.keys(signer ?? {})).not.toContain("privateKey");
     expect(Object.keys(authority ?? {})).not.toContain("privateKey");
     expect(await provider.resolveSigner(parseSignerId("unknown-signer"))).toBeUndefined();
@@ -147,7 +148,7 @@ describe("MajikKeySigningProvider", () => {
     const verification = await MajikSignature.v2.verify(
       request.payload,
       record,
-      expectedSigner(issuerKey, HYBRID_ALGORITHMS),
+      expectedSigner(issuerKey!, HYBRID_ALGORITHMS),
       { requiredAlgorithms: HYBRID_ALGORITHMS },
     );
     expect(verification.valid).toBe(true);
@@ -171,7 +172,7 @@ describe("MajikKeySigningProvider", () => {
     const verification = await MajikSignature.v2.verify(
       request.payload,
       record,
-      expectedSigner(authorityKey, [KeyId.ED25519]),
+      expectedSigner(authorityKey!, [KeyId.ED25519]),
       { requiredAlgorithms: [KeyId.ED25519] },
     );
     expect(verification.valid).toBe(true);
@@ -209,14 +210,14 @@ describe("MajikKeySigningProvider", () => {
 
   it("rejects locked accounts without attempting to export private-key material", async () => {
     const provider = createProvider();
-    issuerKey.lock();
+    issuerKey!.lock();
 
     try {
       await expect(provider.sign(signatureRequest())).rejects.toBeInstanceOf(
         ProviderUnavailableError,
       );
     } finally {
-      await issuerKey.unlock(PASSPHRASE);
+      await issuerKey!.unlock(PASSPHRASE);
     }
   });
 
