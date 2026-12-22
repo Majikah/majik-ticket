@@ -139,7 +139,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Goal:** enforce one-time and limited-use policies locally and record authenticated redemption evidence.
 
-- [ ] Define the redemption-store interface and atomic consume operation.
+- [ ] Complete the redemption-store contract for idempotent, atomic consume, ordinal allocation, receipt persistence, and explicit coordination scope.
 - [ ] Implement a reference local durable store.
 - [ ] Prevent concurrent local scanners from exceeding a ticket's usage allowance.
 - [ ] Record ticket ID, redemption ID, scanner / verifier identity, ordinal, and timestamp.

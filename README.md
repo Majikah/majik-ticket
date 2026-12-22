@@ -65,6 +65,7 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 - [Phase 1 execution plan](docs/PHASE_1_PLAN.md)
 - [Phase 3 execution plan](docs/PHASE_3_PLAN.md)
 - [Phase 4 execution plan](docs/PHASE_4_PLAN.md)
+- [Phase 5 execution plan](docs/PHASE_5_PLAN.md)
 - [Offline verification integration guide](docs/OFFLINE_VERIFICATION.md)
 - [Roadmap](ROADMAP.md)
 - [Development and security checklist](CHECKLIST.md)
