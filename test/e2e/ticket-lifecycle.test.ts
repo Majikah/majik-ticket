@@ -47,6 +47,7 @@ import type {
   TicketAuthorizationResult,
 } from "../../src/domain/results.js";
 import { MajikTicket } from "../../src/majik-ticket.js";
+import { buildCanonicalTicketPayloadDigest } from "../../src/protocol/v1/wire.js";
 import { MajikTicketFactory } from "../../src/services/factory.js";
 import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
 import { MajikTicketIssuer } from "../../src/services/issuer.js";
@@ -799,7 +800,7 @@ describe("MajikTicket redemption boundary E2E", () => {
     const store: RedemptionStore = {
       consume: vi.fn(async (request: RedemptionConsumeRequest) => {
         requests.push(request);
-        return { status: "redeemed", remainingUses: 2 };
+        return { status: "redeemed", ordinal: 1, remainingUses: 2, replayed: false };
       }),
     };
     const identifiers: IdentifierProvider = {
@@ -813,6 +814,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       status: "valid",
       eligible: true,
       ticketId: ticket.ticketId,
+      payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
       verifiedAt: INITIAL_NOW,
       authorityTrusted: true,
       contextFreshness: "current",
@@ -831,15 +833,21 @@ describe("MajikTicket redemption boundary E2E", () => {
       remainingUses: 2,
     });
     expect(requests).toHaveLength(1);
+    expect(requests[0]!.authorityId).toBe(ticket.authorityId);
+    expect(requests[0]!.ticketDigest.equals(buildCanonicalTicketPayloadDigest(ticket.toData()))).toBe(true);
+    expect(requests[0]!.validity).toEqual(ticket.validity);
     expect(requests[0]!.usage).toEqual({ mode: "limited", maxRedemptions: 3 });
     expect(requests[0]!.redeemedAt).toBe(INITIAL_NOW);
+    expect(result).toMatchObject({ ordinal: 1, replayed: false });
   });
 
   it("does not reach the redemption store for expired or mismatched verification results", async () => {
     const { ticket, clock } = await issueCompleteTicket();
     const consume = vi.fn(async (_request: RedemptionConsumeRequest) => ({
       status: "redeemed" as const,
+      ordinal: 1,
       remainingUses: 0,
+      replayed: false,
     }));
     const store: RedemptionStore = { consume };
     const identifiers: IdentifierProvider = {
@@ -865,6 +873,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       status: "valid",
       eligible: true,
       ticketId: parseTicketId("123e4567-e89b-42d3-a456-426614174099"),
+      payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
       verifiedAt: INITIAL_NOW,
       authorityTrusted: true,
       contextFreshness: "current",
@@ -894,6 +903,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       status: "valid",
       eligible: true,
       ticketId: ticket.ticketId,
+      payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
       verifiedAt: INITIAL_NOW,
       authorityTrusted: true,
       contextFreshness: "current",
@@ -925,6 +935,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       status: "valid",
       eligible: true,
       ticketId: ticket.ticketId,
+      payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
       verifiedAt: INITIAL_NOW,
       authorityTrusted: true,
       contextFreshness: "current",

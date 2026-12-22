@@ -87,6 +87,26 @@ The core verifier performs no fetch, HTTP, synchronization, or database operatio
 
 Every failure is non-eligible. A verifier must not convert `indeterminate` into a pass. The redeemer remains a separate operation that consumes a valid result and delegates atomic usage accounting to a `RedemptionStore`.
 
+## Stateful redemption
+
+Verification is stateless and does not establish unused redemption allowance. Configure a `MajikTicketRedeemer` with a `RedemptionStore` and use only a `valid` result for the exact ticket:
+
+```ts
+const attempt = redeemer.createAttempt();
+// Persist this exact attempt before redeeming when a retry may be necessary.
+const result = await redeemer.redeem(ticket, verification, verifierId, attempt);
+
+if (result.status === "redeemed") {
+  // ordinal is allocated by the store; replayed is true for an exact retry.
+}
+```
+
+The redeemer recomputes the canonical V1 SHA3-512 payload digest and compares it with the digest carried by the successful verification result. A matching ticket ID alone is insufficient. It also checks the current `issuedAt`, optional inclusive `notBefore`, and exclusive `expiresAt` boundaries immediately before calling the store.
+
+The store request binds `authorityId`, `ticketId`, canonical `ticketDigest`, stable `redemptionId`, verifier identity, signed usage policy, exact validity snapshot, and attempt timestamp. A store must atomically allocate a one-based ordinal and enforce the usage allowance. Reusing the exact attempt/request is idempotent and returns the original ordinal with `replayed: true`; reusing its ID with different request content returns `conflict` and `REDEMPTION_ID_CONFLICT`. A different attempt that cannot consume another use returns `duplicate` or `exhausted`.
+
+For custom profile types, construct the redeemer with the same `TicketProfileRegistry` used by the verifier. This contract does not yet provide a concrete durable store or receipt-signing implementation; those are subsequent implementation batches. Coordination is limited to the store's documented shared-state boundary.
+
 ## Domain values and profile views
 
 - `MajikTicketDraft` is validated unsigned input with a generated UUIDv4 ticket ID.

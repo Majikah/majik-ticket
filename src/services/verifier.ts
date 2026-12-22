@@ -751,6 +751,7 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
       status: "valid",
       eligible: true,
       ticketId,
+      payloadDigest,
       verifiedAt,
       authorityTrusted: true,
       contextFreshness: resolvedContext.freshness,

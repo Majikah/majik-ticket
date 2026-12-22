@@ -103,7 +103,7 @@ A shared file path is not automatically a safe multi-machine coordination mechan
 
 ## 4. Implementation sequence
 
-1. **Contract and state semantics:** strengthen the redemption request/result types for authority and ticket-digest binding, one-based ordinals, idempotency, typed collision/failure outcomes, and redemption-time validity checks. Define the receipt payload and signer port. Add focused unit and E2E tests.
+1. **Contract and state semantics (PR #24):** bind redemption to authority and canonical payload digest; carry the exact validity and usage snapshots; add stable, persistable attempts, one-based ordinals, idempotent replay and ID-conflict outcomes, and redemption-time validity checks. Define the receipt payload and signer port. The contract does not yet include a concrete store or receipt-signing implementation.
 2. **Reference durable adapter:** implement the selected local storage adapter with transaction/uniqueness guarantees. Test independent instances, concurrent calls, process reopen, crash/interruption behavior, corruption, backup restore, and failure atomicity.
 3. **Signed receipt lifecycle:** complete receipt signing, durable persistence, validation, idempotent export/import, and recovery of interrupted attempts. Add fixed canonical transcript vectors and signature-tampering tests.
 4. **Integration and documentation:** expose the adapter through intentional package exports, update API/architecture/lifecycle/threat-model documentation, and publish deployment-specific coordination limits.
