@@ -7,7 +7,7 @@
 **Proposed current protocol:** MJKTIX V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 0 proposal. The schema, exact Majik Signature proof mapping, deterministic-CBOR wire mapping, and conformance vectors are not frozen.
+**Status:** Phase 0-reviewed design draft. The architectural direction is accepted for Phase 1 planning, but the schema, exact Majik Signature proof mapping, deterministic-CBOR wire mapping, and conformance vectors are not frozen.
 
 ## 1. Purpose and scope
 
