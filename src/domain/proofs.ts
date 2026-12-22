@@ -21,6 +21,13 @@ export interface TicketSignerProofReference {
   readonly algorithms: readonly KeyId[];
 }
 
+/** Authority identity binding for the finalization attestation. */
+export interface TicketFinalizationAttestationReference {
+  readonly signerId: SignerId;
+  readonly keyId: AuthorityKeyId;
+  readonly algorithms: readonly KeyId[];
+}
+
 /** Proof bundle shape expected on a structurally finalized ticket. */
 export interface TicketProofBundle {
   readonly signatureEnvelope: OpaqueSignatureArtifact;
@@ -28,6 +35,7 @@ export interface TicketProofBundle {
   readonly signerProofs: readonly TicketSignerProofReference[];
   readonly holderAcceptance?: OpaqueSignatureArtifact;
   readonly finalizationAttestation: OpaqueSignatureArtifact;
+  readonly finalizationAttestationSigner: TicketFinalizationAttestationReference;
 }
 
 /** Progress snapshot returned while signer/holder proofs are still pending. */
