@@ -23,7 +23,7 @@ A staff signature never replaces the authority signature. An issuer signature ne
 
 ## 3. MajikEvent and MajikKey composition
 
-The planned MajikEvent SDK creates or loads a dedicated event identity through Majik Key. A key handle / provider is used for signing; private material remains within Majik Key's key-management boundary and is never included in ticket files or routine public objects.
+The planned MajikEvent SDK creates or loads a dedicated event-scoped authority key through Majik Key. The event's UUIDv4 `eventId` is generated independently and is not derived from that key. A key handle / provider is used for signing; private material remains within Majik Key's key-management boundary and is never included in ticket files or routine public objects.
 
 MajikEvent orchestrates MajikTicket through the generic TicketAuthorityProvider and AuthorityContextResolver interfaces. MajikTicket must not import MajikEvent, including type-only imports, preventing a circular dependency. A compatible application may provide the authority interface without using the MajikEvent SDK.
 
