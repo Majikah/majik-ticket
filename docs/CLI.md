@@ -20,42 +20,47 @@ Draft validation checks local input structure and policy completeness. It does n
 ### Issuance and co-signing
 
 ~~~sh
-mjktix issue ./ticket-draft.json --event-key <event-key-ref> --issuer-key <issuer-key-ref> --output ./ticket.mjktix
+mjktix issue ./ticket-draft.json --authority-key <authority-key-ref> --issuer-key <issuer-key-ref> --output ./ticket.mjktix
 mjktix cosign ./ticket-pending.mjktix --key <staff-key-ref> --output ./ticket-updated.mjktix
-mjktix finalize ./ticket-pending.mjktix --event-key <event-key-ref> --output ./ticket-final.mjktix
+mjktix finalize ./ticket-pending.mjktix --authority-key <authority-key-ref> --output ./ticket-final.mjktix
 ~~~
 
-The event-owner key and issuer key are separate required roles. Additional staff signers follow the signed policy. A ticket requiring holder acceptance remains pending until that proof is collected. Finalization revalidates every required proof before sealing and creating the event-owner attestation.
+The authority key and issuer key are separate required roles. Additional staff signers follow the signed policy. A ticket requiring holder acceptance remains pending until that proof is collected. Finalization revalidates every required proof before sealing and creating the authority attestation.
 
 ### Inspection and verification
 
 ~~~sh
 mjktix inspect ./ticket.mjktix
 mjktix inspect ./ticket.mjktix --json
-mjktix verify ./ticket.mjktix --trust-store ./event-trust.json
+mjktix verify ./ticket.mjktix --trust-store ./authority-trust.json
 ~~~
 
-Inspection parses and displays untrusted claims. Verification requires independently provisioned event trust and applicable local policy / status inputs. Inspection must never be presented as successful verification.
+Inspection parses and displays untrusted claims. Verification requires independently provisioned authority trust and applicable local policy / status inputs. Inspection must never be presented as successful verification.
 
 ### Redemption and ledger
 
 ~~~sh
-mjktix redeem ./ticket.mjktix --trust-store ./event-trust.json --ledger ./event-ledger.db --scanner-id north-gate
-mjktix ledger inspect ./event-ledger.db --ticket-id <ticket-id>
-mjktix ledger export ./event-ledger.db --output ./redemptions.json
+mjktix redeem ./ticket.mjktix --trust-store ./authority-trust.json --ledger ./authority-ledger.db --scanner-id north-gate
+mjktix ledger inspect ./authority-ledger.db --ticket-id <ticket-id>
+mjktix ledger export ./authority-ledger.db --output ./redemptions.json
 ~~~
 
 Redemption is stateful and must use an atomic local store. It is not equivalent to verify. The command must report the ledger's coordination scope and must not claim global single-use enforcement across disconnected scanners.
 
-### Event trust material
+### Ticket-authority trust material
 
 ~~~sh
-mjktix event trust inspect ./event-trust.json
-mjktix event trust import ./event-trust.json
+mjktix authority trust inspect ./authority-trust.json
+mjktix authority trust import ./authority-trust.json
 ~~~
 
-These command names are provisional and depend on the event-manifest / trust-bundle design. Importing a bundle does not make it trusted automatically; the provenance / trust-on-first-use workflow must be explicit.
+These command names are provisional and depend on the generic authority-manifest / trust-bundle design. Event schedule amendment creation and publication belong to the MajikEvent SDK, not the generic MajikTicket CLI. Importing a bundle does not make it trusted automatically; the provenance / trust-on-first-use workflow must be explicit.
 
+### Authority-context update inspection
+
+The generic CLI may verify or inspect authority-context update bundles supplied by an authority resolver. It does not own event scheduling commands. An organizer's `reschedule` operation is a MajikEvent operation that creates and signs an event schedule amendment for the existing `eventId`. It must not rewrite or re-sign issued ticket files.
+
+A future ticket-amendment command may inspect or verify separate ticket amendment documents after that protocol is specified. No CLI command may append signatures to an existing finalized .mjktix file or imply that an event schedule update changes the ticket's expiresAt.
 ## 2. Output and exit behavior
 
 The final CLI should support machine-readable JSON output where appropriate. Proposed exit behavior:
@@ -70,7 +75,7 @@ A command must not print success, report a ticket as finalized, or create a fina
 
 ## 3. Key and secret handling
 
-- --event-key, --issuer-key, and --key identify local Majik Key handles or provider references.
+- --authority-key, --issuer-key, and --key identify local Majik Key handles or provider references.
 - They are not passphrases or private-key-byte arguments.
 - Never put private keys, raw key bytes, seeds, mnemonics, recovery phrases, or passphrases in shell history or process arguments.
 - If a provider needs interactive unlock, use its supported secure prompt / UI flow rather than a command-line secret argument.

@@ -8,7 +8,7 @@ This document describes intended public boundaries. It is not an implementation 
 
 ### MajikTicketDraft
 
-A validated, unsigned issuance request. It contains intended ticket claims, profile, event context, usage policy, validity, holder policy, and signer-policy snapshot. It is not a ticket and cannot be verified or redeemed as one.
+A validated, unsigned issuance request. It contains intended ticket claims, profile, authority context, usage policy, validity, holder policy, and signer-policy snapshot. It is not a ticket and cannot be verified or redeemed as one.
 
 ### MajikTicket
 
@@ -24,32 +24,33 @@ Proposed typed profiles include:
 - ClaimTicket
 - AccessPass
 
-These are typed views / specializations of the common ticket model, not separate independent security protocols. Profile registration defines profile schema, validation, and typed projection. A profile cannot bypass event-owner signature, issuer signature, validity, or usage requirements.
+These are typed views / specializations of the common ticket model, not separate independent security protocols. Profile registration defines profile schema, validation, and typed projection. A profile cannot bypass authority signature, issuer signature, validity, or usage requirements.
 
 ## 2. Factories and services
 
 | API | Proposed responsibility |
 |---|---|
 | MajikTicketFactory | Create validated drafts; parse JSON, CBOR, or complete .mjktix bytes; serialize canonical CBOR and inspection JSON. |
-| MajikTicketIssuer | Coordinate mandatory event-owner and issuer signatures, policy-required staff signatures, optional holder acceptance, and finalization. |
-| MajikTicketVerifier | Verify format, event trust, signatures, signer policy, algorithm requirements, seal, attestation, time, profile, and holder policy. |
+| MajikTicketIssuer | Coordinate mandatory authority and issuer signatures, policy-required staff signatures, optional holder acceptance, and finalization. |
+| MajikTicketVerifier | Verify format, authority trust, signatures, signer policy, algorithm requirements, seal, attestation, time, profile, and holder policy. |
 | MajikTicketRedeemer | Evaluate stateful use limits and atomically record a redemption through an injected store. |
 | TicketProfileRegistry | Resolve known profile handlers and reject unsupported critical profiles. |
-| EventAuthorityProvider | Supply event ID, trusted event-key descriptor, event policy / roster snapshot, and event signing operation. |
+| TicketAuthorityProvider | Supply authority ID, trusted authority-key descriptor, authority policy / roster snapshot, and authority signing operation. |
+| AuthorityContextResolver | Supply an authenticated, versioned profile-context snapshot and report its freshness / chain status; MajikEvent implements the event-specific behavior. |
 | SignerProvider | Resolve signer identity and request signatures without exporting private-key bytes. |
 | RedemptionStore | Persist and atomically consume ticket redemption allowance. |
 | ClockProvider | Supply current time for deterministic, testable validity checks. |
-| TrustResolver | Resolve event and delegated signer trust from local trusted configuration. |
+| TrustResolver | Resolve authority and delegated signer trust from local trusted configuration. |
 
 ## 3. Proposed model outline
 
 The logical model is expected to include:
 
-- TicketIdentity: ticket ID, event ID, issuer ID, profile ID.
+- TicketIdentity: ticket ID, authority ID, issuer ID, profile ID; event ID remains event-profile data.
 - TicketValidity: issued-at, optional not-before, mandatory expires-at.
 - TicketUsagePolicy: single, limited-count, or unlimited-until-expiry mode.
-- TicketSigningPolicy: mandatory event-owner and issuer roles plus optional staff requirements.
-- TicketAlgorithmPolicy: exact event-selected required algorithm identifiers.
+- TicketSigningPolicy: mandatory authority and issuer roles plus optional staff requirements.
+- TicketAlgorithmPolicy: exact authority-selected required algorithm identifiers.
 - TicketHolderPolicy: bearer, bound-holder, or required recipient acceptance.
 - TicketProfileData: typed profile claims, bounded and schema-versioned.
 - TicketProofBundle: Majik Signature envelope, holder acceptance when required, and finalization attestation.
@@ -64,14 +65,15 @@ Conceptual usage (not a frozen API):
 
 ~~~ts
 const draft = MajikTicketFactory.createDraft({
-  eventId: "event-opaque-id",
+  authorityId: "authority-opaque-id",
   profile: { id: "event-entry", version: 1 },
+  profileData: { eventId: "event-opaque-id", scheduleRevisionAtIssue: 1, admission: "general" },
   validity: {
     notBefore: "2027-04-01T09:00:00Z",
     expiresAt: "2027-04-01T18:00:00Z"
   },
   usage: { mode: "single" },
-  claims: { admission: "general" }
+  // Profile-specific claims are validated by the registered profile handler.
 });
 
 const pending = await issuer.issue(draft);
@@ -94,15 +96,24 @@ The example illustrates responsibilities only. It does not prescribe final metho
 
 The planned MajikEvent package should compose Majik Key and MajikTicket:
 
-- MajikEvent creates or loads the event-scoped key through Majik Key.
-- MajikEvent maintains its event manifest, key identity, roster, and signing policy.
-- MajikEvent supplies an EventAuthorityProvider to MajikTicket.
-- MajikTicket calls the provider for event-owner signing but does not depend on the MajikEvent package.
+- MajikEvent creates or loads the event-scoped authority key through Majik Key.
+- MajikEvent maintains its event-authority manifest, key identity, roster, signing policy, and schedule revision history.
+- MajikEvent implements MajikTicket's `TicketAuthorityProvider` and `AuthorityContextResolver` ports.
+- MajikTicket calls the provider for authority signing and consumes validated context snapshots from the resolver, but it does not depend on the MajikEvent package.
 - Ticket issuer and staff keys are resolved through signer-provider interfaces backed by Majik Key or an application-managed provider.
-- The event-owner signature remains mandatory regardless of the selected staff policy.
+- The authority signature remains mandatory regardless of the selected staff policy.
 
-The root event key and every actor's own signer key remain separate roles. A staff signer cannot satisfy the event-owner role.
+The root authority key and every actor's own signer key remain separate roles. Event owner is the event-profile name for the root authority signer; it is not a separate additional signing role. A staff signer cannot satisfy the authority role.
 
+### 5.1 Event rescheduling and ticket amendments
+
+The organizer-facing reschedule API belongs to MajikEvent, not to the generic MajikTicket class. MajikEvent updates the existing event identity and publishes a separately signed, append-only schedule amendment containing the new schedule revision and predecessor digest. It does not create a new MajikEvent or require existing tickets to be reissued for an ordinary date change.
+
+MajikTicket exposes a generic `AuthorityContextResolver` port. For an event-entry ticket, MajikEvent implements that port and returns the authenticated current event context, including update-chain status and freshness. Event-specific schedule fields are not modeled as universal MajikTicket fields.
+
+The event update does not extend the signed ticket expiry. If the new schedule falls within `expiresAt`, the original ticket remains eligible under the updated event context. If it falls beyond `expiresAt`, the initial V1 behavior is a replacement ticket with a new ID and signed supersession relationship. A future ticket-level amendment facility may support specific allow-listed changes, initially considered for expiry extension, but only as a separate signed document referencing the original ticket digest and prior amendment digest. The original .mjktix bytes and proof bundle are never modified.
+
+Do not implement `event.reschedule()` by appending co-signatures to the ticket or re-sealing the old envelope. The event update and ticket authorization are separate signed objects.
 ## 6. Trust and result semantics
 
 - A parser returns a structurally parsed but untrusted document.

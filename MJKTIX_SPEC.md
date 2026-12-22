@@ -14,7 +14,7 @@
 MJKTIX defines a portable, versioned ticket document for authorizing a bounded action. It is intended for event admission, queues, boarding, reservations, claim stubs, access passes, and future ticket profiles.
 
 A ticket describes:
-- Which event authority owns the ticket.
+- Which ticket authority authorizes the entitlement.
 - Which actor issued it.
 - Which additional staff signatures are required.
 - What profile-specific action or access is granted.
@@ -24,7 +24,7 @@ A ticket describes:
 - Which recipient-acceptance policy applies.
 - Which signature algorithms and signer roles are mandatory.
 
-The ticket's authenticity is established by proofs over a canonical payload and by verifier-supplied event trust. Parsing a ticket is not verification. Verification is not redemption.
+The ticket's authenticity is established by proofs over a canonical payload and by verifier-supplied authority trust. Parsing a ticket is not verification. Verification is not redemption.
 
 MajikTicket is a protocol and SDK, not a ticket marketplace, payment processor, identity provider, trusted clock, or guaranteed global replay-prevention service.
 
@@ -32,14 +32,15 @@ MajikTicket is a protocol and SDK, not a ticket marketplace, payment processor, 
 
 The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**, and **MAY** express proposed protocol requirements. Because this document is a draft, implementations should not claim MJKTIX V1 conformance until the specification is frozen and conformance vectors are published.
 
-- **Event owner:** authority represented by the event's dedicated MajikEvent key.
+- **Ticket authority:** organization or scoped entity that authorizes the entitlement and provides the mandatory authority-role signature.
+- **Event owner:** the event-profile authority represented by the dedicated MajikEvent event-owner key.
 - **Issuer:** actor responsible for issuing a particular ticket.
-- **Staff signer:** additional event-authorized co-signer.
+- **Staff signer:** additional authority-authorized co-signer.
 - **Holder:** party presenting or using the ticket.
 - **Verifier:** parses and evaluates authenticity / eligibility.
 - **Redeemer:** verifier that also consumes allowance in a durable ledger.
 - **Ticket profile:** schema and meaning of the ticket-specific claims.
-- **Trust anchor:** event-owner public key provisioned independently of the ticket.
+- **Trust anchor:** authority public key provisioned independently of the ticket.
 - **Canonical payload:** deterministic byte representation authenticated by ticket signatures.
 - **Redemption:** stateful recording that a ticket has been used.
 
@@ -68,11 +69,11 @@ A future protocol generation receives its own isolated handler and explicit disp
 
 ## 4. Mandatory secret exclusion
 
-A .mjktix document MUST NOT contain private or secret key material of any kind. This includes event-owner, issuer, staff, and holder private signing keys; KEM / key-agreement private keys; seeds; mnemonics; recovery phrases; passphrases; unlocked account exports; symmetric content keys; derived shared secrets; reusable activation secrets; and raw key-vault backups.
+A .mjktix document MUST NOT contain private or secret key material of any kind. This includes authority, issuer, staff, and holder private signing keys; KEM / key-agreement private keys; seeds; mnemonics; recovery phrases; passphrases; unlocked account exports; symmetric content keys; derived shared secrets; reusable activation secrets; and raw key-vault backups.
 
 This prohibition applies to ticket payloads, proof bundles, public metadata, profile claims, extensions, JSON exports, CBOR fields, and transport encodings.
 
-A ticket MAY contain public-key descriptors, public-key fingerprints, key IDs, algorithm IDs, signatures, signed policy descriptors, and public verification evidence. Embedded public keys are not trusted solely because the file contains them. The event-owner key must be resolved from independently trusted event configuration; actor keys must be authorized through event-authenticated policy / roster material.
+A ticket MAY contain public-key descriptors, public-key fingerprints, key IDs, algorithm IDs, signatures, signed policy descriptors, and public verification evidence. Embedded public keys are not trusted solely because the file contains them. The authority key must be resolved from independently trusted authority configuration; actor keys must be authorized through authority-authenticated policy / roster material.
 
 Parsers and serializers MUST use explicit allowlisted schemas and reject secret-field injection at security-relevant boundaries. Extensions MUST contain public, bounded data only. The SDK cannot reliably infer whether arbitrary application-defined text is secret, so extension authors remain responsible for supplying non-secret values.
 
@@ -87,10 +88,10 @@ interface MajikTicketPayloadV1 {
 
   ticketId: string;
 
-  event: {
-    eventId: string;
-    eventKeyId: string;
-    eventPolicyVersion: number;
+  authority: {
+    authorityId: string;
+    authorityKeyId: string;
+    authorityPolicyVersion: number;
     signerRosterDigest: string;
   };
 
@@ -131,7 +132,7 @@ interface MajikTicketPayloadV1 {
   signingPolicy: {
     policyId: string;
     policyVersion: number;
-    requiredRoles: ["event-owner", "issuer"];
+    requiredRoles: ["authority", "issuer"];
     additionalStaff:
       | { mode: "none" }
       | { mode: "explicit"; signerIds: string[] }
@@ -156,23 +157,23 @@ interface TicketExtensionV1 {
 }
 ~~~
 
-The event, issuer, and signingPolicy descriptors are authenticated claims. The verifier still resolves the event-owner trust anchor independently and validates actor authorization against the event-authenticated roster / manifest. The signerRosterDigest binds the ticket to the exact roster snapshot used during issuance.
+The authority, issuer, and signingPolicy descriptors are authenticated claims. The verifier still resolves the authority trust anchor independently and validates actor authorization against the authority-authenticated roster / manifest. The signerRosterDigest binds the ticket to the exact roster snapshot used during issuance.
 
 For acceptance-required tickets, the holder key binding must be established before the proof policy is finalized. A bearer ticket with no known holder key cannot claim to contain a pre-issuance holder acceptance.
 
-### 5.1 Event and event key
+### 5.1 Ticket authority
 
-Every ticket MUST identify its event and the event key ID required to sign it. Each event should use an event-scoped key or key set managed through Majik Key. The private key / seed is never embedded in the ticket.
+Every ticket MUST identify its ticket authority and the authority key ID required to sign it. The authority is the organization or scoped entity responsible for authorizing the ticket entitlement. For an event-entry ticket, the dedicated event-owner key managed by MajikEvent fulfills this role; queue, boarding, reservation, claim, and access profiles may use another authority implementation. The private key / seed is never embedded in the ticket.
 
-The event-owner public key MUST be obtained from independently provisioned trust material. A ticket-supplied event key may be used as a display / lookup hint but cannot establish trust on its own.
+The authority public key MUST be obtained from independently provisioned trust material. A ticket-supplied authority key may be used as a display / lookup hint but cannot establish trust on its own.
 
 ### 5.2 Issuer and staff signer identities
 
-The issuer descriptor identifies the actor who issued the ticket. Every finalized ticket MUST carry a distinct issuer-purpose signature in addition to the event-owner signature.
+The issuer descriptor identifies the actor who issued the ticket. Every finalized ticket MUST carry a distinct issuer-purpose signature in addition to the authority signature.
 
-Additional staff signers are authorized by the event's signed roster / policy. A staff signature does not satisfy the event-owner or issuer role. Signer IDs must be unique and must map to the expected public-key descriptor and role.
+Additional staff signers are authorized by the event's signed roster / policy. A staff signature does not satisfy the authority or issuer role. Signer IDs must be unique and must map to the expected public-key descriptor and role.
 
-V1 should require the event-owner and issuer signing identities to be distinct. One public key cannot be counted twice to satisfy two distinct required signer identities.
+V1 should require the authority and issuer signing identities to be distinct. One public key cannot be counted twice to satisfy two distinct required signer identities.
 
 ### 5.3 Ticket profile
 
@@ -201,7 +202,7 @@ The verifier evaluates validity with an injected clock and explicit bounded skew
 The proposed usage modes are:
 - single: exactly one successful redemption is permitted.
 - limited: at most maximumRedemptions successful redemptions are permitted; the maximum is a positive safe integer.
-- unlimited: repeated redemptions are permitted until expiresAt, subject to the profile and event policy.
+- unlimited: repeated redemptions are permitted until expiresAt, subject to the profile and authority policy.
 
 Usage policy is immutable and signed. Actual redemption count MUST NOT be stored by editing the ticket. It is maintained in a durable redemption ledger keyed by event and ticket ID.
 
@@ -221,52 +222,52 @@ Holder acceptance, proof of possession, and real-world identity proof are separa
 
 ## 6. Canonical signed payload
 
-All security-relevant ticket claims MUST be authenticated. The canonical payload includes the format and protocol context, ticket ID, event identity and policy version, issuer identity, profile ID / version and profile data, validity, usage policy, holder / recipient policy, signer policy, required algorithms, and every critical extension.
+All security-relevant ticket claims MUST be authenticated. The canonical payload includes the format and protocol context, ticket ID, authority identity and policy version, issuer identity, profile ID / version and profile data, validity, usage policy, holder / recipient policy, signer policy, required algorithms, and every critical extension.
 
 The exact canonicalization algorithm and domain-separation labels are Phase 2 decisions. It must be deterministic across supported runtimes and must not depend on object insertion order, locale, platform time formatting, or non-canonical JSON stringification.
 
 The signature statement must bind at least:
 - A MJKTIX-specific domain-separation label.
 - Protocol and payload schema versions.
-- Ticket ID and event ID.
+- Ticket ID and authority ID; event ID, when relevant, is included in event-entry profile data.
 - The canonical payload digest.
 - Signer ID, role, and signature purpose.
 - The exact required algorithm policy.
 
-A signature for one purpose (event owner, issuer, staff approval, holder acceptance, or finalization) MUST NOT be reinterpreted as a different purpose.
+A signature for one purpose (ticket authority, issuer, staff approval, holder acceptance, or finalization) MUST NOT be reinterpreted as a different purpose.
 
 ## 7. Signature and trust model
 
-### 7.1 Mandatory event-owner proof
+### 7.1 Mandatory authority proof
 
-Every finalized ticket MUST include a valid event-owner signature from the event's designated MajikEvent key. The verifier MUST compare the event key ID / public-key identity against independently trusted event configuration.
+Every finalized ticket MUST include a valid signature in the mandatory `authority` role. The verifier MUST compare the authority key ID / public-key identity against independently trusted authority configuration. For an EventTicket, the dedicated MajikEvent event-owner key fulfills this role.
 
-This requirement is unconditional. No issuer, staff, recipient, embedded key, or cloud service signature can substitute for the event-owner proof.
+This requirement is unconditional. No issuer, staff, recipient, embedded key, or cloud service signature can substitute for the authority proof.
 
 ### 7.2 Mandatory issuer proof
 
-Every finalized ticket MUST include a separate issuer-purpose signature. The issuer's key and role must be authorized by the event owner through the roster / manifest snapshot associated with the ticket.
+Every finalized ticket MUST include a separate issuer-purpose signature. The issuer's key and role must be authorized by the ticket authority through the roster / manifest snapshot associated with the ticket.
 
 ### 7.3 Additional staff signers
 
 Staff signature requirements are fixed by the authenticated signing policy before signatures are collected. Proposed policy shapes:
-- None beyond mandatory event-owner and issuer roles.
+- None beyond mandatory authority and issuer roles.
 - Explicit signer set.
 - All members of a named authorized group.
 - Threshold of distinct active signers from a named group.
 
-Thresholds count distinct authorized signer IDs and their distinct key bindings, not raw records. A single key cannot satisfy multiple signer identities by aliasing. Event-owner and issuer roles remain mandatory regardless of staff policy.
+Thresholds count distinct authorized signer IDs and their distinct key bindings, not raw records. A single key cannot satisfy multiple signer identities by aliasing. Authority and issuer roles remain mandatory regardless of staff policy.
 
 The precise signer-allowlist / threshold representation must be aligned with the Majik Signature V2 envelope contract during Phase 1 / Phase 3.
 
-### 7.4 Algorithm agility and issuer-selected requirements
+### 7.4 Algorithm agility and authority-selected requirements
 
-The event-owner policy selects an exact required algorithm set from algorithms supported by the targeted Majik Signature release. The proposed V1 default is the Majik Signature Hybrid Standard profile (Ed25519 + ML-DSA-87), subject to confirmation against the supported registry at implementation time.
+The authority policy selects an exact required algorithm set from algorithms supported by the targeted Majik Signature release. The proposed V1 default is the Majik Signature Hybrid Standard profile (Ed25519 + ML-DSA-87), subject to confirmation against the supported registry at implementation time.
 
 The exact selected set is fixed before the first signer signs. Every required signer must complete every algorithm in the set. The verifier MUST reject:
 - Missing algorithm components.
 - Partial hybrid signatures.
-- An algorithm not allowed by event policy.
+- An algorithm not allowed by authority policy.
 - Silent fallback to a weaker algorithm.
 - A signer-specific reduction of the required set.
 - Unknown critical algorithm identifiers.
@@ -286,32 +287,45 @@ The proposed V1 invariant is that each required signature's validUntil is presen
 
 ### 7.6 Envelope seal and finalization attestation
 
-Every finalized ticket MUST carry a Majik Signature V2 multi-signature envelope and a valid envelope seal. The envelope contains the event-owner, issuer, required staff, and optional required holder signature records.
+Every finalized ticket MUST carry a Majik Signature V2 multi-signature envelope and a valid envelope seal. The envelope contains the authority, issuer, required staff, and optional required holder signature records.
 
 The seal is an integrity commitment over the current envelope. It is not a signature, does not identify the sealer, and is not physical write protection.
 
-Every finalized ticket MUST also carry a separate event-owner-signed finalization attestation over the exact sealed envelope and ticket context. The attestation must bind at least:
+Every finalized ticket MUST also carry a separate authority-signed finalization attestation over the exact sealed envelope and ticket context. The attestation must bind at least:
 - MJKTIX protocol, schema, and container versions.
-- Ticket ID and event ID.
+- Ticket ID and authority ID.
 - Canonical payload digest.
 - Sealed-envelope digest, including the seal.
 - Seal hash / seal timestamp where provided by the Majik Signature contract.
-- Event key ID / sealedBy identity.
+- Authority key ID / sealedBy identity.
 - Exact required algorithm set and signer-policy digest.
 - Finalization timestamp.
 
-The attestation is stored beside, not inside, the envelope it authenticates, avoiding recursive hashing. Replacing the envelope and recomputing an unkeyed seal must invalidate the event-owner attestation.
+The attestation is stored beside, not inside, the envelope it authenticates, avoiding recursive hashing. Replacing the envelope and recomputing an unkeyed seal must invalidate the authority attestation.
 
 The exact V2 method names, byte mapping, envelope policy, and timestamp semantics must be checked against the targeted Majik Signature SDK. MJKTIX must not assume behavior that the adapter has not verified.
 
 ### 7.7 Key rotation and delegation
 
-Event-owner key rotation must be authenticated by the previously trusted event key or an independently trusted event organization root. A new key cannot become trusted merely because a new ticket announces it.
+Ticket-authority key rotation must be authenticated by the previously trusted authority key or an independently trusted organization root. For an event ticket, this includes the event-owner key transition. A new key cannot become trusted merely because a new ticket announces it.
 
-Issuer and staff key enrollment, role changes, and removal must be covered by an event-authenticated roster / manifest version. Old finalized tickets must remain verifiable under their historical signer snapshot, subject to explicit revocation / compromise policy.
+Issuer and staff key enrollment, role changes, and removal must be covered by an authority-authenticated roster / manifest version. Old finalized tickets must remain verifiable under their historical signer snapshot, subject to explicit revocation / compromise policy.
 
-The event-manifest and key-transition representation is not finalized in this draft.
+The authority-manifest and key-transition representation is not finalized in this draft.
 
+### 7.8 Authority-context updates, event rescheduling, and ticket amendments
+
+A finalized ticket document is immutable. Authority context may change after issuance, but that change MUST be represented by a separate authenticated update record; it MUST NOT be implemented by appending signatures to, replacing the envelope in, or reserializing the original `.mjktix` document.
+
+For an event-entry ticket, the event schedule is authority context maintained by MajikEvent. A postponement or reschedule MUST retain the same permanent `eventId` when it remains the same underlying event. MajikEvent publishes a signed schedule-amendment record containing at least the event ID, authority ID, monotonically increasing schedule revision, previous revision, previous-record digest, issue time, effective time, and the new schedule fields. The authority signature is mandatory; additional signer requirements follow the authenticated event policy. The amendment chain is append-only and each revision is bound to its predecessor.
+
+An event-entry ticket records the stable event ID and the schedule revision known at issuance in its profile-specific claims. Mutable schedule fields (such as current start time, end time, or venue) belong to the authenticated event context and should not be duplicated as independently authoritative ticket claims. At verification, MajikTicket consumes an authenticated authority-context result through a generic resolver interface. An issuance-time schedule snapshot retained for display or audit must be identified as historical, not as the current schedule. The event-specific record format and scheduling API belong to MajikEvent; MajikTicket MUST NOT import or instantiate MajikEvent. A verifier must report whether the resolved schedule is current, stale, missing, incomplete, or invalid. Offline verification cannot prove that no newer amendment exists unless the verifier has received an appropriately fresh update or trusted checkpoint.
+
+An event schedule update does not modify a ticket's `validity.expiresAt` or any other signed ticket claim. For an event ticket, the ticket expiry should cover the actual permitted admission window and an explicit operational grace period. If a rescheduled event moves beyond the signed expiry, the initial V1 policy is to reject the expired ticket and issue a replacement ticket with a new ticket ID and a signed supersession relationship. The event update alone MUST NOT extend ticket validity.
+
+A future ticket-scoped amendment facility may allow narrowly allow-listed changes such as an expiry extension. Such an amendment MUST be a separate signed document that references the exact base-ticket digest, ticket ID, monotonic amendment sequence, and previous-amendment digest. The original ticket bytes and proof bundle remain unchanged. Its signer policy, allowable fields, effective-time rules, digest-chain validation, and interaction with Majik Signature archival / expiration semantics are Phase 1–2 design gates. No amendment may silently increase usage allowance, change holder binding, or broaden the entitlement. Until that facility is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket.
+
+A cancellation is a distinct authority-status update. It MUST NOT be represented as a schedule amendment or in-place ticket mutation.
 ## 8. JSON representation
 
 JSON is a secondary authoring and inspection form. It may be used for unsigned ticket drafts, diagnostic output, and tooling interoperability.
@@ -376,7 +390,7 @@ The factory should offer unambiguous operations such as:
 - Serialize to canonical CBOR / .mjktix.
 - Produce secondary inspection JSON.
 
-The verifier must return a structured result and evaluate event trust, mandatory signer roles, additional signer policy, exact algorithms, envelope seal, finalization attestation, holder policy, profile rules, validity, and cached status data.
+The verifier must return a structured result and evaluate authority trust, mandatory signer roles, additional signer policy, exact algorithms, envelope seal, finalization attestation, holder policy, profile rules, validity, and cached status data.
 
 The redeemer additionally requires a durable redemption store. It atomically checks and consumes the allowed usage count and records a receipt. A stateless verifier must never claim that a ticket is unused merely because its signatures are valid.
 
@@ -410,7 +424,7 @@ Extensions are namespaced and carry a criticality flag. Unknown critical extensi
 
 Extensions contain public data only. They cannot contain private keys, seeds, mnemonics, passphrases, reusable secrets, or unbounded opaque structures.
 
-The core protocol owns common invariants. A profile or extension cannot override event-owner signature, issuer signature, exact algorithm policy, expiry, secret exclusion, or immutable usage claims.
+The core protocol owns common invariants. A profile or extension cannot override authority signature, issuer signature, exact algorithm policy, expiry, secret exclusion, or immutable usage claims.
 
 ## 14. Versioning and compatibility
 
@@ -428,7 +442,7 @@ Every parser uses strict version dispatch. No downgrade or cross-version retry i
 ## 15. Required conformance vectors
 
 Before V1 freeze, publish vectors for:
-- Valid event-owner + issuer ticket.
+- Valid authority + issuer ticket.
 - Valid ticket with additional staff co-signers.
 - Required holder acceptance.
 - Each supported usage mode.
@@ -450,7 +464,7 @@ The following remain open and must be resolved before V1 is frozen:
 1. Exact V1 field names, required fields, and CBOR integer / text map keys.
 2. Whether profile data is represented as a typed map or a profile-specific tagged structure.
 3. Canonicalization and domain-separation values.
-4. Exact event manifest / signer roster / key-transition representation.
+4. Exact authority manifest / signer roster / key-transition representation.
 5. Whether staff all-of / threshold policy snapshots are embedded, referenced, or both.
 6. Exact distinction and public representation of issuer versus staff co-signer roles.
 7. Exact Majik Signature V2 signer allowlist, algorithm rule, seal, finalization, and expiry adapter contracts.
@@ -459,7 +473,7 @@ The following remain open and must be resolved before V1 is frozen:
 10. Hard parser and profile bounds.
 11. Redemption receipt structure, ledger transactions, quota allocation, and multi-device conflict policy.
 12. Signed revocation / cancellation and freshness representation.
-13. Whether a signed event manifest is embedded in tickets or provisioned separately for offline verification.
+13. Whether a signed authority manifest is embedded in tickets or provisioned separately for offline verification.
 14. Transport encoding for QR / barcode / NFC without changing the normative .mjktix bytes.
 15. Proposed media-type registration and any future registry requirements.
 
