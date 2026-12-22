@@ -26,48 +26,50 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 ## Phase 1 — Domain model and API contracts
 
 **Goal:** create the typed TypeScript library scaffold and stable responsibility boundaries before implementing CBOR or cryptographic operations.  
-**Status:** Ready to start after the Phase 0 closeout; not started. See [Phase 1 execution plan](docs/PHASE_1_PLAN.md).
+**Status:** Complete — delivered in merged PR #5; maintainer confirmed typecheck, build, and Vitest pass.
 
-- [ ] Define ticket, authority, event-profile, issuer, staff signer, holder, profile, validity, usage, transfer, and extension types.
-- [ ] Define immutable draft and ticket-value semantics.
-- [ ] Define root MajikTicket and typed profile extension / subclass strategy.
-- [ ] Define factory, issuer, verifier, redeemer, and profile-registry contracts.
-- [ ] Define ticket-authority, signer-provider, authority-context resolver, clock, trust-resolver, and redemption-store ports.
-- [ ] Define mandatory authority / issuer / staff signature-purpose semantics and event-owner-to-authority role mapping.
-- [ ] Define recipient acceptance and holder-binding contracts.
-- [ ] Define exact algorithm-policy and signer-allowlist contracts.
-- [ ] Define immutable base-ticket semantics, authority-context revision references, and the signed amendment/replacement boundary.
-- [ ] Define business-expiry and cryptographic-signature-expiry result semantics.
-- [ ] Define branded UUIDv4 identity types and CSPRNG-backed generation / validation for eventId and ticketId before signing.
-- [ ] Integrate Majik Signature's public MajikHash API and explicit digest algorithm identifiers; do not create a second registry.
-- [ ] Define typed errors, detailed verification results, and authorization results.
-- [ ] Define hard protocol limits and stricter application limits.
-- [ ] Define a version-neutral protocol-handler interface and strict dispatcher.
-- [ ] Define the V1 protocol module contracts.
-- [ ] Scaffold Commander command routing with injected handlers and honest not-implemented results.
-- [ ] Add API, type-contract, validator, and CLI tests.
-- [ ] Document public exports and provisional API stability.
+- [x] Define ticket, authority, event-profile, issuer, staff signer, holder, profile, validity, usage, transfer, and extension types.
+- [x] Define immutable draft and ticket-value semantics.
+- [x] Define root MajikTicket and typed profile extension / subclass strategy.
+- [x] Define factory, issuer, verifier, redeemer, and profile-registry contracts.
+- [x] Define ticket-authority, signer-provider, authority-context resolver, clock, trust-resolver, and redemption-store ports.
+- [x] Define mandatory authority / issuer / staff signature-purpose semantics and event-owner-to-authority role mapping.
+- [x] Define recipient acceptance and holder-binding contracts.
+- [x] Define exact algorithm-policy and signer-allowlist contracts.
+- [x] Define immutable base-ticket semantics, authority-context revision references, and the signed amendment/replacement boundary.
+- [x] Define business-expiry and cryptographic-signature-expiry result semantics.
+- [x] Define branded UUIDv4 identity types and CSPRNG-backed generation / validation for eventId and ticketId before signing.
+- [x] Integrate Majik Signature's public MajikHash API and explicit digest algorithm identifiers; do not create a second registry.
+- [x] Define typed errors, detailed verification results, and authorization results.
+- [x] Define hard protocol limits and stricter application limits as Phase 1 validation contracts.
+- [x] Define a version-neutral protocol-handler interface and strict dispatcher.
+- [x] Define the V1 protocol module contracts.
+- [x] Scaffold Commander command routing with injected handlers and honest not-implemented results.
+- [x] Add API, type-contract, validator, and CLI tests.
+- [x] Document public exports and provisional API stability.
 
-**Exit:** a complete typed scaffold can be compiled and tested without live authority keys, ticket data, network services, or a concrete CBOR codec.
+**Exit:** satisfied. The typed scaffold compiles and passes the maintainer's local typecheck, build, and test suites without live authority keys, ticket data, network services, or a concrete CBOR codec.
 
 ## Phase 2 — MJKTIX V1 schema and deterministic CBOR
 
-**Goal:** freeze the V1 logical payload and implement strict, deterministic binary serialization.
+**Goal:** freeze the V1 logical payload and implement strict, deterministic binary serialization.  
+**Status:** Wire-contract candidate prepared for review in the Phase 2 specification PR; runtime codec and parser implementation pending. See [Phase 2 execution plan](docs/PHASE_2_PLAN.md).
 
-- [ ] Resolve V1 open decisions in MJKTIX_SPEC.md.
-- [ ] Approve exact protocol / payload / container / profile version fields, including generic authority identity and profile-scoped event identity.
-- [ ] Approve canonical payload construction and domain separation.
-- [ ] Freeze UUIDv4 validation and canonical JSON / 16-byte CBOR mappings for eventId and ticketId.
-- [ ] Freeze digest scopes, MajikHash JSON / CBOR mappings, and domain-separation framing.
-- [ ] Publish golden vectors for UUID encoding, key fingerprints, payload / envelope digests, and amendment predecessor digests.
-- [ ] Implement deterministic RFC 8949 core-deterministic CBOR encoding.
-- [ ] Implement strict CBOR parsing and V1 wire mapping.
+- [x] Resolve the V1 field and version model against the delivered Phase 1 domain contracts.
+- [x] Define the top-level document, authenticated payload, proof map, and display-only metadata boundary.
+- [x] Assign exact fixed integer map keys and define dynamic profile-data/metadata map ordering.
+- [x] Define canonical payload domain separation and SHA3-512 payload/document digest scopes.
+- [x] Freeze UUIDv4 text and 16-byte CBOR octet-order mapping.
+- [x] Freeze MajikHash JSON/CBOR mapping and the opaque Majik Signature V2 proof boundary.
+- [x] Define V1 canonical UTC timestamp representation and protocol hard parser ceilings.
+- [ ] Review and accept the wire-contract candidate.
+- [ ] Implement the restricted deterministic-CBOR encoder and decoder.
+- [ ] Implement strict V1 payload/proof wire mapping and binary format detection.
 - [ ] Implement JSON normalization and inspection conversion.
-- [ ] Enforce bounded input size, nesting depth, collection counts, string lengths, and byte-string lengths.
-- [ ] Reject duplicate map keys, disallowed indefinite-length items, non-deterministic encodings, and unknown critical fields.
+- [ ] Reject duplicate map keys, non-deterministic encodings, unsupported values, and unknown critical extensions.
 - [ ] Add positive, negative, cross-runtime, and golden-vector tests.
-- [ ] Implement .mjktix file read / write APIs.
-- [ ] Define versioned representations and digest rules for authority-context updates and any ticket-amendment document; never mutate finalized ticket bytes.
+- [ ] Implement MJKTIX parse/serialize APIs through the V1 protocol handler.
+- [ ] Define versioned external authority-context update and ticket-amendment records in their owning phase.
 
 **Exit:** a V1 ticket document round-trips to one canonical CBOR representation and passes malformed-input and conformance suites.
 

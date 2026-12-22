@@ -1,6 +1,6 @@
 # Phase 1 — Domain Model and API Contracts
 
-**Status:** Implementation scaffold delivered in PR #5; maintainer-run build and Vitest validation remain the phase exit gate.  
+**Status:** Complete — PR #5 merged; maintainer confirmed clean install, typecheck, build, and Vitest suites pass.  
 **Baseline:** Approved Phase 0 design accepted on 2026-12-22 through merged PRs #1–#3 and closeout PR #4.  
 **Primary goal:** establish a typed, testable TypeScript contract surface before implementing the MJKTIX V1 wire format or cryptographic workflows.
 
@@ -69,7 +69,7 @@ Not implemented in Phase 1:
 
 ## 6. Maintainer validation
 
-Run from a clean install:
+The maintainer confirmed these commands pass from the local environment after merging PR #5:
 
 ```sh
 npm ci
@@ -78,4 +78,4 @@ npm run build
 npm test
 ```
 
-No CI workflows are introduced by this phase. The PR includes the Vitest suite, but automated execution is left to the maintainer's local environment.
+No CI workflows were introduced by this phase, as intended. The Phase 1 exit gate is satisfied.

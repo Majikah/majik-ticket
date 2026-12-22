@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phase 0 complete; Phase 1 contract work is ready to start; runtime implementation has not started  
+**Status:** Phase 0 and Phase 1 complete; Phase 2 V1 wire-contract review is underway  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix
