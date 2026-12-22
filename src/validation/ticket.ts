@@ -538,19 +538,38 @@ export function validateTicketProofBundle(
     );
   }
 
-  if (policy.staff.mode === "explicit") {
-    for (const requiredSignerId of policy.staff.requiredSignerIds) {
-      if (!staffSignerIds.has(requiredSignerId)) {
-        throw new MajikTicketValidationError(
-          `Required staff signer proof is missing: ${requiredSignerId}`,
-          "proofs.signerProofs",
-          MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
-        );
-      }
+  if (policy.staff.mode === "none" && staffSignerIds.size > 0) {
+    throw new MajikTicketValidationError(
+      "The ticket policy does not permit staff co-signers.",
+      "proofs.signerProofs",
+      MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+    );
+  } else if (policy.staff.mode === "explicit") {
+    const requiredStaffSignerIds = new Set(policy.staff.requiredSignerIds);
+    if (
+      staffSignerIds.size !== requiredStaffSignerIds.size ||
+      [...requiredStaffSignerIds].some((signerId) => !staffSignerIds.has(signerId))
+    ) {
+      throw new MajikTicketValidationError(
+        "The proof bundle must contain exactly the explicitly required staff signers.",
+        "proofs.signerProofs",
+        MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+      );
     }
-  } else if (policy.staff.mode === "threshold" && staffSignerIds.size < policy.staff.requiredCount) {
+  } else if (
+    policy.staff.mode === "threshold" &&
+    staffSignerIds.size < policy.staff.requiredCount
+  ) {
     throw new MajikTicketValidationError(
       "The proof bundle does not satisfy the required staff-signature threshold.",
+      "proofs.signerProofs",
+      MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+    );
+  } else if (policy.staff.mode === "all-of" && staffSignerIds.size === 0) {
+    // The matching authenticated roster is resolved by verification, but a
+    // zero-proof bundle cannot satisfy any non-empty all-of staff group.
+    throw new MajikTicketValidationError(
+      "An all-of staff policy requires staff signer proof references.",
       "proofs.signerProofs",
       MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
     );
