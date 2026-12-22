@@ -1,12 +1,13 @@
 import type { TicketId } from "../identity/ids.js";
 import { deepFreeze } from "../validation/common.js";
-import { validateTicketDocumentData, validateTicketProofBundle } from "../validation/ticket.js";
+import { validateTicketDocumentData } from "../validation/ticket.js";
 import type {
   FinalizedTicketData,
   TicketDocumentData,
 } from "./types.js";
 import type { TicketProfileDataFor, TicketProfileId } from "./profiles.js";
 import { TICKET_PROFILE_IDS } from "./profiles.js";
+import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "../profiles/registry.js";
 
 /**
  * Immutable parsed ticket document. Parsing does not establish authenticity:
@@ -15,8 +16,13 @@ import { TICKET_PROFILE_IDS } from "./profiles.js";
 export class MajikTicketDocument<P extends TicketProfileId = TicketProfileId> {
   readonly #data: TicketDocumentData<P>;
 
-  constructor(data: TicketDocumentData<P>, expectedProfileId?: P) {
-    validateTicketDocumentData(data);
+  constructor(
+    data: TicketDocumentData<P>,
+    expectedProfileId?: P,
+    profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
+    requireProofs = false,
+  ) {
+    validateTicketDocumentData(data, profiles, requireProofs);
     if (expectedProfileId !== undefined && data.profile.id !== expectedProfileId) {
       throw new TypeError(
         `Expected profile ${expectedProfileId}, received ${data.profile.id}.`,
@@ -40,6 +46,9 @@ export class MajikTicketDocument<P extends TicketProfileId = TicketProfileId> {
   get extensions() { return this.#data.extensions; }
   get metadata() { return this.#data.metadata; }
   get proofs() { return this.#data.proofs; }
+  get transferPolicy() { return this.#data.transferPolicy; }
+  get authorityContext() { return this.#data.authorityContext; }
+  get supersedes() { return this.#data.supersedes; }
   /** Always unverified at the document-model layer. */
   get trustState(): "unverified" { return "unverified"; }
 
@@ -55,9 +64,11 @@ export class MajikTicketDocument<P extends TicketProfileId = TicketProfileId> {
  */
 export class FinalizedTicket<P extends TicketProfileId = TicketProfileId>
   extends MajikTicketDocument<P> {
-  constructor(data: FinalizedTicketData<P>) {
-    validateTicketProofBundle(data.proofs);
-    super(data);
+  constructor(
+    data: FinalizedTicketData<P>,
+    profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
+  ) {
+    super(data, undefined, profiles, true);
   }
 
   override get proofs() {
@@ -67,8 +78,8 @@ export class FinalizedTicket<P extends TicketProfileId = TicketProfileId>
 
 /** Event-specific typed view over the common ticket document. */
 export class EventTicket extends MajikTicketDocument<"event-entry"> {
-  constructor(data: TicketDocumentData<"event-entry">) {
-    super(data, TICKET_PROFILE_IDS.EVENT_ENTRY);
+  constructor(data: TicketDocumentData<"event-entry">, profiles?: TicketProfileRegistry) {
+    super(data, TICKET_PROFILE_IDS.EVENT_ENTRY, profiles);
   }
   get eventId() { return this.profileData.eventId; }
   get scheduleRevisionAtIssue() { return this.profileData.scheduleRevisionAtIssue; }
@@ -76,36 +87,36 @@ export class EventTicket extends MajikTicketDocument<"event-entry"> {
 
 /** Queue-specific typed view over the common ticket document. */
 export class QueueTicket extends MajikTicketDocument<"queue"> {
-  constructor(data: TicketDocumentData<"queue">) {
-    super(data, TICKET_PROFILE_IDS.QUEUE);
+  constructor(data: TicketDocumentData<"queue">, profiles?: TicketProfileRegistry) {
+    super(data, TICKET_PROFILE_IDS.QUEUE, profiles);
   }
 }
 
 /** Boarding-specific typed view over the common ticket document. */
 export class BoardingPass extends MajikTicketDocument<"boarding"> {
-  constructor(data: TicketDocumentData<"boarding">) {
-    super(data, TICKET_PROFILE_IDS.BOARDING);
+  constructor(data: TicketDocumentData<"boarding">, profiles?: TicketProfileRegistry) {
+    super(data, TICKET_PROFILE_IDS.BOARDING, profiles);
   }
 }
 
 /** Reservation-specific typed view over the common ticket document. */
 export class ReservationTicket extends MajikTicketDocument<"reservation"> {
-  constructor(data: TicketDocumentData<"reservation">) {
-    super(data, TICKET_PROFILE_IDS.RESERVATION);
+  constructor(data: TicketDocumentData<"reservation">, profiles?: TicketProfileRegistry) {
+    super(data, TICKET_PROFILE_IDS.RESERVATION, profiles);
   }
 }
 
 /** Claim-stub typed view over the common ticket document. */
 export class ClaimTicket extends MajikTicketDocument<"claim"> {
-  constructor(data: TicketDocumentData<"claim">) {
-    super(data, TICKET_PROFILE_IDS.CLAIM);
+  constructor(data: TicketDocumentData<"claim">, profiles?: TicketProfileRegistry) {
+    super(data, TICKET_PROFILE_IDS.CLAIM, profiles);
   }
 }
 
 /** Facility access typed view over the common ticket document. */
 export class AccessPass extends MajikTicketDocument<"access-pass"> {
-  constructor(data: TicketDocumentData<"access-pass">) {
-    super(data, TICKET_PROFILE_IDS.ACCESS_PASS);
+  constructor(data: TicketDocumentData<"access-pass">, profiles?: TicketProfileRegistry) {
+    super(data, TICKET_PROFILE_IDS.ACCESS_PASS, profiles);
   }
 }
 
