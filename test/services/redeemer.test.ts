@@ -32,7 +32,7 @@ const makeTicket = () => {
     issuerId: parseIssuerId("issuer"),
     profile: { id: "queue", version: 1 },
     profileData: { queueId: "q1", serviceId: "svc" },
-    validity: { issuedAt: "2027-04-01T08:00:00Z", expiresAt: "2027-04-01T18:00:00Z" },
+    validity: { issuedAt: "2027-04-01T08:00:00.000Z", expiresAt: "2027-04-01T18:00:00.000Z" },
     usage: { mode: "single" },
     transferPolicy: { mode: "non-transferable" },
     signingPolicy: {
@@ -78,7 +78,7 @@ describe("MajikTicketRedeemer", () => {
       status: "invalid",
       eligible: false,
       ticketId: ticket.ticketId,
-      verifiedAt: "2027-04-01T09:00:00Z",
+      verifiedAt: "2027-04-01T09:00:00.000Z",
       reasonCode: "INVALID_SIGNATURE",
       message: "invalid",
     }, parseVerifierId("scanner")) as never).rejects.toThrow(TicketRedemptionError);
@@ -97,7 +97,7 @@ describe("MajikTicketRedeemer", () => {
       eligible: true,
       ticketId: ticket.ticketId,
       payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
-      verifiedAt: "2027-04-01T09:00:00Z",
+      verifiedAt: "2027-04-01T09:00:00.000Z",
       authorityTrusted: true,
       contextFreshness: "current",
       satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
@@ -125,7 +125,7 @@ describe("MajikTicketRedeemer", () => {
     await expect(redeemer.redeem(ticket, {
       status: "valid", eligible: true, ticketId: ticket.ticketId,
       payloadDigest: MajikHash.digest("different ticket claims", HASH_ALGORITHM_ID.SHA3_512),
-      verifiedAt: "2027-04-01T09:00:00Z", authorityTrusted: true,
+      verifiedAt: "2027-04-01T09:00:00.000Z", authorityTrusted: true,
       contextFreshness: "current", satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
     }, parseVerifierId("scanner"))).rejects.toMatchObject({
       code: MAJIK_TICKET_ERROR.REDEMPTION_NOT_AUTHORIZED,
@@ -153,7 +153,7 @@ describe("MajikTicketRedeemer", () => {
     const verification = {
       status: "valid" as const, eligible: true as const, ticketId: ticket.ticketId,
       payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
-      verifiedAt: "2027-04-01T09:00:00Z", authorityTrusted: true as const,
+      verifiedAt: "2027-04-01T09:00:00.000Z", authorityTrusted: true as const,
       contextFreshness: "current" as const, satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
     };
     const attempt = redeemer.createAttempt();
@@ -185,7 +185,7 @@ describe("MajikTicketRedeemer", () => {
     await expect(redeemer.redeem(ticket, {
       status: "valid", eligible: true, ticketId: ticket.ticketId,
       payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
-      verifiedAt: "2027-04-01T17:59:59Z", authorityTrusted: true,
+      verifiedAt: "2027-04-01T17:59:59.000Z", authorityTrusted: true,
       contextFreshness: "current", satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
     }, parseVerifierId("scanner"))).rejects.toMatchObject({
       code: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
@@ -209,7 +209,7 @@ describe("MajikTicketRedeemer", () => {
     const result = await redeemer.redeem(ticket, {
       status: "valid", eligible: true, ticketId: ticket.ticketId,
       payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
-      verifiedAt: "2027-04-01T09:00:00Z", authorityTrusted: true,
+      verifiedAt: "2027-04-01T09:00:00.000Z", authorityTrusted: true,
       contextFreshness: "current", satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
     }, parseVerifierId("scanner"));
     expect(result).toMatchObject({
