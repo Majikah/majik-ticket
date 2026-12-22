@@ -303,7 +303,7 @@ function profileDataToCbor(profile: TicketProfileDescriptor, data: unknown): Str
       output.set(key, jsonToCbor(value, "profileData." + key));
     }
   }
-  if (encodeDeterministicCbor(output).byteLength > 1_048_576) {
+  if (encodeDeterministicCbor(output).byteLength > MAX_PROFILE_DATA_BYTES) {
     invalid("profileData", "Encoded profileData exceeds the 1 MiB V1 limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
   }
   return output;
@@ -334,7 +334,7 @@ function metadataToCbor(metadata: TicketMetadata | undefined): StringMap | undef
   assertJsonValue(metadata, "metadata");
   const encoded = jsonToCbor(metadata, "metadata");
   if (!(encoded instanceof Map)) invalid("metadata", "metadata must be a text-keyed map.");
-  if (encodeDeterministicCbor(encoded).byteLength > 65_536) {
+  if (encodeDeterministicCbor(encoded).byteLength > MAX_METADATA_BYTES) {
     invalid("metadata", "Encoded metadata exceeds the 64 KiB V1 limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
   }
   return encoded as StringMap;
@@ -342,7 +342,7 @@ function metadataToCbor(metadata: TicketMetadata | undefined): StringMap | undef
 
 function metadataFromCbor(value: unknown): TicketMetadata {
   const map = requireMap(value, "metadata");
-  if (encodeDeterministicCbor(map).byteLength > 65_536) {
+  if (encodeDeterministicCbor(map).byteLength > MAX_METADATA_BYTES) {
     invalid("metadata", "Encoded metadata exceeds the 64 KiB V1 limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
   }
   const result = cborToJson(map, "metadata");
@@ -839,7 +839,7 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
   exactKeys(map, [0,1,2,3], [0,1,2,3], "proofs");
 
   const envelopeBytes = required(map, 0, "proofs.signatureEnvelope");
-  if (!(envelopeBytes instanceof Uint8Array) || envelopeBytes.byteLength > 2_097_152) {
+  if (!(envelopeBytes instanceof Uint8Array) || envelopeBytes.byteLength > MAX_ENVELOPE_BYTES) {
     invalid("proofs.signatureEnvelope", "Signature envelope must be a CBOR byte string no larger than 2 MiB.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
   }
   const envelopeInput = Uint8Array.from(envelopeBytes as Uint8Array);
@@ -855,7 +855,7 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
   recordsMatchReferences(envelope, signerProofs);
 
   const attestationBytes = required(map, 2, "proofs.finalizationAttestation");
-  if (!(attestationBytes instanceof Uint8Array) || attestationBytes.byteLength > 262_144) {
+  if (!(attestationBytes instanceof Uint8Array) || attestationBytes.byteLength > MAX_ATTESTATION_BYTES) {
     invalid("proofs.finalizationAttestation", "Finalization attestation must be a CBOR byte string no larger than 256 KiB.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
   }
   const attestationInput = Uint8Array.from(attestationBytes as Uint8Array);
