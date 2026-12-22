@@ -1,3 +1,7 @@
+# MajikTicket Roadmap
+
+This roadmap is phase-gated. Design and specification precede implementation. Dates are intentionally not committed; a phase advances when its exit criteria are reviewed and met.
+
 ## Phase 0 — Repository and design foundation
 
 **Goal:** establish product scope, terminology, trust roles, lifecycle, threat model, file-format direction, architecture, and contributor workflow.  
