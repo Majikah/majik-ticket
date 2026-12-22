@@ -46,6 +46,22 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] The library does not import the future MajikEvent package, even for types; MajikEvent implements TicketAuthorityProvider / AuthorityContextResolver ports.
 - [ ] Public APIs have JSDoc and stable typed errors.
 
+## Display metadata and event metadata
+
+- [ ] Define a typed generic ticket display-metadata contract that can be specialized by ticket profile and application.
+- [ ] Define `EventMetadata<TCustom>` with required `name` and `startsAt`, plus validated optional event-display fields.
+- [ ] Thread the metadata type parameter through draft inputs, snapshots, ticket documents, finalized values, and profile projections without weakening type safety.
+- [ ] Define venue address semantics using portable field names, including `postalCode` and an optional ISO 3166-1 country code.
+- [ ] Define `displayReference` for human-readable assignments such as seats, queue numbers, zones, or boarding references.
+- [ ] Integrate `@thezelijah/majik-money` for typed prices and lossless minor-unit JSON/CBOR serialization.
+- [ ] Support image URL, bounded embedded binary, and Base64 representations with explicit media types and safe image validation.
+- [ ] Keep metadata outside the authenticated payload, payload digest, document digest, signature envelope, and finalization attestation.
+- [ ] Define metadata-only replacement as a new immutable document snapshot that preserves the exact signed payload and proof bundle.
+- [ ] Implement explicit metadata refresh through an injected provider; parsing and verification must never fetch automatically.
+- [ ] Require metadata refresh origins to be independently trusted or allow-listed; an unsigned URL in the ticket is not proof of official origin.
+- [ ] Preserve the local metadata snapshot when refresh is unavailable, rejected, malformed, or exceeds resource limits.
+- [ ] Ensure refreshed metadata cannot change signed validity, usage, holder, signer, authority, profile, revocation, or redemption decisions.
+
 ## Cryptography and trust
 
 - [ ] The authority public key is trusted independently of the ticket.
@@ -153,6 +169,12 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Seal and finalization-attestation tests.
 - [ ] Deterministic-CBOR round-trip tests.
 - [ ] JSON normalization tests.
+- [ ] Typed event metadata and custom generic-extension type tests.
+- [ ] Event metadata timestamp, color, venue, display-reference, and URL validation tests.
+- [ ] MajikMoney JSON/CBOR round-trip and exact minor-unit preservation tests.
+- [ ] Image URL, Base64, and bounded binary metadata round-trip tests.
+- [ ] Metadata-only replacement preserves canonical payload bytes, payload digest, document digest, and proof bytes.
+- [ ] Metadata refresh success, failure fallback, trust-origin, redirect, timeout, and response-size tests.
 - [ ] Strict version-dispatch tests.
 - [ ] Typed error and result tests.
 - [ ] Commander routing / handler-injection tests.
@@ -178,6 +200,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Parse oversized, deeply nested, malformed, duplicate-key, and non-deterministic CBOR.
 - [ ] Attempt unknown-version and unknown-critical-extension downgrade.
 - [ ] Attempt private-key, seed, mnemonic, or reusable-secret injection into serialization.
+- [ ] Attempt to redirect metadata refresh through an untrusted URL, redirect chain, loopback, private, link-local, or reserved address.
+- [ ] Attempt to use refreshed display metadata to override signed ticket claims or authority-controlled status.
 - [ ] Corrupt or roll back local redemption storage.
 - [ ] Confirm disconnected scanners cannot be represented as globally coordinated without an explicit mechanism.
 
