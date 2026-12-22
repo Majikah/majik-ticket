@@ -3,7 +3,7 @@
 **File extension:** .mjktix  
 **Format identifier:** MJKTIX  
 **Proposed media type:** application/vnd.majikah.mjktix (proposal only; registration not asserted)  
-**Specification version:** 0.1 (design draft)  
+**Specification version:** 0.2 (V1 wire-contract candidate)  
 **Proposed current protocol:** MJKTIX V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
@@ -451,17 +451,11 @@ The redeemer additionally requires a durable redemption store. It atomically che
 
 ## 11. Bounded input and parser hardening
 
-V1 implementation must define hard ceilings for:
-- Total file bytes.
-- CBOR nesting depth.
-- Total map / array entries.
-- Text-string and byte-string length.
-- Number of extensions and profile-specific fields.
-- Number of signers and signature records.
-- Public-key and signature byte lengths.
-- Ticket profile data size.
+The V1 hard ceilings are defined normatively in §9.8. Applications may choose lower limits but MUST NOT raise those protocol limits.
 
-Applications may configure stricter limits but cannot raise protocol hard ceilings. Oversized, malformed, ambiguous, or deeply nested documents fail before expensive cryptographic verification.
+The parser checks the complete document size before decoding. It checks declared byte/text lengths against both the remaining input and the applicable ceiling before allocation. It enforces depth and aggregate item budgets during traversal, detects duplicate map keys before object materialization, and rejects indefinite-length and non-deterministic encodings, unsupported values, malformed UTF-8, and trailing data.
+
+Oversized, malformed, ambiguous, or deeply nested documents fail before invoking cryptographic verification. Profile validators may impose stricter profile-specific bounds.
 
 ## 12. Validity, redemption, revocation, and offline use
 
@@ -483,16 +477,18 @@ The core protocol owns common invariants. A profile or extension cannot override
 
 ## 14. Versioning and compatibility
 
-The following versions are independent:
+The following versions are independent and MUST be checked explicitly:
 - MJKTIX protocol version.
 - Payload schema version.
 - Container version.
 - Ticket profile version.
 - Majik Signature envelope / protocol version.
 
-A protocol version defines security semantics and a handler. New optional payload fields do not automatically require a new protocol generation if the schema's compatibility rules explicitly permit them. A change to required signer roles, canonicalization, proof purpose, algorithm semantics, expiry semantics, or redemption meaning may require a new protocol or payload schema version.
+For V1, the outer format marker, protocol version, and container version are all mandatory. The payload carries its own schema identifier and schema version; the selected profile carries its own identifier and version. Majik Signature V2 artifacts are parsed only by the exact V2 public SDK parser.
 
-Every parser uses strict version dispatch. No downgrade or cross-version retry is allowed. Legacy support must be explicit and isolated.
+Unknown fixed map keys are rejected. Adding or changing a fixed payload field requires a new payload schema version. Changing the outer container framing or its interpretation requires a new container version. Changes to protocol security semantics, mandatory roles, canonicalization, proof purpose, algorithm semantics, expiry semantics, or redemption meaning require a reviewed protocol-version decision. A profile-specific claim change must use an explicit profile version.
+
+No version may be inferred from an absent field, key length, decoder behavior, or a failed attempt to parse another version. Every parser uses strict version dispatch. No downgrade or cross-version retry is allowed. Legacy support must be explicit and isolated.
 
 ## 15. Required conformance vectors
 
