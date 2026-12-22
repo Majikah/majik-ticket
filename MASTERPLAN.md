@@ -138,9 +138,9 @@ An event update cannot override a ticket's signed `validity.expiresAt`. Set even
 Cancellation is a distinct signed authority-status update, not a reschedule. It must not erase event or ticket history.
 ### 3.9 Identity, identifiers, and digest conventions
 
-The event-entry profile's `eventId` is a stable `MajikHash` fingerprint of a dedicated event genesis identity public-key descriptor. MajikEvent creates one identity key per event occurrence; ordinary rescheduling and operational-key rotation do not change the event ID. A generic `authorityId` identifies the organizer / authority principal and may be shared by multiple events. The exact key-transition chain remains independently authenticated.
+The event-entry profile's `eventId` is a UUIDv4 generated when the event is created. It is independent of authority keys and remains stable across rescheduling and operational-key rotation. A generic `authorityId` identifies the organizer / authority principal and may be shared by multiple events. Authenticated authority context establishes the association between the event ID and its responsible authority.
 
-Every `ticketId` is a 32-byte CSPRNG value generated before signing and embedded in the canonical payload. It is not derived from the payload, signature, or signature envelope. JSON uses 64 lowercase hexadecimal characters; CBOR uses a 32-byte byte string.
+Every `ticketId` is a UUIDv4 generated with a CSPRNG before signing and embedded in the canonical payload. It is not derived from the payload, signature, or signature envelope. JSON uses canonical lowercase UUID text; CBOR uses the UUID's 16 bytes as a byte string.
 
 Digest-valued fields—including key fingerprints, roster / policy digests, canonical payload and sealed-envelope digests, update-chain links, and external document digests—reuse Majik Signature's public `MajikHash` value object. Every digest carries an explicit algorithm identifier and uses a domain-separated canonical input. The V1 digest profile selects `hash:sha3-512` explicitly, subject to confirmation against the targeted Majik Signature registry; no implicit default or fallback is permitted. The existing `MajikKey.fingerprint` remains its current SHA-256/X25519 account fingerprint and is not relabeled as `MajikHash`.
 
