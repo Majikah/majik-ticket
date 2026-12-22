@@ -1,8 +1,8 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** V1 wire-contract PR #6, deterministic-CBOR PR #7, MajikKey fingerprint binding PR #8, and the V1 wire mapper/strict dispatcher PR #9 are merged. This implementation batch adds JSON object/text normalization, inspection output, profile timestamp parity, and initial conformance vectors/adversarial cases. Phase 2 remains subject to the broader golden-vector matrix and maintainer validation.  
+**Status:** V1 wire-contract PR #6, deterministic-CBOR PR #7, MajikKey fingerprint binding PR #8, V1 wire mapper/strict dispatcher PR #9, and JSON normalization/initial conformance PR #10 are merged. PR #11 adds fixed SHA3-512 payload-digest vectors across all built-in profiles and the principal policy/optional-field variants. Cross-runtime deterministic-byte parity and maintainer validation remain Phase 2 exit gates.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
-**Goal:** freeze one interoperable V1 logical payload and binary representation before implementing the encoder, decoder, and V1 protocol handler.
+**Goal:** freeze one interoperable V1 logical payload and binary representation, then establish a reproducible conformance baseline before advancing to cryptographic issuance.
 
 ## 1. Scope
 
@@ -38,7 +38,8 @@ Any public TypeScript model changes must be explicit, validated, tested, and doc
 1. **Wire-contract freeze (PR #6):** merged; the normative V1 schema, fixed map keys, canonical transcripts, UUID/hash/timestamp mapping, proof boundary, and parser limits are specified.
 2. **Deterministic-CBOR core (PR #7):** merged; the restricted encoder/decoder enforces shortest forms, one-item parsing, duplicate-key rejection, RFC 8949 core deterministic key order, and hard limits.
 3. **V1 wire mapper and protocol handler (PR #9):** merged. Maps validated domain values to/from the frozen schema, binds ticket signer IDs and manifest key IDs to MajikKey fingerprints, delegates Majik Signature artifacts to public V2 CBOR parsers, and adds byte-level `(format, protocolVersion, containerVersion)` dispatch without fallback. Set-like algorithm and extension arrays are normalized on write and checked on read.
-4. **JSON normalization and initial conformance corpus (this batch):** adds JSON object/text input and inspection output through the shared typed model and canonical payload builder; strict duplicate-member detection for JSON text; exact built-in profile claims and profile-specific V1 timestamp parity; an exact payload/digest golden vector; and adversarial JSON/CBOR boundary tests. Full per-profile/policy golden coverage remains a Phase 2 exit item.
+4. **JSON normalization and initial conformance corpus (PR #10):** adds JSON object/text input and inspection output through the shared typed model and canonical payload builder; strict duplicate-member detection for JSON text; exact built-in profile claims and profile-specific V1 timestamp parity; an exact payload/digest golden vector; and adversarial JSON/CBOR boundary tests.
+5. **Profile/policy golden-vector matrix (PR #11):** adds fixed SHA3-512 payload-digest vectors for all six built-in profiles; single, limited, and unlimited usage; bearer and both bound-holder acceptance modes; none, explicit, all-of, and threshold staff policies; algorithm ordering; nested extension values and extension ordering; transferable policy; explicit not-before; and authority-context/supersession references.
 
 PRs may be consolidated where that produces a coherent review, but implementation must not alter schema decisions implicitly.
 
@@ -48,7 +49,7 @@ PRs may be consolidated where that produces a coherent review, but implementatio
 - Canonical encoding is byte-for-byte deterministic across supported runtimes.
 - Malformed, non-canonical, duplicate-key, oversized, unknown-version, and trailing-data inputs are rejected before cryptographic verification.
 - V1 parsing and serialization preserve ticket IDs, payload digests, opaque proof bytes, and canonical bytes.
-- Golden vectors cover every built-in profile, usage mode, holder mode, signer-policy form, extension behavior, and optional reference.
+- Golden vectors cover every built-in profile, usage mode, holder mode, signer-policy form, extension behavior, and optional reference. PR #11 supplies fixed SHA3-512 payload-digest oracles for these combinations; the original event-entry vector also retains its exact canonical CBOR payload bytes.
 - JSON normalization and CBOR parsing converge on the same validated domain model and canonical payload bytes.
 - Maintainer-run clean install, typecheck, build, and tests pass. CI is not introduced by this phase.
 
