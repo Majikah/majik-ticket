@@ -21,6 +21,7 @@ import {
 } from "../../src/domain/ticket-document.js";
 import type {
   TicketDocumentData,
+  TicketMetadata,
   FinalizedTicketData,
   EventMetadata,
 } from "../../src/domain/types.js";
@@ -42,7 +43,9 @@ const issuerFingerprint = parseMajikKeyFingerprint(
   encoded(new Uint8Array(32).fill(2)),
 );
 
-const baseData = (): TicketDocumentData<"event-entry"> => ({
+const baseData = <
+  TMetadata extends TicketMetadata = TicketMetadata,
+>(): TicketDocumentData<"event-entry", TMetadata> => ({
   format: "MJKTIX",
   protocolVersion: 1,
   ticketId: parseTicketId("123e4567-e89b-42d3-a456-426614174000"),
@@ -98,9 +101,11 @@ function makeSignatureRecord(fingerprint: string, fill: number): MajikSignatureR
  * bundle for document digest tests. Signature authenticity is outside this
  * value-model test and remains the verifier's responsibility.
  */
+type TestMetadata = EventMetadata<{ readonly label?: string }>;
+
 function finalizedData(
-  metadata?: EventMetadata<{ readonly label?: string }>,
-): FinalizedTicketData<"event-entry", EventMetadata<{ readonly label?: string }>> {
+  metadata?: TestMetadata,
+): FinalizedTicketData<"event-entry", TestMetadata> {
   const authorityRecord = makeSignatureRecord(authorityFingerprint, 1);
   const issuerRecord = makeSignatureRecord(issuerFingerprint, 2);
   const envelope = MajikSignatureEnvelopeV2.fromJSON({
@@ -110,7 +115,7 @@ function finalizedData(
   }).withSeal(authorityFingerprint, "2027-04-01T08:01:00.000Z", HASH_ALGORITHM_ID.SHA3_512);
 
   return {
-    ...baseData(),
+    ...baseData<TestMetadata>(),
     proofs: {
       signatureEnvelope: {
         provider: "@majikah/majik-signature",
