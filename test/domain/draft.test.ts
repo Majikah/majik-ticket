@@ -36,6 +36,7 @@ describe("MajikTicketFactory", () => {
     const draft = factory.createDraft(input());
     expect(draft.ticketId).toBe("01010101-0101-4101-8101-010101010101");
     expect(draft.holderPolicy).toEqual({ mode: "bearer", acceptance: "none" });
+    expect(draft.transferPolicy).toEqual({ mode: "non-transferable" });
     expect(draft.createdAt).toBe("2026-12-22T00:00:00.000Z");
     expect(draft.toSnapshot().ticketId).toBe(draft.ticketId);
     expect(Object.isFrozen(draft.toSnapshot())).toBe(true);
