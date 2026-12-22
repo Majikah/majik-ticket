@@ -14,7 +14,7 @@ Create / configure ticket authority
     Freeze claims and signer policy
               |
               v
-  Event-owner + issuer signatures
+  Ticket-authority + issuer signatures
               |
               v
   Required staff co-signatures
@@ -57,7 +57,7 @@ Not every ticket has holder acceptance, and the signature collection order may v
 
 1. The organizer creates a MajikEvent instance.
 2. MajikEvent creates or loads a dedicated event-scoped signing key through Majik Key. Private material remains within Majik Key's key-management boundary.
-3. The ticket authority defines event identity, event validity, permitted issuer / staff signers, staff roles, signer groups, and the exact algorithm policy.
+3. For EventTicket, the event authority defines event identity and schedule context, permitted issuer / staff signers, staff roles, signer groups, and the exact algorithm policy.
 4. MajikEvent produces or updates an authenticated authority manifest / roster.
 5. The authority public key is provisioned to each offline verifier through an independently trusted setup process. The verifier must not accept a new authority key merely because a ticket contains it.
 
@@ -140,7 +140,7 @@ The verifier independently resolves the authority trust anchor and relevant auth
 - Exact algorithm requirements, including all components of hybrid profiles.
 - Holder binding and required acceptance.
 - Majik Signature envelope seal.
-- Event-owner finalization attestation over the exact sealed envelope.
+- Ticket-authority finalization attestation over the exact sealed envelope.
 - Ticket not-before and mandatory expiry.
 - Profile-specific eligibility and caller context.
 - Available cached revocation / cancellation evidence and its freshness.
