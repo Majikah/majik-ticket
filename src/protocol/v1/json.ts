@@ -533,7 +533,10 @@ export function parseMajikTicketV1JSON(
   // canonical timestamp, UUID, profile, and size checks as binary input.
   buildCanonicalTicketPayloadBytes(data, profiles);
   validateTicketDocumentData(data, profiles, proofs !== undefined);
-  return projectTicketProfile(new MajikTicketDocument(data, undefined, profiles, proofs !== undefined));
+  return projectTicketProfile(
+    new MajikTicketDocument(data, undefined, profiles, proofs !== undefined),
+    profiles,
+  );
 }
 
 function envelopeFromArtifact(

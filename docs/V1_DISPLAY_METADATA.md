@@ -4,6 +4,14 @@ MJKTIX V1 display metadata is an optional, unsigned outer-document map. It is no
 
 The in-memory domain model may contain `MajikMoney`, `Uint8Array`, and the typed `EventImage` union. The JSON inspection form and deterministic CBOR form use explicit representations so parsing never guesses the meaning of an arbitrary string or byte string.
 
+## Immutable metadata replacement
+
+`MajikTicketDocument.withMetadata(metadata)` creates a new immutable document snapshot. The original document remains unchanged, while its ticket payload and complete proof bundle are retained. The method does not re-sign or re-finalize the ticket.
+
+Metadata is copied when a document is constructed. The `metadata` getter and `toData()` return detached metadata snapshots; embedded and custom `Uint8Array` values are copied because JavaScript cannot freeze typed-array elements. Mutating either the caller's original buffer or a buffer returned by a getter cannot modify the document's stored metadata.
+
+The replacement changes the serialized outer document bytes, but not the canonical payload bytes, payload digest, or document digest. The signature envelope and finalization-attestation artifacts remain byte-for-byte identical.
+
 ## MajikMoney
 
 A money value is represented by a text-keyed map with these exact fields:

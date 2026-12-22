@@ -1,3 +1,38 @@
+# Display Metadata and EventMetadata Plan
+
+**Status:** Phase 2 implementation in progress. The type contract and V1 metadata validation/codecs are merged; immutable replacement and digest/proof-invariance coverage are the current batch. Phases 6 and 7 remain planned.
+
+## 0. Implementation checklist
+
+Status key: **Done** = merged; **Current PR** = included in this implementation batch; **Open** = not yet implemented.
+
+| Workstream | Status | Delivery / notes |
+|---|---|---|
+| Display-metadata security boundary and design | Done | Planning baseline, PR #12 |
+| Generic metadata types and propagation through drafts/documents/profiles | Done | PR #14 |
+| Built-in EventMetadata type and custom-field model | Done | PR #14 |
+| Runtime metadata validation and the V1 64 KiB limit | Done | PR #15 |
+| MajikMoney exact minor-unit representation | Done | PR #15 |
+| Image URL, Base64 and CBOR byte-string encoding | Done | PR #15 |
+| JSON inspection representation and bounded Base64 input | Done | PR #15 |
+| Immutable metadata replacement and byte-buffer isolation | Current PR | This batch |
+| Payload/document digest and proof-artifact invariance tests | Current PR | This batch |
+| Independently trusted refresh-origin configuration | Open | Phase 6 |
+| Opt-in safe metadata refresh adapter | Open | Phase 7 |
+
+### Phase 2 delivery record
+
+- [x] Define generic typed metadata and EventMetadata<TCustom> (PR #14).
+- [x] Propagate metadata generics through draft input/snapshot, document data, finalized data and profile projections (PR #14).
+- [x] Validate EventMetadata fields, custom data, reserved serialization tags, bounds and the fixed 64 KiB metadata ceiling (PR #15).
+- [x] Integrate exact MajikMoney minor-unit/currency conversion (PR #15).
+- [x] Add event-image URL/Base64/binary forms and generic Uint8Array support (PR #15).
+- [x] Add strict JSON and deterministic CBOR metadata round trips (PR #15).
+- [ ] Snapshot caller-owned metadata bytes, return detached byte-array views, and provide immutable metadata replacement (current PR).
+- [ ] Prove payload bytes, payload digest, document digest, envelope bytes, and finalization-attestation bytes remain unchanged after replacement (current PR).
+- [ ] Close Phase 2 after maintainer review and local typecheck/test validation.
+
+
 **Status:** Phase 2 implementation in progress. The type contract and V1 metadata validation/codecs are merged; immutable replacement and digest/proof-invariance coverage are the current batch. Phases 6 and 7 remain planned.
 
 ## 0. Implementation checklist
