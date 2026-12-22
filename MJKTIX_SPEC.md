@@ -7,7 +7,7 @@
 **Proposed current protocol:** MJKTIX V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 implementation candidate. The V1 logical schema, deterministic-CBOR codec, binary mapper/dispatcher, JSON normalization, profile/policy payload-digest matrix, and typed display-metadata implementation are delivered. Portable fixed-byte CBOR vectors supplement the canonical payload vectors. The package currently declares Node.js `>=22.12.0`; cross-runtime parity beyond that declared runtime and maintainer-run validation remain open. Cryptographic issuance and verification are later-phase work. Do not claim full MJKTIX V1 conformance until the specification is frozen and the complete conformance suite passes.
+**Status:** Phase 2 V1 implementation candidate delivered and maintainer-validated on the currently declared Node.js `>=22.12.0` runtime. The logical schema, deterministic-CBOR codec, binary mapper/dispatcher, JSON normalization, profile/policy payload-digest matrix, typed display metadata, immutable replacement, and portable fixed-byte vectors are implemented. No additional JavaScript runtimes are declared or claimed. Cryptographic issuance and verification remain Phase 3/4 work. Do not claim full MJKTIX V1 conformance until the specification is frozen and the complete conformance suite passes.
 
 ## 1. Purpose and scope
 
