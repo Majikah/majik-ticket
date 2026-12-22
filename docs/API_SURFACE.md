@@ -1,6 +1,6 @@
 # MajikTicket API Surface
 
-**Status:** Phase 1 contracts and Phase 2 V1 document implementation candidate are delivered. PR #20 adds the V1 multi-party issuance coordinator and Majik Signature V2 envelope finalization. The currently declared runtime remains Node.js `>=22.12.0`; no additional JavaScript runtime is claimed. Consumer-side verification and the concrete authority trust/key lifecycle remain separate phases.
+**Status:** Phase 1 contracts, Phase 2 MJKTIX V1 document handling, and Phase 3 multi-party issuance are delivered. Phase 4's consumer-side V1 verification implementation is included in the current review PR and awaits maintainer validation. The currently declared runtime remains Node.js `>=22.12.0`; no additional JavaScript runtime is claimed. Concrete root trust, manifest/key lifecycle, and durable redemption remain separate responsibilities.
 
 ## 1. Root orchestrator
 
@@ -32,7 +32,9 @@ Built-in profile data is typed and validated through `TicketProfileRegistry`. Ev
 
 The implementation exports `MajikTicketFactory`, `MajikTicketIssuer`, `MajikTicketIssuanceSnapshotFactory`, and `MajikTicketIssuanceCoordinator`, as well as the Phase 4 verifier and Phase 5 redeemer service contracts. `MajikTicketIssuanceCoordinator` implements `TicketIssuerPort` and owns V1 pending-proof collection, finalization, envelope sealing, and authority attestation.
 
-The narrow infrastructure ports include `TicketAuthorityProvider`, `SignerProvider`, `TrustResolver`, `AuthorityContextResolver`, `AuthoritySignerRosterResolver`, `HolderSignerResolver`, `ClockProvider`, and `RedemptionStore`. MajikTicket accepts public-key descriptors separately from trust configuration. Private-key material is not part of any ticket or provider result.
+The narrow infrastructure ports include `TicketAuthorityProvider`, `SignerProvider`, `TrustResolver`, `AuthorityContextResolver`, `AuthoritySignerRosterResolver`, `HolderSignerResolver`, `TicketStatusResolver`, `TicketEligibilityEvaluator`, `ClockProvider`, and `RedemptionStore`. `MajikTicketVerificationService` rebuilds the canonical V1 payload, verifies each Majik Signature V2 record against independently resolved public keys, verifies the envelope seal and authority finalization attestation, then evaluates time, status, authority context, holder binding, and caller eligibility. MajikTicket accepts public-key descriptors separately from trust configuration. Private-key material is not part of any ticket or provider result.
+
+The roster, status, and authority-context resolvers are trust-bearing adapters: the host must authenticate manifests / revision chains / status evidence against independently provisioned trust and return explicit stale, missing, forked, or invalid outcomes. The core verifier performs no network requests. See [Offline verification integration](OFFLINE_VERIFICATION.md) and [Phase 4 plan](PHASE_4_PLAN.md).
 
 ## 4. Identity and algorithm agility
 

@@ -132,24 +132,25 @@ A scanner first treats the input as untrusted bytes. Parsing checks format and s
 
 ## 8. Verification
 
-The verifier independently resolves the authority trust anchor and relevant authority roster / manifest. It then checks:
-- Container and protocol version.
-- Bounded deterministic-CBOR structure and schema.
-- Event identity and trusted authority key.
-- Mandatory authority signature.
-- Mandatory issuer signature and issuer authorization.
-- Required staff signatures and signer uniqueness.
-- Exact algorithm requirements, including all components of hybrid profiles.
-- Holder binding and required acceptance.
-- Majik Signature envelope seal.
-- Ticket-authority finalization attestation over the exact sealed envelope.
-- Ticket not-before and mandatory expiry.
-- Profile-specific eligibility and caller context.
-- Available cached revocation / cancellation evidence and its freshness.
+The consumer verifier is `MajikTicketVerificationService`, composed behind `MajikTicketVerifier`. A parsed `MajikTicketDocument` remains unverified until the verifier completes the full process. The SDK does not fetch trust or event state; the host supplies local resolvers.
 
-The verifier returns structured results. It must distinguish malformed, untrusted, invalidly signed, policy-incomplete, not-yet-valid, expired, revoked, and otherwise ineligible tickets.
+The Phase 4 verifier then checks:
+- Exact `MJKTIX` V1 dispatch and finalized proof-bundle structure.
+- Rebuilt canonical payload bytes and their SHA3-512 digest.
+- Independently trusted authority identity and the exact authenticated roster version / digest pinned by the ticket.
+- Mandatory authority and issuer signatures, plus every policy-required staff signature.
+- Role / purpose separation, distinct signer and key identities, and the exact algorithm set (including all hybrid components).
+- Majik Signature V2 issuer-policy integrity and envelope seal.
+- The separate authority finalization attestation over the exact sealed envelope.
+- Optional / required holder acceptance and the authenticated presenting-holder fingerprint for bound-holder tickets.
+- Signed issuance, not-before, and mandatory expiry times under an injected clock and bounded skew policy.
+- Current authenticated ticket status / revocation evidence.
+- Current authority-context revision, including stale, missing, incomplete, forked, and invalid chain states.
+- Profile and caller-context eligibility through an injected `TicketEligibilityEvaluator` where required.
 
-A valid cryptographic verification does not establish that the ticket has unused redemption allowance.
+The verifier returns structured outcomes: valid, invalid, ineligible, not-yet-valid, expired, revoked, untrusted, policy-incomplete, or indeterminate. Stale or missing trust/status/context data never becomes a pass. The verifier does not claim to establish unused redemption allowance.
+
+The host must authenticate roster manifests, status/revocation records, holder identity, and authority-context revision chains; the current Phase 4 SDK enforces those adapter contracts and recomputes the roster digest but does not implement a concrete root-trust or key-transition system.
 
 ## 9. Redemption and local usage state
 

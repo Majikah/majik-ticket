@@ -19,8 +19,6 @@ import {
   parseSignerId,
 } from "../identity/ids.js";
 import type { AuthorityId, SignerId } from "../identity/ids.js";
-import { encodeDeterministicCbor } from "../cbor/deterministic-cbor.js";
-import type { DeterministicCborValue } from "../cbor/deterministic-cbor.js";
 import { MajikTicketDraft } from "../domain/draft.js";
 import type {
   FinalizedTicketData,
@@ -67,6 +65,7 @@ import {
 import { majikTicketSignatureContentType } from "../domain/signature-content-type.js";
 import { validateMajikTicketV1ProofBundle } from "../protocol/v1/wire.js";
 import { assertCanonicalUtcTimestamp } from "../validation/common.js";
+import { buildFinalizationAttestationBytes } from "./finalization-attestation.js";
 
 interface ResolvedSigner {
   readonly identity: TicketSignerIdentity;
@@ -182,21 +181,6 @@ function freezeAuthorityRoster(roster: AuthoritySignerRosterSnapshot): Authority
       signerIds: Object.freeze([...group.signerIds]),
     }))),
   });
-}
-
-function digestToCbor(digest: MajikHash): DeterministicCborValue {
-  const json = digest.toCBOR();
-  return new Map<string, DeterministicCborValue>([
-    ["alg", json.alg],
-    ["hash", Uint8Array.from(json.hash)],
-  ]);
-}
-
-function concatBytes(prefix: Uint8Array, body: Uint8Array): Uint8Array {
-  const result = new Uint8Array(prefix.byteLength + body.byteLength);
-  result.set(prefix, 0);
-  result.set(body, prefix.byteLength);
-  return result;
 }
 
 function purposeForRole(role: TicketSignerRole): Exclude<TicketSignaturePurpose, "finalization-attestation"> {
@@ -1077,36 +1061,15 @@ export class MajikTicketIssuanceCoordinator implements TicketIssuerPort {
     sealTimestamp: string,
     sealedBy: string,
   ): Uint8Array {
-    const proofValues = [...references]
-      .sort((a, b) => compareText(a.signerId, b.signerId))
-      .map((entry) => new Map<number, DeterministicCborValue>([
-        [0, entry.signerId],
-        [1, entry.keyId],
-        [2, entry.keyFingerprint],
-        [3, entry.role],
-        [4, entry.purpose],
-        [5, [...entry.algorithms].sort(compareText)],
-      ]));
-    const body = encodeDeterministicCbor(new Map<number, DeterministicCborValue>([
-      [0, "MJKTIX-FINALIZATION-ATTESTATION"],
-      [1, 1],
-      [2, 1],
-      [3, 1],
-      [4, snapshot.ticketId],
-      [5, digestToCbor(snapshot.payloadDigest)],
-      [6, digestToCbor(envelopeDigest)],
-      [7, digestToCbor(sealDigest)],
-      [8, snapshot.authorityId],
-      [9, snapshot.issuerId],
-      [10, roster.version],
-      [11, digestToCbor(roster.digest)],
-      [12, [...snapshot.signingPolicy.requiredAlgorithms].sort(compareText)],
-      [13, proofValues],
-      [14, snapshot.expiresAt],
-      [15, sealTimestamp],
-      [16, sealedBy],
-    ]));
-    const domain = new TextEncoder().encode("MajikTicket/MJKTIX/V1/finalization-attestation\0");
-    return concatBytes(domain, body);
+    return buildFinalizationAttestationBytes({
+      ticket: snapshot.toDocumentData(),
+      payloadDigest: snapshot.payloadDigest,
+      roster,
+      envelopeDigest,
+      sealDigest,
+      references,
+      sealTimestamp,
+      sealedBy,
+    });
   }
 }

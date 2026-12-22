@@ -132,6 +132,67 @@ class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
   }
 }
 
+
+/**
+ * Build the canonical V1 signer-purpose transcript for either issuance or
+ * consumer-side verification. The immutable transcript format is shared so
+ * the verifier never reimplements or weakens issuer-side domain separation.
+ */
+export function createTicketSignatureTranscript(
+  data: TicketDocumentData,
+  payloadDigest: TicketDigest,
+  purpose: TicketIssuanceSignaturePurpose,
+  signer?: TicketSignerIdentity,
+): TicketSignatureTranscript {
+  let role: TicketSignerRole;
+  let signerId: SignerId;
+  let keyId: AuthorityKeyId;
+
+  if (purpose === "ticket-authority") {
+    role = "authority";
+    signerId = data.signingPolicy.authoritySignerId;
+    keyId = data.signingPolicy.authorityKeyId;
+  } else if (purpose === "ticket-issuer") {
+    role = "issuer";
+    signerId = data.signingPolicy.issuerSignerId;
+    keyId = data.signingPolicy.issuerKeyId;
+  } else if (purpose === "staff-cosign" || purpose === "holder-acceptance") {
+    if (!signer) throw new TypeError("An authenticated signer descriptor is required for staff or holder transcripts.");
+    role = purpose === "staff-cosign" ? "staff" : "holder";
+    if (signer.role !== role) throw new TypeError("Signer role does not match the requested transcript purpose.");
+    signerId = signer.signerId;
+    keyId = signer.keyId;
+  } else {
+    throw new TypeError("Finalization attestation uses its separate transcript builder.");
+  }
+
+  const algorithms = [...data.signingPolicy.requiredAlgorithms].sort(compareUtf8);
+  const encoded = encodeDeterministicCbor(new Map<number, DeterministicCborValue>([
+    [0, SIGNATURE_TRANSCRIPT_SCHEMA],
+    [1, SIGNATURE_TRANSCRIPT_VERSION],
+    [2, 1],
+    [3, 1],
+    [4, data.ticketId],
+    [5, digestToCbor(payloadDigest)],
+    [6, purpose],
+    [7, role],
+    [8, signerId],
+    [9, keyId],
+    [10, algorithms],
+  ]));
+
+  return new ImmutableTicketSignatureTranscript({
+    ticketId: data.ticketId,
+    payloadDigest,
+    purpose,
+    role,
+    signerId,
+    keyId,
+    requiredAlgorithms: algorithms,
+    bytes: concatBytes(SIGNATURE_TRANSCRIPT_DOMAIN, encoded),
+  });
+}
+
 /**
  * Immutable V1 issuance input captured before signature collection.
  *
@@ -194,53 +255,12 @@ export class MajikTicketIssuanceSnapshot<
     purpose: TicketIssuanceSignaturePurpose,
     signer?: TicketSignerIdentity,
   ): TicketSignatureTranscript {
-    let role: TicketSignerRole;
-    let signerId: SignerId;
-    let keyId: AuthorityKeyId;
-
-    if (purpose === "ticket-authority") {
-      role = "authority";
-      signerId = this.#data.signingPolicy.authoritySignerId;
-      keyId = this.#data.signingPolicy.authorityKeyId;
-    } else if (purpose === "ticket-issuer") {
-      role = "issuer";
-      signerId = this.#data.signingPolicy.issuerSignerId;
-      keyId = this.#data.signingPolicy.issuerKeyId;
-    } else if (purpose === "staff-cosign" || purpose === "holder-acceptance") {
-      if (!signer) throw new TypeError("An authenticated signer descriptor is required for staff or holder transcripts.");
-      role = purpose === "staff-cosign" ? "staff" : "holder";
-      if (signer.role !== role) throw new TypeError("Signer role does not match the requested transcript purpose.");
-      signerId = signer.signerId;
-      keyId = signer.keyId;
-    } else {
-      throw new TypeError("Finalization attestation uses its separate transcript builder.");
-    }
-
-    const algorithms = [...this.#data.signingPolicy.requiredAlgorithms].sort(compareUtf8);
-    const encoded = encodeDeterministicCbor(new Map<number, DeterministicCborValue>([
-      [0, SIGNATURE_TRANSCRIPT_SCHEMA],
-      [1, SIGNATURE_TRANSCRIPT_VERSION],
-      [2, 1],
-      [3, 1],
-      [4, this.#data.ticketId],
-      [5, digestToCbor(this.#payloadDigest)],
-      [6, purpose],
-      [7, role],
-      [8, signerId],
-      [9, keyId],
-      [10, algorithms],
-    ]));
-
-    return new ImmutableTicketSignatureTranscript({
-      ticketId: this.#data.ticketId,
-      payloadDigest: this.#payloadDigest,
+    return createTicketSignatureTranscript(
+      this.#data,
+      this.#payloadDigest,
       purpose,
-      role,
-      signerId,
-      keyId,
-      requiredAlgorithms: algorithms,
-      bytes: concatBytes(SIGNATURE_TRANSCRIPT_DOMAIN, encoded),
-    });
+      signer,
+    );
   }
 }
 

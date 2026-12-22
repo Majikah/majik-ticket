@@ -100,27 +100,36 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Create and verify a separate authority-signed finalization attestation over the sealed envelope (PR #20).
 - [ ] Add authenticated key-rotation, delegation, compromise, and retirement procedures plus lifecycle tests (Phase 6).
 
-**Exit:** the V1 issuance coordinator refuses to finalize unless all mandatory authority/issuer proofs and all policy-required staff/holder proofs are present, distinct, and cryptographically valid under the injected trust/roster resolutions. Finalized documents remain unverified for consumers until Phase 4 verification is performed.
+**Exit:** the V1 issuance coordinator refuses to finalize unless all mandatory authority/issuer proofs and all policy-required staff/holder proofs are present, distinct, and cryptographically valid under the injected trust/roster resolutions. Consumer authenticity and eligibility verification is now delivered in Phase 4; durable redemption remains a separate phase.
 
 ## Phase 4 — Offline verification and eligibility evaluation
 
-**Goal:** verify a ticket without a required network connection and return detailed, explainable results.
+**Execution plan:** [Phase 4 plan](docs/PHASE_4_PLAN.md) · [Offline verification integration](docs/OFFLINE_VERIFICATION.md)
 
-- [ ] Implement strict V1 version dispatch.
-- [ ] Resolve authority trust from independently provisioned local trust material.
-- [ ] Verify authority, issuer, and policy-required staff signatures.
-- [ ] Resolve and validate current authority-context revision chains, reporting stale, missing, forked, or invalid update state.
-- [ ] Verify exact algorithm requirements and reject partial / downgraded proofs.
-- [ ] Verify envelope seal and finalization attestation.
-- [ ] Verify holder acceptance and holder-binding rules.
-- [ ] Evaluate not-before and mandatory expiry using an injected clock and explicit skew policy.
-- [ ] Evaluate event, profile, gate, venue, route, and caller-supplied context.
-- [ ] Evaluate cached revocation / status evidence with freshness reporting.
-- [ ] Distinguish valid, expired, not-yet-valid, revoked, untrusted, malformed, and policy-incomplete states.
-- [ ] Keep parsing, signature verification, and redemption authorization separate.
-- [ ] Add offline verification and trust-bundle tests.
+**Status:** implementation delivered in the current Phase 4 review PR; awaiting maintainer typecheck, full test, and build validation.
 
-**Exit:** a verifier establishes authenticity and current eligibility from local ticket and trust data, while reporting unavailable or stale external state.
+**Goal:** verify a finalized MJKTIX V1 ticket without required network access and return explainable authenticity and eligibility results.
+
+- [x] Reuse exact MJKTIX V1 parsing / version dispatch; reject unsupported formats and versions without downgrade.
+- [x] Resolve authority trust independently from ticket-provided keys.
+- [x] Verify authority, issuer, and policy-required staff signatures.
+- [x] Verify optional / required holder acceptance and bound-holder presenter identity through a separate holder resolver.
+- [x] Recompute canonical V1 payload bytes and SHA3-512 digest.
+- [x] Enforce distinct signer, key, fingerprint, role, purpose, and exact algorithm bindings; reject partial or downgraded hybrid proofs.
+- [x] Verify Majik Signature V2 envelope policy integrity and seal.
+- [x] Rebuild and verify the separate authority finalization attestation over the exact sealed envelope.
+- [x] Evaluate signed issuance time, not-before, and mandatory expiry using an injected clock and bounded skew tolerance (default zero, maximum five minutes).
+- [x] Evaluate cached authenticated active / revoked status and expose missing, stale, invalid, and unavailable evidence.
+- [x] Resolve referenced authority context and surface current, stale, missing, incomplete, forked, or invalid states.
+- [x] Expose profile / caller-context eligibility through an injected evaluator.
+- [x] Distinguish valid, invalid, ineligible, expired, not-yet-valid, revoked, untrusted, policy-incomplete, and indeterminate outcomes.
+- [x] Keep parsing, cryptographic verification, eligibility, and stateful redemption separate.
+- [x] Add end-to-end tests for signature verification, tampered claims, time boundaries, revocation freshness, bound holders, authority context, and caller eligibility.
+- [x] Share canonical signer-purpose and finalization-attestation transcript builders between issuance and verification.
+
+**Trust boundary:** the Phase 4 service is offline-capable and performs no network requests. TrustResolver, AuthoritySignerRosterResolver, TicketStatusResolver, HolderSignerResolver, and AuthorityContextResolver are host-supplied trust-bearing adapters. The host must authenticate authority roots, roster / manifest signatures and transitions, status evidence, holder identity, and authority-context revision chains using independently provisioned trust. The SDK validates resolver outputs and recomputes the normalized roster digest, but does not implement the root-trust / key-lifecycle system (Phase 6) or a signed status-feed distribution protocol.
+
+**Exit:** the SDK verifies finalized V1 proofs and current eligibility from ticket plus local trust / status / context data, while returning indeterminate when required evidence is absent, stale, or unavailable. Implementation is present in this branch; merge remains gated on maintainer validation of typecheck, tests, and build.
 
 ## Phase 5 — Durable offline redemption
 

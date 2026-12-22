@@ -42,6 +42,7 @@ MajikTicket does not promise that a copied bearer ticket cannot be presented, th
 5. **Verifier → redemption store:** cryptographic verification is stateless; usage enforcement requires durable state and atomic operations.
 6. **Offline device → synchronization system:** imported trust, revocation, and redemption data may be stale, duplicated, rolled back, or conflicting.
 7. **SDK → cryptographic providers:** Majik Key and Majik Signature contracts and version compatibility must be checked at adapter boundaries.
+8. **Verifier → host trust adapters:** a roster resolver, status resolver, holder resolver, and authority-context resolver return trust-bearing results. The host must authenticate those records against independent local trust; a malicious or incorrect adapter can cause false acceptance.
 
 ## 4. Adversaries and capabilities
 
@@ -107,7 +108,9 @@ See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md) f
 
 ## 7. Offline time and redemption assumptions
 
-A signed timestamp does not make a verifier's wall clock trustworthy. The verifier should accept an injected clock and explicit skew policy, but deployments must protect or monitor device time where ticket expiry matters.
+A signed timestamp does not make a verifier's wall clock trustworthy. The Phase 4 service accepts an injected clock and an explicit skew tolerance capped at five minutes, but deployments must protect or monitor device time where ticket expiry matters. Verification time comes from the injected ClockProvider rather than a per-request timestamp.
+
+The core verifier itself performs no network requests. That does not make arbitrary resolver implementations offline or trustworthy: deployments must back authority, roster, status, holder, and authority-context resolvers with locally provisioned and authenticated data. Missing or expired status evidence is indeterminate; it is never interpreted as active. A valid result still does not establish that the ticket has not already been redeemed.
 
 A local redemption ledger can enforce one-time and limited use within its own storage boundary. Two offline scanners with separate stores can both accept the same copied ticket. The product must not describe this as globally single-use. Pre-allocated quotas or shared local state reduce this risk but introduce operational and recovery requirements.
 

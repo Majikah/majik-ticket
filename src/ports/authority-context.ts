@@ -16,6 +16,7 @@ export type AuthorityContextResolution =
   | { readonly status: "stale"; readonly snapshot: AuthorityContextSnapshot }
   | { readonly status: "missing"; readonly reason: string }
   | { readonly status: "incomplete"; readonly reason: string; readonly missingRevisions: readonly number[] }
+  | { readonly status: "forked"; readonly reason: string }
   | { readonly status: "invalid"; readonly reason: string };
 
 /** Provider port implemented by the owning domain (MajikEvent for event context). */

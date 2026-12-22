@@ -280,6 +280,31 @@ An event schedule update does not modify a ticket's `validity.expiresAt` or any 
 A future ticket-scoped amendment facility may allow narrowly allow-listed changes such as an expiry extension. Such an amendment MUST be a separate signed document that references the exact base-ticket digest, ticket ID, monotonic amendment sequence, and previous-amendment digest. The original ticket bytes and proof bundle remain unchanged. Its signer policy, allowable fields, effective-time rules, digest-chain validation, and interaction with Majik Signature archival / expiration semantics are deferred to the owning authority-context / amendment phase. Until that work is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket. No amendment may silently increase usage allowance, change holder binding, or broaden the entitlement. Until that facility is specified and implemented, ticket-level changes requiring new claims or validity beyond the original expiry use a replacement ticket.
 
 A cancellation is a distinct authority-status update. It MUST NOT be represented as a schedule amendment or in-place ticket mutation.
+
+### 7.9 Consumer verification and offline eligibility
+
+A consumer MUST NOT treat successful parsing, document construction, a structurally complete proof bundle, or a valid envelope seal as successful ticket verification.
+
+A conforming MJKTIX V1 consumer verifier MUST:
+
+- Reconstruct the exact canonical V1 ticket payload from the normalized document and registered profile schema and compute the specified SHA3-512 payload digest.
+- Resolve the authority independently of keys or identity claims embedded in the ticket.
+- Resolve the exact authority roster version and digest pinned by the ticket from authenticated trust data.
+- Verify the mandatory authority and issuer signatures and every staff signature required by the frozen policy.
+- Enforce distinct signer IDs, key IDs, and key fingerprints, signer role / purpose binding, and the exact authority-selected algorithm set for every record.
+- Verify holder acceptance when present and enforce bearer / bound-holder policy. A bound-holder presentation additionally requires an authenticated presenter identity.
+- Verify the Majik Signature V2 envelope policy commitment and seal.
+- Rebuild and verify the separate authority-signed finalization attestation over the exact sealed envelope and ticket context.
+- Evaluate signed issuance time, optional not-before, and mandatory absolute expiry using a trusted verifier clock and explicit bounded skew policy.
+- Apply current authenticated ticket status / revocation evidence and disclose its freshness.
+- Resolve any ticket-pinned authority context and evaluate profile / caller eligibility when required.
+- Preserve a distinct outcome for invalid, ineligible, untrusted, policy-incomplete, revoked, expired, not-yet-valid, and indeterminate state.
+
+A missing or stale roster, status record, authority context, holder identity, or required profile decision MUST NOT be treated as a successful verification. A verifier that cannot establish a required predicate MUST return an indeterminate / non-eligible result.
+
+The core SDK verifier may use injected resolver ports and perform no network access. Each resolver is a trust boundary: its host MUST authenticate roster signatures and key transitions, ticket status / revocation evidence, holder identity, and authority-context predecessor chains against trust provisioned independently of the presented ticket. Resolver output marked authenticated is an assertion by that host integration; the verifier MUST still validate its schema, bounds, ticket bindings, and canonical roster digest.
+
+Verification MUST remain separate from redemption. A valid result establishes authenticity and eligibility at the verification instant; it MUST NOT imply that a single-use or limited-use ticket has not already been consumed.
 ## 8. JSON representation
 
 JSON is a secondary authoring and inspection form. It may be used for unsigned drafts, diagnostic output, and tooling interoperability, but it is not the normative `.mjktix` file.

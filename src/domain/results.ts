@@ -24,6 +24,7 @@ export interface ValidTicketVerificationResult {
 export interface FailedTicketVerificationResult {
   readonly status:
     | "invalid"
+    | "ineligible"
     | "expired"
     | "not-yet-valid"
     | "revoked"

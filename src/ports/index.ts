@@ -6,3 +6,5 @@ export * from "./trust.js";
 export * from "./redemption-store.js";
 export * from "./authority-manifest.js";
 export * from "./holder-signer.js";
+export * from "./ticket-status.js";
+export * from "./eligibility.js";
