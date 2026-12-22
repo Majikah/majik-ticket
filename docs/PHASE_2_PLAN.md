@@ -1,12 +1,12 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** V1 wire-contract PR #6, deterministic-CBOR PR #7, MajikKey fingerprint binding PR #8, V1 wire mapper/strict dispatcher PR #9, and JSON normalization/initial conformance PR #10 are merged. PR #11 adds fixed SHA3-512 payload-digest vectors across all built-in profiles and the principal policy/optional-field variants. Cross-runtime deterministic-byte parity and maintainer validation remain Phase 2 exit gates.  
+**Status:** PRs #6–#11 are merged. PR #11 adds fixed SHA3-512 payload-digest vectors across all built-in profiles and the principal policy/optional-field variants. Cross-runtime deterministic-byte parity, maintainer validation, and the typed display-metadata work in [Display Metadata and EventMetadata](DISPLAY_METADATA_PLAN.md) remain Phase 2 exit gates.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
 **Goal:** freeze one interoperable V1 logical payload and binary representation, then establish a reproducible conformance baseline before advancing to cryptographic issuance.
 
 ## 1. Scope
 
-Phase 2 owns the immutable V1 document boundary:
+Phase 2 owns the fixed V1 container and immutable authenticated-payload boundary, including the separately mutable/replaceable unsigned display-metadata projection:
 
 - Exact outer document, payload, proof-reference, and profile-data wire schemas.
 - Independent protocol, container, payload-schema, and profile versions.
@@ -15,6 +15,7 @@ Phase 2 owns the immutable V1 document boundary:
 - Hard parser ceilings, strict version dispatch, and malformed-input rejection.
 - JSON normalization through the same typed model and canonical payload builder, with exact built-in profile-claim schemas and timestamp parity.
 - Golden vectors and conformance tests for encoding, parsing, and round-trips.
+- Typed, generic display-metadata contracts and their bounded JSON/CBOR representation, kept outside every signed transcript.
 
 Cryptographic issuance, proof collection, signature verification, authority manifest verification, revocation, persistent redemption, and operational CLI workflows remain outside Phase 2. No CI/workflow files are added.
 
@@ -33,7 +34,16 @@ The Phase 1 model is a domain/API contract, not a frozen wire DTO. The codec and
 
 Any public TypeScript model changes must be explicit, validated, tested, and documented in their implementation diff.
 
-## 3. Implementation sequence
+## 3. Display metadata contract
+
+The outer V1 `metadata` field is already outside `payload`. The V1 payload digest and document digest both exclude it. The next metadata work must preserve that boundary while replacing the current JSON-only, untyped record with typed generic projections. See [Display Metadata and EventMetadata](DISPLAY_METADATA_PLAN.md) for the proposed TypeScript contract, serialization rules, image limits, refresh trust model, and implementation checklist.
+
+The metadata model must include a generic `TicketMetadata<TCustom>` / `EventMetadata<TCustom>` shape, required event `name` and `startsAt`, optional venue, price, image, color, public website, display reference, and refresh-source URL. `@thezelijah/majik-money` supplies the price value and its exact minor-unit JSON representation. Embedded image bytes remain subject to the existing V1 outer-metadata and document ceilings; larger assets use a URL rather than silently increasing protocol limits.
+
+Metadata-only replacement must create a new immutable document snapshot, preserve the exact authenticated payload and proof bundle, and leave canonical payload bytes and both V1 digest values unchanged. No parse, verification, or redemption operation may perform a network fetch. The optional refresh operation is planned separately and may use a URL only after independent authority/trust configuration approves that origin.
+
+
+## 4. Implementation sequence
 
 1. **Wire-contract freeze (PR #6):** merged; the normative V1 schema, fixed map keys, canonical transcripts, UUID/hash/timestamp mapping, proof boundary, and parser limits are specified.
 2. **Deterministic-CBOR core (PR #7):** merged; the restricted encoder/decoder enforces shortest forms, one-item parsing, duplicate-key rejection, RFC 8949 core deterministic key order, and hard limits.
@@ -41,9 +51,11 @@ Any public TypeScript model changes must be explicit, validated, tested, and doc
 4. **JSON normalization and initial conformance corpus (PR #10):** adds JSON object/text input and inspection output through the shared typed model and canonical payload builder; strict duplicate-member detection for JSON text; exact built-in profile claims and profile-specific V1 timestamp parity; an exact payload/digest golden vector; and adversarial JSON/CBOR boundary tests.
 5. **Profile/policy golden-vector matrix (PR #11):** adds fixed SHA3-512 payload-digest vectors for all six built-in profiles; single, limited, and unlimited usage; bearer and both bound-holder acceptance modes; none, explicit, all-of, and threshold staff policies; algorithm ordering; nested extension values and extension ordering; transferable policy; explicit not-before; and authority-context/supersession references.
 
+6. **Typed display metadata:** define generic ticket/event metadata, preserve the unsigned outer-document boundary, serialize MajikMoney without floating-point conversion, support bounded image data, and add metadata-only update invariance tests. This work must not silently raise the existing V1 metadata/document limits.
+
 PRs may be consolidated where that produces a coherent review, but implementation must not alter schema decisions implicitly.
 
-## 4. Phase 2 exit criteria
+## 5. Phase 2 exit criteria
 
 - Every V1 map key, field type, default, omission rule, algorithm identifier, timestamp, and UUID mapping is unambiguous.
 - Canonical encoding is byte-for-byte deterministic across supported runtimes.
@@ -51,13 +63,15 @@ PRs may be consolidated where that produces a coherent review, but implementatio
 - V1 parsing and serialization preserve ticket IDs, payload digests, opaque proof bytes, and canonical bytes.
 - Golden vectors cover every built-in profile, usage mode, holder mode, signer-policy form, extension behavior, and optional reference. PR #11 supplies fixed SHA3-512 payload-digest oracles for these combinations; the original event-entry vector also retains its exact canonical CBOR payload bytes.
 - JSON normalization and CBOR parsing converge on the same validated domain model and canonical payload bytes.
+- Typed metadata round-trips through JSON/CBOR within V1 limits; changing metadata alone leaves the canonical payload, payload digest, document digest, and proof material unchanged.
 - Maintainer-run clean install, typecheck, build, and tests pass. CI is not introduced by this phase.
 
-## 5. Deferred work
+## 6. Deferred work
 
 - Majik Key signing orchestration, proof collection, signature expiry, envelope policy construction, and finalization-attestation transcript: Phase 3.
 - Trust-anchor provisioning, cryptographic signature verification, holder proof-of-possession, authority-context evaluation, and eligibility: Phase 4.
 - Redemption receipts, durable stores, concurrency, quotas, and synchronization: Phase 5.
-- Authority manifests, key transitions, signer-roster record format, revocation/cancellation, and freshness distribution: Phase 6.
+- Authority manifests, key transitions, signer-roster record format, revocation/cancellation, freshness distribution, and trusted metadata-refresh origin binding: Phase 6.
+- An opt-in metadata refresh provider with network safeguards and local-cache fallback: Phase 7.
 - QR/NFC transport, operational CLI commands, fuzz infrastructure, and release hardening: Phase 7.
 - Media-type registration and stable public interoperability commitments: Phase 8.

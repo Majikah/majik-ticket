@@ -53,7 +53,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 ## Phase 2 — MJKTIX V1 schema and deterministic CBOR
 
 **Goal:** freeze the V1 logical payload and implement strict, deterministic binary serialization.  
-**Status:** V1 implementation candidate delivered through PR #11. Cross-runtime deterministic-byte parity and maintainer-run validation remain before Phase 2 exit. See [Phase 2 execution plan](docs/PHASE_2_PLAN.md).
+**Status:** V1 implementation candidate delivered through PR #11. Cross-runtime deterministic-byte parity, maintainer-run validation, and the typed display-metadata work tracked in [Phase 2 execution plan](docs/PHASE_2_PLAN.md) remain before Phase 2 exit.
 
 - [x] Resolve the V1 field and version model against the delivered Phase 1 domain contracts.
 - [x] Define the top-level document, authenticated payload, proof map, and display-only metadata boundary.
@@ -70,6 +70,11 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Add positive and negative protocol tests plus the per-profile/policy payload-digest golden-vector matrix.
 - [ ] Confirm byte-for-byte deterministic output across supported runtimes.
 - [x] Implement MJKTIX parse/serialize APIs through the V1 protocol handler.
+- [ ] Define generic typed ticket display metadata and the built-in `EventMetadata<TCustom>` contract.
+- [ ] Integrate `@thezelijah/majik-money` with exact minor-unit metadata serialization.
+- [ ] Support bounded inline image bytes in outer metadata and Base64 JSON inspection without changing signed payload semantics.
+- [ ] Add metadata-only update semantics that produce a new immutable document snapshot while preserving payload/proofs.
+- [ ] Prove metadata changes leave canonical payload bytes, payload/document digests, and signature proof material unchanged.
 - [ ] Define versioned external authority-context update and ticket-amendment records in their owning phase.
 
 **Exit:** a V1 ticket document round-trips to one canonical CBOR representation and passes malformed-input and conformance suites.
@@ -142,6 +147,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Define signed revocation, cancellation, and authority-context update records.
 - [ ] Decide whether a later protocol version supports separately signed, allow-listed ticket expiry amendments or requires replacement tickets when expiry is exceeded.
 - [ ] Define freshness and stale-state policy for offline verifiers.
+- [ ] Bind trusted metadata-refresh origins to independently authenticated authority configuration; never trust the unsigned ticket URL by itself.
 - [ ] Define redemption-ledger export, merge, deduplication, and conflict handling.
 - [ ] Add optional local-network and cloud synchronization adapters without making them core dependencies.
 - [ ] Define audit and privacy-retention behavior.
@@ -156,6 +162,8 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Implement safe key-handle / provider selection.
 - [ ] Implement structured JSON output and stable exit codes.
 - [ ] Add import / export and diagnostics for local trust and redemption ledgers.
+- [ ] Implement an opt-in metadata-refresh provider with HTTPS, redirect, destination, timeout, content-type, and response-size restrictions.
+- [ ] Preserve cached local metadata when an external refresh fails or is rejected; keep refresh separate from parse, verify, and redeem.
 - [ ] Add fuzzing and malformed-CBOR suites.
 - [ ] Add signer substitution, downgrade, expiry, replay, and stale-revocation suites.
 - [ ] Add event, queue, boarding, reservation, and claim profile tests.
