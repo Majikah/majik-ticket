@@ -1,7 +1,8 @@
-import type { TicketDraftSnapshot, TicketProfileId } from "./types.js";
+import type { TicketDraftSnapshot } from "./types.js";
 import { deepFreeze } from "../validation/common.js";
 import { validateTicketDraftSnapshot } from "../validation/ticket.js";
 import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "../profiles/registry.js";
+import { TicketProfileId } from "./profiles.js";
 
 /**
  * Validated unsigned issuance request. It has no proof bundle and cannot be
