@@ -1,6 +1,6 @@
 import { assertTicketDigest } from "../identity/digests.js";
 import { MAJIK_TICKET_ERROR, MajikTicketValidationError } from "../errors/errors.js";
-import { parseAuthorityId, parseIssuerId, parseTicketId } from "../identity/ids.js";
+import { parseAuthorityId, parseIssuerId, parseMajikKeyFingerprint, parseTicketId } from "../identity/ids.js";
 import type {
   AuthorityContextReference,
   FinalizedTicketData,
@@ -26,7 +26,7 @@ import {
 
 /** Application-level limits; these are not normative MJKTIX wire limits. */
 export const DEFAULT_TICKET_VALIDATION_LIMITS = Object.freeze({
-  maxExtensions: 32,
+  maxExtensions: 64,
   maxExtensionNameLength: 128,
   maxExtensionNamespaceLength: 128,
   maxMetadataEntries: 64,
@@ -342,12 +342,11 @@ function validateOpaqueArtifact(value: unknown, field: string): void {
   if (
     !isPlainRecord(value) ||
     value.provider !== "@majikah/majik-signature" ||
-    !Number.isSafeInteger(value.version) ||
-    (value.version as number) <= 0 ||
+    value.version !== 2 ||
     !Object.prototype.hasOwnProperty.call(value, "value")
   ) {
     throw new MajikTicketValidationError(
-      `${field} must be an opaque Majik Signature artifact.`,
+      `${field} must be an opaque Majik Signature V2 artifact.`,
       field,
       MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
     );
@@ -355,9 +354,8 @@ function validateOpaqueArtifact(value: unknown, field: string): void {
 }
 
 /**
- * Validate the Phase 1 proof-bundle structure. This checks role separation,
- * required signer references, and the exact algorithm set; it does not verify
- * cryptographic evidence, envelope seals, or finalization attestations.
+ * Validate the structural V2 proof bundle and all ticket-to-key identity
+ * bindings. This does not perform cryptographic signature verification.
  */
 export function validateTicketProofBundle(
   value: unknown,
@@ -371,10 +369,12 @@ export function validateTicketProofBundle(
       MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
     );
   }
+
   const expectedAlgorithms = [...policy.requiredAlgorithms].sort();
   validateOpaqueArtifact(value.signatureEnvelope, "proofs.signatureEnvelope");
   validateOpaqueArtifact(value.envelopeSeal, "proofs.envelopeSeal");
   validateOpaqueArtifact(value.finalizationAttestation, "proofs.finalizationAttestation");
+
   const attestationSigner = value.finalizationAttestationSigner;
   if (
     !isPlainRecord(attestationSigner) ||
@@ -388,9 +388,18 @@ export function validateTicketProofBundle(
       MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION,
     );
   }
-  const attestationAlgorithms = attestationSigner.algorithms;
+
+  const attestationFingerprint = parseMajikKeyFingerprint(
+    attestationSigner.keyFingerprint,
+    "proofs.finalizationAttestationSigner.keyFingerprint",
+  );
+  const attestationAlgorithms: string[] = [];
+  for (const algorithm of attestationSigner.algorithms) {
+    assertNonEmptyString(algorithm, "proofs.finalizationAttestationSigner.algorithms", 128);
+    attestationAlgorithms.push(algorithm);
+  }
   if (
-    attestationAlgorithms.length !== policy.requiredAlgorithms.length ||
+    attestationAlgorithms.length !== expectedAlgorithms.length ||
     new Set(attestationAlgorithms).size !== attestationAlgorithms.length ||
     [...attestationAlgorithms].sort().some(
       (algorithm, index) => algorithm !== expectedAlgorithms[index],
@@ -403,9 +412,9 @@ export function validateTicketProofBundle(
     );
   }
 
-  if (!Array.isArray(value.signerProofs) || value.signerProofs.length > 64) {
+  if (!Array.isArray(value.signerProofs) || value.signerProofs.length > 128) {
     throw new MajikTicketValidationError(
-      "proofs.signerProofs must be an array of at most 64 entries.",
+      "proofs.signerProofs must be an array of at most 128 entries.",
       "proofs.signerProofs",
       MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED,
     );
@@ -413,27 +422,35 @@ export function validateTicketProofBundle(
 
   const signerIds = new Set<string>();
   const keyIds = new Set<string>();
+  const keyFingerprints = new Set<string>();
   const staffSignerIds = new Set<string>();
+  let authorityFingerprint: string | undefined;
   let authorityFound = false;
   let issuerFound = false;
   let holderFound = false;
 
-  for (let index = 0; index < value.signerProofs.length; index++) {
+  for (let index = 0; index < value.signerProofs.length; index += 1) {
     if (!Object.prototype.hasOwnProperty.call(value.signerProofs, index)) {
       throw new MajikTicketValidationError(
         "proofs.signerProofs must be a dense array.",
         "proofs.signerProofs",
       );
     }
+
     const proof: unknown = value.signerProofs[index];
-    if (!isPlainRecord(proof) || !Array.isArray(proof.algorithms) || proof.algorithms.length === 0) {
+    if (!isPlainRecord(proof) || !Array.isArray(proof.algorithms) || proof.algorithms.length === 0 || proof.algorithms.length > 8) {
       throw new MajikTicketValidationError(
-        "Signer proof reference is malformed.",
+        "Signer proof reference is malformed or exceeds the per-signer algorithm limit.",
         `proofs.signerProofs[${index}]`,
       );
     }
-    assertNonEmptyString(proof.signerId, `proofs.signerProofs[${index}].signerId`, 256);
-    assertNonEmptyString(proof.keyId, `proofs.signerProofs[${index}].keyId`, 256);
+
+    parseSignerId(proof.signerId);
+    parseAuthorityKeyId(proof.keyId);
+    const fingerprint = parseMajikKeyFingerprint(
+      proof.keyFingerprint,
+      `proofs.signerProofs[${index}].keyFingerprint`,
+    );
     assertNonEmptyString(proof.role, `proofs.signerProofs[${index}].role`, 32);
     assertNonEmptyString(proof.purpose, `proofs.signerProofs[${index}].purpose`, 64);
 
@@ -444,15 +461,16 @@ export function validateTicketProofBundle(
         MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
       );
     }
-    if (keyIds.has(proof.keyId)) {
+    if (keyIds.has(proof.keyId) || keyFingerprints.has(fingerprint)) {
       throw new MajikTicketValidationError(
-        "One key entry cannot satisfy multiple signer roles.",
+        "One authority key entry or MajikKey fingerprint cannot satisfy multiple signer roles.",
         "proofs.signerProofs",
         MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
       );
     }
     signerIds.add(proof.signerId);
     keyIds.add(proof.keyId);
+    keyFingerprints.add(fingerprint);
 
     const expectedPurpose: Readonly<Record<string, string>> = {
       authority: "ticket-authority",
@@ -499,6 +517,7 @@ export function validateTicketProofBundle(
             MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
           );
         }
+        authorityFingerprint = fingerprint;
         authorityFound = true;
         break;
       case "issuer":
@@ -520,6 +539,16 @@ export function validateTicketProofBundle(
         break;
       case "holder":
         holderFound = true;
+        if (
+          holderPolicy.mode !== "bound" ||
+          fingerprint !== holderPolicy.publicKeyFingerprint
+        ) {
+          throw new MajikTicketValidationError(
+            "The holder proof fingerprint must match the bound holder policy.",
+            `proofs.signerProofs[${index}].keyFingerprint`,
+            MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+          );
+        }
         break;
       default:
         throw new MajikTicketValidationError(
@@ -535,6 +564,13 @@ export function validateTicketProofBundle(
       "Finalized tickets require distinct authority and issuer proof references.",
       "proofs.signerProofs",
       MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+    );
+  }
+  if (attestationFingerprint !== authorityFingerprint) {
+    throw new MajikTicketValidationError(
+      "The finalization attestation fingerprint must match the authority-role proof.",
+      "proofs.finalizationAttestationSigner.keyFingerprint",
+      MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION,
     );
   }
 
@@ -556,18 +592,13 @@ export function validateTicketProofBundle(
         MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
       );
     }
-  } else if (
-    policy.staff.mode === "threshold" &&
-    staffSignerIds.size < policy.staff.requiredCount
-  ) {
+  } else if (policy.staff.mode === "threshold" && staffSignerIds.size < policy.staff.requiredCount) {
     throw new MajikTicketValidationError(
       "The proof bundle does not satisfy the required staff-signature threshold.",
       "proofs.signerProofs",
       MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
     );
   } else if (policy.staff.mode === "all-of" && staffSignerIds.size === 0) {
-    // The matching authenticated roster is resolved by verification, but a
-    // zero-proof bundle cannot satisfy any non-empty all-of staff group.
     throw new MajikTicketValidationError(
       "An all-of staff policy requires staff signer proof references.",
       "proofs.signerProofs",
@@ -575,22 +606,27 @@ export function validateTicketProofBundle(
     );
   }
 
-  if (holderPolicy.mode === "bound" && holderPolicy.acceptance === "required") {
-    if (!holderFound) {
-      throw new MajikTicketValidationError(
-        "The holder acceptance proof is required by policy.",
-        "proofs.holderAcceptance",
-        MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
-      );
-    }
+  if (holderPolicy.mode === "bound" && holderPolicy.acceptance === "required" && !holderFound) {
+    throw new MajikTicketValidationError(
+      "The holder acceptance proof is required by policy.",
+      "proofs.holderAcceptance",
+      MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+    );
+  }
+  if (holderFound) {
     validateOpaqueArtifact(value.holderAcceptance, "proofs.holderAcceptance");
-  } else if (holderPolicy.mode === "bearer" && (holderFound || value.holderAcceptance !== undefined)) {
+  } else if (value.holderAcceptance !== undefined) {
+    throw new MajikTicketValidationError(
+      "A holder-acceptance artifact cannot be present without a holder proof reference.",
+      "proofs.holderAcceptance",
+      MAJIK_TICKET_ERROR.INVALID_POLICY,
+    );
+  }
+  if (holderPolicy.mode === "bearer" && (holderFound || value.holderAcceptance !== undefined)) {
     throw new MajikTicketValidationError(
       "Bearer tickets cannot contain holder-acceptance proofs.",
       "proofs.holderAcceptance",
       MAJIK_TICKET_ERROR.INVALID_POLICY,
     );
-  } else if (value.holderAcceptance !== undefined) {
-    validateOpaqueArtifact(value.holderAcceptance, "proofs.holderAcceptance");
   }
 }

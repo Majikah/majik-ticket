@@ -1,7 +1,7 @@
 import { resolveSignatureAlgorithms } from "@majikah/majik-signature";
 import { assertTicketDigest } from "../identity/digests.js";
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
-import { parseAuthorityKeyId, parseSignerId } from "../identity/ids.js";
+import { parseAuthorityKeyId, parseMajikKeyFingerprint, parseSignerId } from "../identity/ids.js";
 import type {
   StaffSignerPolicy,
   TicketHolderPolicy,
@@ -128,7 +128,7 @@ export function validateTicketHolderPolicy(policy: TicketHolderPolicy): void {
     (policy.acceptance === "optional" || policy.acceptance === "required")
   ) {
     assertNonEmptyString(policy.holderRef, "holderPolicy.holderRef", 256);
-    assertTicketDigest(policy.publicKeyFingerprint, "holderPolicy.publicKeyFingerprint");
+    parseMajikKeyFingerprint(policy.publicKeyFingerprint, "holderPolicy.publicKeyFingerprint");
     return;
   }
   throw new MajikTicketValidationError(
