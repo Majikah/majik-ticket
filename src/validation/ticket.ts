@@ -14,6 +14,7 @@ import type {
   TicketDraftSnapshot,
   TicketDocumentData,
   TicketExtension,
+  TicketMetadata,
   TicketSupersessionReference,
   TicketTransferPolicy,
 } from "../domain/types.js";
@@ -198,7 +199,7 @@ export function validateTicketSupersession(
 /** Validate the factory-produced draft snapshot before it can reach an issuer. */
 export function validateTicketDraftSnapshot<
   P extends TicketProfileId,
-  TMetadata extends object,
+  TMetadata extends TicketMetadata,
 >(
   snapshot: TicketDraftSnapshot<P, TMetadata>,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
@@ -257,7 +258,7 @@ export function validateTicketDraftSnapshot<
 /** Validate the common logical document envelope; wire parsing is a later phase. */
 export function validateTicketDocumentData<
   P extends TicketProfileId,
-  TMetadata extends object,
+  TMetadata extends TicketMetadata,
 >(
   data: TicketDocumentData<P, TMetadata>,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
