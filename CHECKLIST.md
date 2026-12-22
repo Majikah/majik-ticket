@@ -48,19 +48,20 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Display metadata and event metadata
 
-- [ ] Define a typed generic ticket display-metadata contract that can be specialized by ticket profile and application.
-- [ ] Define `EventMetadata<TCustom>` with required `name` and `startsAt`, plus validated optional event-display fields.
-- [ ] Thread the metadata type parameter through draft inputs, snapshots, ticket documents, finalized values, and profile projections without weakening type safety.
-- [ ] Define venue address semantics using portable field names, including `postalCode` and an optional ISO 3166-1 country code.
-- [ ] Define `displayReference` for human-readable assignments such as seats, queue numbers, zones, or boarding references.
-- [ ] Integrate `@thezelijah/majik-money` for typed prices and lossless minor-unit JSON/CBOR serialization.
-- [ ] Support image URL, bounded embedded binary, and Base64 representations with explicit media types and safe image validation.
-- [ ] Keep metadata outside the authenticated payload, payload digest, document digest, signature envelope, and finalization attestation.
-- [ ] Define metadata-only replacement as a new immutable document snapshot that preserves the exact signed payload and proof bundle.
-- [ ] Implement explicit metadata refresh through an injected provider; parsing and verification must never fetch automatically.
-- [ ] Require metadata refresh origins to be independently trusted or allow-listed; an unsigned URL in the ticket is not proof of official origin.
-- [ ] Preserve the local metadata snapshot when refresh is unavailable, rejected, malformed, or exceeds resource limits.
-- [ ] Ensure refreshed metadata cannot change signed validity, usage, holder, signer, authority, profile, revocation, or redemption decisions.
+- [x] Define a typed generic ticket display-metadata contract that can be specialized by ticket profile and application (PR #14).
+- [x] Define `EventMetadata<TCustom>` with required `name` and `startsAt`, plus validated optional event-display fields (PRs #14–#15).
+- [x] Thread the metadata type parameter through draft inputs, snapshots, ticket documents, finalized values, and profile projections without weakening type safety (PR #14).
+- [x] Define venue address semantics using portable field names, including `postalCode` and an optional ISO 3166-1 country code (PR #14).
+- [x] Define `displayReference` for human-readable assignments such as seats, queue numbers, zones, or boarding references (PR #14).
+- [x] Integrate `@thezelijah/majik-money` for typed prices and lossless minor-unit JSON/CBOR serialization (PR #15).
+- [x] Support image URL, bounded embedded binary, and Base64 representations with explicit media types and safe image validation (PR #15).
+- [x] Keep metadata outside the authenticated payload, payload digest, document digest, signature envelope, and finalization attestation (PRs #12, #15–#16).
+- [x] Define metadata-only replacement as a new immutable document snapshot that preserves the exact signed payload and proof bundle (PR #16).
+- [ ] Implement explicit metadata refresh through an injected provider; parsing and verification must never fetch automatically (Phase 7).
+- [ ] Require metadata refresh origins to be independently trusted or allow-listed; an unsigned URL in the ticket is not proof of official origin (Phase 6).
+- [ ] Preserve the local metadata snapshot when refresh is unavailable, rejected, malformed, or exceeds resource limits (Phase 7).
+- [ ] Ensure refreshed metadata cannot change signed validity, usage, holder, signer, authority, profile, revocation, or redemption decisions (Phase 7).
+
 
 ## Cryptography and trust
 
@@ -108,21 +109,23 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## MJKTIX and CBOR serialization
 
-- [ ] .mjktix uses the MJKTIX format identifier.
-- [ ] Normative V1 binary is one RFC 8949 core-deterministic CBOR data item.
-- [ ] JSON is secondary and cannot create an alternate signed interpretation.
-- [ ] EventId and TicketId use 16-byte CBOR byte strings and canonical lowercase UUID JSON strings.
-- [ ] MajikHash CBOR / JSON representations preserve the explicit algorithm ID and digest bytes.
-- [ ] Canonical payload construction is domain-separated and versioned.
-- [ ] Schema-defined binary fields map to CBOR byte strings consistently.
-- [ ] Duplicate map keys and ambiguous encodings are rejected.
-- [ ] Input bytes, nesting depth, map / array size, strings, and byte strings are bounded.
-- [ ] Unknown protocol versions fail closed.
-- [ ] Unknown critical fields and unsupported critical extensions fail closed.
-- [ ] Parser does not retry under older or weaker semantics.
-- [ ] Golden vectors cover valid and invalid documents.
-- [ ] Cross-runtime deterministic output is tested.
+- [x] `.mjktix` uses the MJKTIX format identifier (PRs #7–#9).
+- [x] Normative V1 binary is one RFC 8949 core-deterministic CBOR data item (PRs #7 and #9).
+- [x] JSON is secondary and cannot create an alternate signed interpretation (PR #10).
+- [x] EventId and TicketId use 16-byte CBOR byte strings and canonical lowercase UUID JSON strings (PRs #7 and #9).
+- [x] MajikHash CBOR / JSON representations preserve the explicit algorithm ID and digest bytes (PRs #8–#10).
+- [x] Canonical payload construction is domain-separated and versioned (PR #9).
+- [x] Schema-defined binary fields map to CBOR byte strings consistently (PRs #9 and #15).
+- [x] Duplicate map keys and ambiguous encodings are rejected (PRs #7 and #10).
+- [x] Input bytes, nesting depth, map / array size, strings, and byte strings are bounded (PRs #7 and #9).
+- [x] Unknown protocol versions fail closed (PR #9).
+- [x] Unknown critical fields and unsupported critical extensions fail closed (PRs #9–#10).
+- [x] Parser does not retry under older or weaker semantics (PR #9).
+- [x] Golden vectors cover valid and invalid documents (PRs #10–#11).
+- [x] Portable fixed-byte vectors cover integer width boundaries, UTF-8 text, mixed map-key ordering, and nested values (PR #17).
+- [ ] Declare and test any additional runtime targets against the same fixed-byte corpus; the package currently declares Node.js `>=22.12.0` only, so multi-runtime parity is not yet established.
 - [ ] Private-key and secret-field exclusions are enforced.
+
 
 ## Offline operation and storage
 
@@ -167,13 +170,14 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Algorithm allowlist and downgrade tests.
 - [ ] Signature-expiration mapping tests.
 - [ ] Seal and finalization-attestation tests.
-- [ ] Deterministic-CBOR round-trip tests.
-- [ ] JSON normalization tests.
-- [ ] Typed event metadata and custom generic-extension type tests.
-- [ ] Event metadata timestamp, color, venue, display-reference, and URL validation tests.
-- [ ] MajikMoney JSON/CBOR round-trip and exact minor-unit preservation tests.
-- [ ] Image URL, Base64, and bounded binary metadata round-trip tests.
-- [ ] Metadata-only replacement preserves canonical payload bytes, payload digest, document digest, and proof bytes.
+- [x] Deterministic-CBOR round-trip tests (PR #7).
+- [x] Portable deterministic-CBOR fixed-byte conformance vectors (PR #17).
+- [x] JSON normalization tests (PR #10).
+- [x] Typed event metadata and custom generic-extension type tests (PR #14).
+- [x] Event metadata timestamp, color, venue, display-reference, and URL validation tests (PR #15).
+- [x] MajikMoney JSON/CBOR round-trip and exact minor-unit preservation tests (PR #15).
+- [x] Image URL, Base64, and bounded binary metadata round-trip tests (PR #15).
+- [x] Metadata-only replacement preserves canonical payload bytes, payload digest, document digest, and proof bytes (PR #16).
 - [ ] Metadata refresh success, failure fallback, trust-origin, redirect, timeout, and response-size tests.
 - [ ] Strict version-dispatch tests.
 - [ ] Typed error and result tests.

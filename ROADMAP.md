@@ -53,7 +53,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 ## Phase 2 — MJKTIX V1 schema and deterministic CBOR
 
 **Goal:** freeze the V1 logical payload and implement strict, deterministic binary serialization.  
-**Status:** V1 implementation candidate delivered through PR #11. Cross-runtime deterministic-byte parity, maintainer-run validation, and the typed display-metadata work tracked in [Phase 2 execution plan](docs/PHASE_2_PLAN.md) remain before Phase 2 exit.
+**Status:** The V1 implementation candidate, profile/policy digest matrix, and typed display-metadata implementation are delivered through PRs #6–#16. Cross-runtime deterministic-byte parity and maintainer-run validation remain before Phase 2 exit.
 
 - [x] Resolve the V1 field and version model against the delivered Phase 1 domain contracts.
 - [x] Define the top-level document, authenticated payload, proof map, and display-only metadata boundary.
@@ -68,13 +68,14 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Implement JSON normalization and inspection conversion.
 - [x] Reject duplicate map keys, non-deterministic encodings, unsupported values, and unknown critical extensions.
 - [x] Add positive and negative protocol tests plus the per-profile/policy payload-digest golden-vector matrix.
+- [x] Add runtime-neutral fixed-byte CBOR vectors for integer width boundaries, UTF-8 text, mixed-key ordering, and nested values (PR #17).
 - [ ] Confirm byte-for-byte deterministic output across supported runtimes.
 - [x] Implement MJKTIX parse/serialize APIs through the V1 protocol handler.
-- [ ] Define generic typed ticket display metadata and the built-in `EventMetadata<TCustom>` contract.
-- [ ] Integrate `@thezelijah/majik-money` with exact minor-unit metadata serialization.
-- [ ] Support bounded inline image bytes in outer metadata and Base64 JSON inspection without changing signed payload semantics.
-- [ ] Add metadata-only update semantics that produce a new immutable document snapshot while preserving payload/proofs.
-- [ ] Prove metadata changes leave canonical payload bytes, payload/document digests, and signature proof material unchanged.
+- [x] Define generic typed ticket display metadata and the built-in `EventMetadata<TCustom>` contract (PR #14).
+- [x] Integrate `@thezelijah/majik-money` with exact minor-unit metadata serialization (PR #15).
+- [x] Support bounded inline image bytes in outer metadata and Base64 JSON inspection without changing signed payload semantics (PR #15).
+- [x] Add metadata-only update semantics that produce a new immutable document snapshot while preserving payload/proofs (PR #16).
+- [x] Prove metadata changes leave canonical payload bytes, payload/document digests, and signature proof material unchanged (PR #16).
 - [ ] Define versioned external authority-context update and ticket-amendment records in their owning phase.
 
 **Exit:** a V1 ticket document round-trips to one canonical CBOR representation and passes malformed-input and conformance suites.

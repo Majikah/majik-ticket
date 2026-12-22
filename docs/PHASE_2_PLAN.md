@@ -1,6 +1,6 @@
 # Phase 2 — MJKTIX V1 Schema and Deterministic CBOR
 
-**Status:** PRs #6–#11 are merged. PR #11 adds fixed SHA3-512 payload-digest vectors across all built-in profiles and the principal policy/optional-field variants. Cross-runtime deterministic-byte parity, maintainer validation, and the typed display-metadata work in [Display Metadata and EventMetadata](DISPLAY_METADATA_PLAN.md) remain Phase 2 exit gates.  
+**Status:** PRs #6–#11 and #14–#16 are merged. PR #11 adds fixed SHA3-512 payload-digest vectors across the profile/policy matrix; PRs #14–#16 complete typed display metadata, bounded JSON/CBOR encoding, immutable replacement, and digest/proof invariance coverage. PR #17 adds portable fixed-byte CBOR vectors. Cross-runtime parity beyond the currently declared Node.js runtime and maintainer-run validation remain Phase 2 exit gates.  
 **Baseline:** Phase 1 merged in PR #5. The maintainer confirmed clean install, typecheck, build, and test suites pass.  
 **Goal:** freeze one interoperable V1 logical payload and binary representation, then establish a reproducible conformance baseline before advancing to cryptographic issuance.
 
@@ -36,9 +36,9 @@ Any public TypeScript model changes must be explicit, validated, tested, and doc
 
 ## 3. Display metadata contract
 
-The outer V1 `metadata` field is already outside `payload`. The V1 payload digest and document digest both exclude it. The next metadata work must preserve that boundary while replacing the current JSON-only, untyped record with typed generic projections. See [Display Metadata and EventMetadata](DISPLAY_METADATA_PLAN.md) for the proposed TypeScript contract, serialization rules, image limits, refresh trust model, and implementation checklist.
+The outer V1 `metadata` field is outside `payload`, and both V1 digest scopes exclude it. Typed generic metadata and the built-in EventMetadata projection are implemented (PR #14); runtime validation and JSON/CBOR serialization are implemented (PR #15); immutable replacement, byte-buffer isolation, and digest/proof invariance are implemented (PR #16). See [Display Metadata and EventMetadata](DISPLAY_METADATA_PLAN.md) for the public contract, serialization rules, image limits, and the still-open Phase 6/7 refresh trust model.
 
-The metadata model must include a generic `TicketMetadata<TCustom>` / `EventMetadata<TCustom>` shape, required event `name` and `startsAt`, optional venue, price, image, color, public website, display reference, and refresh-source URL. `@thezelijah/majik-money` supplies the price value and its exact minor-unit JSON representation. Embedded image bytes remain subject to the existing V1 outer-metadata and document ceilings; larger assets use a URL rather than silently increasing protocol limits.
+The implemented metadata model includes generic `TicketMetadata<TCustom>` / `EventMetadata<TCustom>`, required event `name` and `startsAt`, optional venue, price, image, color, public website, display reference, and a non-authoritative refresh-source URL. `@thezelijah/majik-money` supplies the price value and its exact minor-unit JSON representation. Embedded image bytes remain subject to the existing V1 outer-metadata and document ceilings; larger assets use a URL rather than silently increasing protocol limits.
 
 Metadata-only replacement must create a new immutable document snapshot, preserve the exact authenticated payload and proof bundle, and leave canonical payload bytes and both V1 digest values unchanged. No parse, verification, or redemption operation may perform a network fetch. The optional refresh operation is planned separately and may use a URL only after independent authority/trust configuration approves that origin.
 
@@ -51,7 +51,8 @@ Metadata-only replacement must create a new immutable document snapshot, preserv
 4. **JSON normalization and initial conformance corpus (PR #10):** adds JSON object/text input and inspection output through the shared typed model and canonical payload builder; strict duplicate-member detection for JSON text; exact built-in profile claims and profile-specific V1 timestamp parity; an exact payload/digest golden vector; and adversarial JSON/CBOR boundary tests.
 5. **Profile/policy golden-vector matrix (PR #11):** adds fixed SHA3-512 payload-digest vectors for all six built-in profiles; single, limited, and unlimited usage; bearer and both bound-holder acceptance modes; none, explicit, all-of, and threshold staff policies; algorithm ordering; nested extension values and extension ordering; transferable policy; explicit not-before; and authority-context/supersession references.
 
-6. **Typed display metadata:** define generic ticket/event metadata, preserve the unsigned outer-document boundary, serialize MajikMoney without floating-point conversion, support bounded image data, and add metadata-only update invariance tests. This work must not silently raise the existing V1 metadata/document limits.
+6. **Typed display metadata (PRs #14–#16):** define generic ticket/event metadata; preserve the unsigned outer-document boundary; serialize MajikMoney without floating-point conversion; support bounded image data; and add immutable metadata replacement, buffer-isolation, and digest/proof-invariance tests. The existing V1 metadata/document limits remain unchanged.
+7. **Portable deterministic-CBOR byte vectors (PR #17):** add fixed expected-byte vectors for integer argument-width boundaries, UTF-8 text, mixed integer/text map keys, and nested values. These are runtime-neutral fixtures; they do not establish support for or successful execution on an additional JavaScript runtime.
 
 PRs may be consolidated where that produces a coherent review, but implementation must not alter schema decisions implicitly.
 
@@ -62,8 +63,10 @@ PRs may be consolidated where that produces a coherent review, but implementatio
 - Malformed, non-canonical, duplicate-key, oversized, unknown-version, and trailing-data inputs are rejected before cryptographic verification.
 - V1 parsing and serialization preserve ticket IDs, payload digests, opaque proof bytes, and canonical bytes.
 - Golden vectors cover every built-in profile, usage mode, holder mode, signer-policy form, extension behavior, and optional reference. PR #11 supplies fixed SHA3-512 payload-digest oracles for these combinations; the original event-entry vector also retains its exact canonical CBOR payload bytes.
+- Runtime-neutral fixed-byte CBOR vectors cover signed/unsigned integer width boundaries, UTF-8 strings, mixed-key deterministic map order, and nested values.
 - JSON normalization and CBOR parsing converge on the same validated domain model and canonical payload bytes.
 - Typed metadata round-trips through JSON/CBOR within V1 limits; changing metadata alone leaves the canonical payload, payload digest, document digest, and proof material unchanged.
+- The currently declared package runtime is Node.js `>=22.12.0`; the Vitest harness runs in Node. Additional runtime support must be explicitly declared and run against the same fixed-byte corpus before cross-runtime parity is marked complete.
 - Maintainer-run clean install, typecheck, build, and tests pass. CI is not introduced by this phase.
 
 ## 6. Deferred work
