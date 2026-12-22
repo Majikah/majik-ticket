@@ -32,7 +32,6 @@ Status key: **Done** = merged; **Current PR** = included in this implementation 
 - [ ] Prove payload bytes, payload digest, document digest, envelope bytes, and finalization-attestation bytes remain unchanged after replacement (current PR).
 - [ ] Close Phase 2 after maintainer review and local typecheck/test validation.
 
-
 ## 1. Purpose and security boundary
 
 MajikTicket already has an optional `metadata` field in the outer MJKTIX document. It is display-only and outside the authenticated payload. The canonical payload digest and full-document digest intentionally exclude it.
