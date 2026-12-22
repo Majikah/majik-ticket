@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MajikTicketFactory } from "../../src/services/factory.js";
-import { MajikHash } from "@majikah/majik-signature";
+import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseSignerId, UUIDv4Generator, CryptoIdentifierProvider } from "../../src/identity/ids.js";
 
 const input = () => ({
@@ -18,7 +18,7 @@ const input = () => ({
     issuerSignerId: parseSignerId("issuer"),
     authorityKeyId: parseAuthorityKeyId("owner-key"),
     issuerKeyId: parseAuthorityKeyId("issuer-key"),
-    roster: { version: "v1", digest: MajikHash.digest("roster") },
+    roster: { version: "v1", digest: MajikHash.digest("roster", HASH_ALGORITHM_ID.SHA3_512) },
     requiredAlgorithms: ["classic:ed25519", "pq:ml-dsa-87"] as const,
     staff: { mode: "none" as const },
   },
