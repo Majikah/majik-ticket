@@ -22,7 +22,6 @@ const data = (): TicketDocumentData<"event-entry"> => ({
   profileData: {
     eventId: parseEventId("123e4567-e89b-42d3-a456-426614174001"),
     scheduleRevisionAtIssue: 3,
-    door: "North",
   },
   validity: { issuedAt: "2027-04-01T08:00:00.000Z", expiresAt: "2027-04-01T18:00:00.000Z" },
   usage: { mode: "single" },
@@ -64,7 +63,7 @@ describe("MJKTIX V1 wire mapping", () => {
     const payload = decodeDeterministicCbor(bytes.slice(prefix.length)) as Map<number, unknown>;
     const profileData = payload.get(10) as Map<string, unknown>;
     expect(profileData.get("eventId")).toBeInstanceOf(Uint8Array);
-    expect([...profileData.keys()]).toEqual(["door", "eventId", "scheduleRevisionAtIssue"]);
+    expect([...profileData.keys()]).toEqual(["eventId", "scheduleRevisionAtIssue"]);
   });
 
   it("requires a complete proof bundle before writing a finalized .mjktix document", () => {
