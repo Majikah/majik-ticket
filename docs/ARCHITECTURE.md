@@ -1,6 +1,6 @@
 # MajikTicket Architecture and Design
 
-**Status:** Phase 1/2 implementation candidate delivered; the initial Phase 3 MajikKey signing-provider adapter is implemented in PR #18. Issuance orchestration, envelope finalization, trust resolution, and cryptographic verification remain phase-gated.
+**Status:** Phase 1/2 implementation candidate delivered; Phase 3 includes the MajikKey signing-provider adapter (PR #18) and immutable V1 issuance snapshot/signing transcript (PR #19). Issuance orchestration, authenticated roster resolution, envelope finalization, trust resolution, and cryptographic verification remain phase-gated.
 
 ## 1. Architectural objectives
 
