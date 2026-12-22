@@ -37,6 +37,9 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Define exact algorithm-policy and signer-allowlist contracts.
 - [ ] Define immutable base-ticket semantics, authority-context revision references, and the signed amendment/replacement boundary.
 - [ ] Define business-expiry and cryptographic-signature-expiry result semantics.
+- [ ] Define branded identity types and 32-byte CSPRNG ticket ID generation before signing.
+- [ ] Define event ID derivation from a dedicated genesis identity key using MajikHash.
+- [ ] Integrate Majik Signature's public MajikHash API and explicit digest algorithm identifiers; do not create a second registry.
 - [ ] Define typed errors, detailed verification results, and authorization results.
 - [ ] Define hard protocol limits and stricter application limits.
 - [ ] Define a version-neutral protocol-handler interface and strict dispatcher.
@@ -54,6 +57,9 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Resolve V1 open decisions in MJKTIX_SPEC.md.
 - [ ] Approve exact protocol / payload / container / profile version fields, including generic authority identity and profile-scoped event identity.
 - [ ] Approve canonical payload construction and domain separation.
+- [ ] Freeze event-genesis key descriptor encoding, digest scopes, and domain-separation framing.
+- [ ] Freeze TicketId and MajikHash JSON / CBOR mappings.
+- [ ] Publish golden vectors for event IDs, key fingerprints, payload / envelope digests, and amendment predecessor digests.
 - [ ] Implement deterministic RFC 8949 core-deterministic CBOR encoding.
 - [ ] Implement strict CBOR parsing and V1 wire mapping.
 - [ ] Implement JSON normalization and inspection conversion.
