@@ -68,7 +68,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Implement JSON normalization and inspection conversion.
 - [x] Reject duplicate map keys, non-deterministic encodings, unsupported values, and unknown critical extensions.
 - [x] Add positive and negative protocol tests plus the per-profile/policy payload-digest golden-vector matrix.
-- [x] Add runtime-neutral fixed-byte CBOR vectors for integer width boundaries, UTF-8 text, mixed-key ordering, and nested values (this PR).
+- [x] Add runtime-neutral fixed-byte CBOR vectors for integer width boundaries, UTF-8 text, mixed-key ordering, and nested values (PR #17).
 - [ ] Confirm byte-for-byte deterministic output across supported runtimes.
 - [x] Implement MJKTIX parse/serialize APIs through the V1 protocol handler.
 - [x] Define generic typed ticket display metadata and the built-in `EventMetadata<TCustom>` contract (PR #14).
