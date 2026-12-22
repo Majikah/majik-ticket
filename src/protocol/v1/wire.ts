@@ -52,7 +52,7 @@ import {
   decodeDeterministicCbor,
 } from "../../cbor/deterministic-cbor.js";
 import type { DeterministicCborValue } from "../../cbor/deterministic-cbor.js";
-import { assertJsonValue, isPlainRecord } from "../../validation/common.js";
+import { isPlainRecord } from "../../validation/common.js";
 import { validateTicketDocumentData } from "../../validation/ticket.js";
 import { TICKET_PROFILE_IDS } from "../../domain/profiles.js";
 
@@ -189,8 +189,11 @@ function readSortedTextArray(
   allowEmpty = false,
 ): string[] {
   const items = requireArray(value, field);
-  if (items.length > maximumEntries || (!allowEmpty && items.length === 0)) {
-    invalid(field, field + " contains an invalid number of entries.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+  if (items.length > maximumEntries) {
+    invalid(field, field + " exceeds its maximum entry count.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+  }
+  if (!allowEmpty && items.length === 0) {
+    invalid(field, field + " must contain at least one entry.", MAJIK_TICKET_ERROR.INVALID_POLICY);
   }
   const result = items.map((item, index) => readText(item, field + "[" + index + "]", 128));
   for (let index = 1; index < result.length; index += 1) {
@@ -237,7 +240,12 @@ function digestFromCbor(value: unknown, field: string): TicketDigest {
   return digest;
 }
 
-function jsonToCbor(value: unknown, field: string, depth = 0): DeterministicCborValue {
+function jsonToCbor(
+  value: unknown,
+  field: string,
+  depth = 0,
+  ancestors: Set<object> = new Set(),
+): DeterministicCborValue {
   if (depth > 12) invalid(field, field + " exceeds the maximum JSON nesting depth.");
   if (value === null || typeof value === "boolean" || typeof value === "string") return value;
   if (typeof value === "number") {
@@ -245,24 +253,49 @@ function jsonToCbor(value: unknown, field: string, depth = 0): DeterministicCbor
     return value;
   }
   if (Array.isArray(value)) {
+    if (ancestors.has(value)) invalid(field, field + " must not contain cycles.");
+    let keys: PropertyKey[];
+    try {
+      keys = Reflect.ownKeys(value);
+    } catch {
+      invalid(field, field + " array could not be inspected safely.");
+    }
+    for (const key of keys) {
+      if (key === "length") continue;
+      if (typeof key !== "string" || !/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= value.length) {
+        invalid(field, field + " arrays must not contain extra or symbol properties.");
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+        invalid(field, field + " arrays must contain only enumerable data elements.");
+      }
+    }
+    ancestors.add(value);
     const output: DeterministicCborValue[] = [];
     for (let index = 0; index < value.length; index += 1) {
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
-      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
-        invalid(field, field + " must be a dense array of own data properties.");
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable || descriptor.value === undefined) {
+        invalid(field, field + " must be a dense JSON array without undefined values.");
       }
-      output.push(jsonToCbor(descriptor.value, field + "[" + index + "]", depth + 1));
+      output.push(jsonToCbor(descriptor.value, field + "[" + index + "]", depth + 1, ancestors));
     }
+    ancestors.delete(value);
     return output;
   }
   if (isPlainRecord(value)) {
+    if (ancestors.has(value)) invalid(field, field + " must not contain cycles.");
+    ancestors.add(value);
     const output: StringMap = new Map();
     for (const key of Object.keys(value)) {
       if (key === "__proto__" || key === "constructor" || key === "prototype") {
         invalid(field, field + " contains a disallowed JSON object key.");
       }
-      output.set(key, jsonToCbor(value[key], field + "." + key, depth + 1));
+      const child = value[key];
+      // Undefined object properties are omitted from the V1 JSON-like form.
+      if (child === undefined) continue;
+      output.set(key, jsonToCbor(child, field + "." + key, depth + 1, ancestors));
     }
+    ancestors.delete(value);
     return output;
   }
   invalid(field, field + " must contain JSON-compatible values only.");
@@ -292,11 +325,11 @@ function cborToJson(value: DeterministicCborValue, field: string, depth = 0): un
 }
 
 function profileDataToCbor(profile: TicketProfileDescriptor, data: unknown): StringMap {
-  assertJsonValue(data, "profileData");
   if (!isPlainRecord(data)) invalid("profileData", "profileData must be a plain object.");
   const output: StringMap = new Map();
   for (const key of Object.keys(data)) {
     const value = data[key];
+    if (value === undefined) continue;
     if (profile.id === TICKET_PROFILE_IDS.EVENT_ENTRY && key === "eventId") {
       output.set(key, uuidToBytes(parseEventId(value), "profileData.eventId"));
     } else {
@@ -331,7 +364,6 @@ function profileDataFromCbor(profile: TicketProfileDescriptor, value: unknown): 
 
 function metadataToCbor(metadata: TicketMetadata | undefined): StringMap | undefined {
   if (metadata === undefined) return undefined;
-  assertJsonValue(metadata, "metadata");
   const encoded = jsonToCbor(metadata, "metadata");
   if (!(encoded instanceof Map)) invalid("metadata", "metadata must be a text-keyed map.");
   if (encodeDeterministicCbor(encoded).byteLength > MAX_METADATA_BYTES) {
