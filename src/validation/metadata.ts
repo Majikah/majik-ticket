@@ -354,6 +354,46 @@ function assertWellFormedText(value: string, field: string): void {
 }
 
 /**
+ * Create a detached metadata snapshot. Plain records and arrays are recursively
+ * copied and frozen; Uint8Array and MajikMoney values are re-created so mutable
+ * byte buffers supplied by callers are never retained by a document instance.
+ *
+ * The caller must validate the metadata before snapshotting it.
+ */
+export function cloneTicketMetadata<T extends TicketMetadata | undefined>(
+  metadata: T,
+): T {
+  if (metadata === undefined) return metadata;
+
+  const clone = (value: unknown): unknown => {
+    if (value === null || typeof value !== "object") return value;
+    if (isMoney(value)) {
+      return Object.freeze(MajikMoney.parseFromJSON(value.toJSON()));
+    }
+    if (isByteArray(value)) return Uint8Array.from(value);
+    if (Array.isArray(value)) {
+      return Object.freeze(value.map(item => clone(item)));
+    }
+    if (isPlainRecord(value)) {
+      const output = Object.create(null) as Record<string, unknown>;
+      for (const key of Object.keys(value)) {
+        Object.defineProperty(output, key, {
+          value: clone(value[key]),
+          enumerable: true,
+          configurable: false,
+          writable: false,
+        });
+      }
+      return Object.freeze(output);
+    }
+    // Validation should have rejected opaque values before snapshotting.
+    return value;
+  };
+
+  return clone(metadata) as T;
+}
+
+/**
  * Validate display-only metadata values and the EventMetadata specialization.
  * This never authenticates metadata or treats it as a ticket claim.
  */

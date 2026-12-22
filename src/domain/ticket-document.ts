@@ -1,6 +1,7 @@
 import type { TicketId } from "../identity/ids.js";
 import { deepFreeze } from "../validation/common.js";
 import { validateTicketDocumentData } from "../validation/ticket.js";
+import { cloneTicketMetadata } from "../validation/metadata.js";
 import type {
   FinalizedTicketData,
   TicketDocumentData,
@@ -19,6 +20,8 @@ export class MajikTicketDocument<
   TMetadata extends TicketMetadata = TicketMetadata,
 > {
   readonly #data: TicketDocumentData<P, TMetadata>;
+  readonly #profiles: TicketProfileRegistry;
+  readonly #requireProofs: boolean;
 
   constructor(
     data: TicketDocumentData<P, TMetadata>,
@@ -32,7 +35,12 @@ export class MajikTicketDocument<
         `Expected profile ${expectedProfileId}, received ${data.profile.id}.`,
       );
     }
-    this.#data = deepFreeze(data) as TicketDocumentData<P, TMetadata>;
+    const snapshot = data.metadata === undefined
+      ? data
+      : { ...data, metadata: cloneTicketMetadata(data.metadata) };
+    this.#data = deepFreeze(snapshot) as TicketDocumentData<P, TMetadata>;
+    this.#profiles = profiles;
+    this.#requireProofs = requireProofs;
     Object.freeze(this);
   }
 
@@ -48,7 +56,13 @@ export class MajikTicketDocument<
   get signingPolicy() { return this.#data.signingPolicy; }
   get holderPolicy() { return this.#data.holderPolicy; }
   get extensions() { return this.#data.extensions; }
-  get metadata(): TMetadata | undefined { return this.#data.metadata; }
+  /**
+   * Return a detached metadata snapshot. Embedded Uint8Array values are copied
+   * because JavaScript cannot freeze typed-array elements.
+   */
+  get metadata(): TMetadata | undefined {
+    return cloneTicketMetadata(this.#data.metadata);
+  }
   get proofs() { return this.#data.proofs; }
   get transferPolicy() { return this.#data.transferPolicy; }
   get authorityContext() { return this.#data.authorityContext; }
@@ -56,9 +70,37 @@ export class MajikTicketDocument<
   /** Always unverified at the document-model layer. */
   get trustState(): "unverified" { return "unverified"; }
 
-  /** Read-only logical view. This is not a canonical wire serialization. */
+  /**
+   * Return a read-only logical view. Metadata byte arrays are detached from the
+   * private document snapshot; this is not a canonical wire serialization.
+   */
   toData(): TicketDocumentData<P, TMetadata> {
-    return this.#data;
+    if (this.#data.metadata === undefined) return this.#data;
+    return Object.freeze({
+      ...this.#data,
+      metadata: cloneTicketMetadata(this.#data.metadata),
+    }) as TicketDocumentData<P, TMetadata>;
+  }
+
+  /**
+   * Create a new immutable document snapshot with replacement display metadata.
+   *
+   * The existing document is not modified. All signed ticket data and the
+   * complete proof bundle are retained unchanged; metadata remains unsigned
+   * and outside both V1 digest scopes. Pass undefined to remove metadata.
+   */
+  withMetadata(metadata: TMetadata | undefined): MajikTicketDocument<P, TMetadata> {
+    const { metadata: _previousMetadata, ...dataWithoutMetadata } = this.#data;
+    const nextData = metadata === undefined
+      ? dataWithoutMetadata
+      : { ...dataWithoutMetadata, metadata };
+    const replacement = new MajikTicketDocument<P, TMetadata>(
+      nextData as TicketDocumentData<P, TMetadata>,
+      this.#data.profile.id as P,
+      this.#profiles,
+      this.#requireProofs || this.#data.proofs !== undefined,
+    );
+    return projectTicketProfile(replacement, this.#profiles);
   }
 }
 
@@ -132,21 +174,22 @@ export function projectTicketProfile<
   TMetadata extends TicketMetadata = TicketMetadata,
 >(
   document: MajikTicketDocument<P, TMetadata>,
+  profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
 ): MajikTicketDocument<P, TMetadata> {
   const data = document.toData();
   switch (data.profile.id) {
     case TICKET_PROFILE_IDS.EVENT_ENTRY:
-      return new EventTicket<TMetadata>(data as unknown as TicketDocumentData<"event-entry", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new EventTicket<TMetadata>(data as unknown as TicketDocumentData<"event-entry", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.QUEUE:
-      return new QueueTicket<TMetadata>(data as unknown as TicketDocumentData<"queue", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new QueueTicket<TMetadata>(data as unknown as TicketDocumentData<"queue", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.BOARDING:
-      return new BoardingPass<TMetadata>(data as unknown as TicketDocumentData<"boarding", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new BoardingPass<TMetadata>(data as unknown as TicketDocumentData<"boarding", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.RESERVATION:
-      return new ReservationTicket<TMetadata>(data as unknown as TicketDocumentData<"reservation", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new ReservationTicket<TMetadata>(data as unknown as TicketDocumentData<"reservation", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.CLAIM:
-      return new ClaimTicket<TMetadata>(data as unknown as TicketDocumentData<"claim", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new ClaimTicket<TMetadata>(data as unknown as TicketDocumentData<"claim", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.ACCESS_PASS:
-      return new AccessPass<TMetadata>(data as unknown as TicketDocumentData<"access-pass", TMetadata>) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new AccessPass<TMetadata>(data as unknown as TicketDocumentData<"access-pass", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
     default:
       return document;
   }

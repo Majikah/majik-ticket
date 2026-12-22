@@ -1,6 +1,6 @@
 # Display Metadata and EventMetadata Plan
 
-**Status:** Planned. This document records the metadata contract and phase assignment; it does not claim implementation.
+
 
 ## 1. Purpose and security boundary
 
