@@ -47,7 +47,7 @@ A finalized `.mjktix` document is immutable. A normal event postponement or date
 The event update cannot silently extend a ticket's mandatory `expiresAt`. Ticket expiry should cover the intended admission window, including a reasonable end/grace period. If the rescheduled event moves beyond that signed expiry, the conservative V1 behavior is to issue a replacement ticket for only the affected ticket(s), linked to the original. A future, separately signed ticket-amendment record may support narrowly allow-listed expiry extensions. In no case should signatures be appended to or replaced inside an already-finalized `.mjktix` file. See [Authority updates and amendments](docs/AUTHORITY_UPDATES.md).
 ## Identity and digest conventions
 
-EventTicket uses a stable `eventId` derived from a dedicated event genesis identity key. The generic `authorityId` remains separate. Each ticket receives a CSPRNG-generated 256-bit `ticketId` before signing. Content digests and public-key fingerprints reuse Majik Signature's algorithm-tagged `MajikHash` format; the existing `MajikKey.fingerprint` is not silently reinterpreted as that format. See [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md).
+EventTicket uses a stable UUIDv4 `eventId`, and each ticket receives its own UUIDv4 `ticketId` before signing. The generic `authorityId` remains separate. Content digests and public-key fingerprints reuse Majik Signature's algorithm-tagged `MajikHash` format; the existing `MajikKey.fingerprint` is not silently reinterpreted as that format. See [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md).
 
 ## Non-goals and security boundaries
 
