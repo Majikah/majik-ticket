@@ -28,6 +28,10 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] MajikTicket is immutable after finalization.
 - [ ] Typed ticket profiles share the common root protocol.
 - [ ] Authority, issuer, and signer identities use stable identifiers; eventId remains profile-specific for event tickets.
+- [ ] EventId and TicketId are distinct UUIDv4-branded types generated with a CSPRNG.
+- [ ] EventId remains stable across rescheduling and operational-key rotation and is independent of authority keys.
+- [ ] AuthorityId, eventId, key IDs, TicketId, and content digests are distinct types.
+- [ ] TicketId is generated before signing and is immutable thereafter.
 - [ ] Public-key descriptors are distinct from trusted key configuration.
 - [ ] Issuer and staff authorization derives from an authority-authenticated roster or manifest.
 - [ ] A single signer cannot satisfy multiple distinct signer requirements by duplicate records.
@@ -51,7 +55,10 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Exact required algorithms are selected by policy and enforced for every required signer.
 - [ ] Unsupported algorithms, partial hybrid signatures, and weaker fallback fail closed.
 - [ ] Majik Key handles / providers perform private-key operations without exporting private bytes.
-- [ ] Majik Signature owns signing, verification, envelope, sealing, and signature-expiration primitives.
+- [ ] Majik Signature owns signing, verification, envelope, sealing, signature-expiration, and MajikHash digest primitives.
+- [ ] All digest-bearing fields use MajikHash with explicit algorithm identifiers; no parallel digest registry or implicit fallback exists.
+- [ ] Digest inputs use canonical bytes and purpose-specific domain separation.
+- [ ] The existing MajikKey.fingerprint format is not silently reinterpreted as MajikHash.
 - [ ] Every finalized ticket has a valid Majik Signature envelope seal.
 - [ ] Every finalized ticket has a separate authority-signed finalization attestation.
 - [ ] The attestation binds the exact sealed envelope, ticket ID, versions, policy, and algorithm set.
@@ -86,6 +93,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] .mjktix uses the MJKTIX format identifier.
 - [ ] Normative V1 binary is one RFC 8949 core-deterministic CBOR data item.
 - [ ] JSON is secondary and cannot create an alternate signed interpretation.
+- [ ] EventId and TicketId use 16-byte CBOR byte strings and canonical lowercase UUID JSON strings.
+- [ ] MajikHash CBOR / JSON representations preserve the explicit algorithm ID and digest bytes.
 - [ ] Canonical payload construction is domain-separated and versioned.
 - [ ] Schema-defined binary fields map to CBOR byte strings consistently.
 - [ ] Duplicate map keys and ambiguous encodings are rejected.
@@ -126,6 +135,10 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 - [ ] Model construction and immutability.
 - [ ] Ticket-profile validation.
+- [ ] UUIDv4 version / variant validation and ID preservation across parse / serialize.
+- [ ] Event ID stability across rescheduling and operational-key rotation.
+- [ ] MajikHash algorithm-ID preservation, unsupported-algorithm rejection, and no implicit fallback.
+- [ ] Domain-separation and digest-scope golden-vector tests.
 - [ ] Validity and expiry boundary tests.
 - [ ] Usage-policy validation.
 - [ ] Authority / issuer / staff signer-policy tests.

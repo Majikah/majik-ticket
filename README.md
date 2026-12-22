@@ -45,6 +45,10 @@ MajikEvent is a planned higher-level SDK that composes Majik Key and MajikTicket
 A finalized `.mjktix` document is immutable. A normal event postponement or date change should not create a new MajikEvent or require every ticket to be reissued. MajikEvent will publish a separately signed, append-only event-schedule amendment tied to the same permanent `eventId`, with a monotonic revision and a digest link to the previous revision. Ticket verifiers resolve the current authenticated event context through an injected authority-context interface. Existing tickets remain associated with the same event and their original signatures remain untouched.
 
 The event update cannot silently extend a ticket's mandatory `expiresAt`. Ticket expiry should cover the intended admission window, including a reasonable end/grace period. If the rescheduled event moves beyond that signed expiry, the conservative V1 behavior is to issue a replacement ticket for only the affected ticket(s), linked to the original. A future, separately signed ticket-amendment record may support narrowly allow-listed expiry extensions. In no case should signatures be appended to or replaced inside an already-finalized `.mjktix` file. See [Authority updates and amendments](docs/AUTHORITY_UPDATES.md).
+## Identity and digest conventions
+
+EventTicket uses a stable UUIDv4 `eventId`, and each ticket receives its own UUIDv4 `ticketId` before signing. The generic `authorityId` remains separate. Content digests and public-key fingerprints reuse Majik Signature's algorithm-tagged `MajikHash` format; the existing `MajikKey.fingerprint` is not silently reinterpreted as that format. See [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md).
+
 ## Non-goals and security boundaries
 
 MajikTicket is not, by itself, a ticket marketplace, payment processor, identity provider, certificate authority, trusted clock, physical access-control controller, airline reservation system, queue-management service, or cloud synchronization service.
@@ -69,6 +73,7 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 - [CLI design](docs/CLI.md)
 - [MJKTIX document and container specification](MJKTIX_SPEC.md)
 - [Authority updates and amendments](docs/AUTHORITY_UPDATES.md)
+- [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md)
 
 ## Initial security baseline
 

@@ -23,11 +23,25 @@ A staff signature never replaces the authority signature. An issuer signature ne
 
 ## 3. MajikEvent and MajikKey composition
 
-The planned MajikEvent SDK creates or loads a dedicated event identity through Majik Key. A key handle / provider is used for signing; private material remains within Majik Key's key-management boundary and is never included in ticket files or routine public objects.
+The planned MajikEvent SDK creates or loads a dedicated event-scoped authority key through Majik Key. The event's UUIDv4 `eventId` is generated independently and is not derived from that key. A key handle / provider is used for signing; private material remains within Majik Key's key-management boundary and is never included in ticket files or routine public objects.
 
 MajikEvent orchestrates MajikTicket through the generic TicketAuthorityProvider and AuthorityContextResolver interfaces. MajikTicket must not import MajikEvent, including type-only imports, preventing a circular dependency. A compatible application may provide the authority interface without using the MajikEvent SDK.
 
 The authority key is independently provisioned to offline verifiers. Event key rotation and recovery must retain an authenticated transition from previously trusted event identity material.
+
+## Identity, identifiers, and digest model
+
+The design distinguishes the event occurrence, authority principal, individual authority key, ticket instance, and content digests:
+
+- An EventTicket's `eventId` is a UUIDv4 generated when the event is created. It is independent of the authority's signing keys and remains stable across rescheduling and operational-key rotation.
+- `authorityId` identifies the generic organizer / authority principal and is separate from `eventId`; one authority may own many events.
+- `authorityKeyId` identifies a particular key entry in the authority manifest. `authorityKeyFingerprint` identifies that exact public-key descriptor using `MajikHash`.
+- `ticketId` is a UUIDv4 generated with a CSPRNG when the draft is created, before signing. It is not derived from the signature, signature envelope, ticket payload, or timestamp.
+- Digest-bearing fields reuse Majik Signature's public `MajikHash` format with explicit algorithm identifiers and purpose-specific domain separation. No new hash registry is defined in MajikTicket.
+
+Compatibility note: the currently documented `MajikKey.fingerprint` is a Base64 SHA-256 digest of an X25519 public key and is not a `MajikHash`. MajikTicket must not silently relabel or reinterpret it. UUID identifiers are independent of this fingerprint. The initial digest profile selects `hash:sha3-512` explicitly for digest-valued fields, subject to verification against the target Majik Signature public registry. Hash fingerprints are collision-resistant, not mathematically unique, and do not make a classical key post-quantum.
+
+The detailed rules and required vectors are in [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
 
 ## 4. Signer policy
 

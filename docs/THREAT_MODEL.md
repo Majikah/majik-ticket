@@ -91,6 +91,20 @@ The model does not assume that a consumer device, local clock, local database, o
 - Key compromise procedures must define suspension, replacement, and status distribution. Offline verifiers remain exposed until they receive updated trusted state.
 - Signature algorithms and their identifiers must come from the supported Majik Signature registry. Do not infer algorithm support from untrusted ticket fields.
 
+### Identifier and digest risks
+
+| Threat | Required mitigation | Residual risk |
+|---|---|---|
+| UUIDv4 collision or predictability | Generate eventId and ticketId with a CSPRNG-backed UUIDv4 implementation; validate version / variant and detect duplicate database records rather than overwriting. | UUIDv4 collisions are negligibly likely at normal scale, not mathematically impossible; weak random sources increase risk. |
+| Event identity change during key rotation | Store eventId independently of authority keys and preserve it across authenticated operational-key transitions. | A compromised authority may still publish misleading event context under its trusted identity. |
+| Signature-derived ticket ID | Generate ticketId before signing and include it in the signed payload; keep signature / envelope digests separate. | Incorrect application code could still conflate identifier and digest types unless types are enforced. |
+| Digest algorithm downgrade or confusion | Reuse `MajikHash`, persist its explicit algorithm ID, enforce a protocol / policy allowlist, and fail closed on unknown or disallowed algorithms. | Unsupported algorithms can reduce interoperability until clients are upgraded. |
+| Cross-domain digest substitution | Hash canonical inputs with purpose- and version-specific domain separation; test each digest scope. | Canonicalization or framing bugs remain possible until independently reviewed. |
+| Fingerprint format confusion | Keep the current `MajikKey.fingerprint` (SHA-256/X25519 account fingerprint) distinct from MJKTIX `MajikHash` fingerprints. | Integrators may still map similarly named fields incorrectly without typed APIs. |
+| Post-quantum overclaim | Document that hashing a classical public key does not make its key or signature scheme post-quantum secure. | Deployers may misread hash agility as a substitute for algorithm selection. |
+
+See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md) for the identifier model, exact encoding targets, and digest test vectors.
+
 ## 7. Offline time and redemption assumptions
 
 A signed timestamp does not make a verifier's wall clock trustworthy. The verifier should accept an injected clock and explicit skew policy, but deployments must protect or monitor device time where ticket expiry matters.
