@@ -135,7 +135,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Execution plan:** [Phase 5 plan](docs/PHASE_5_PLAN.md)
 
-**Status:** planning baseline established; durable storage and signed-receipt implementation have not started.
+**Status:** PR #24 introduces the initial digest-bound redemption and receipt contracts, pending maintainer validation. The reference durable store and receipt-signing implementation have not started.
 
 **Goal:** enforce one-time and limited-use policies locally and record authenticated redemption evidence.
 
