@@ -86,7 +86,7 @@ interface MajikTicketPayloadV1 {
   schema: "MJKTIX-PAYLOAD";
   schemaVersion: 1;
 
-  ticketId: TicketId; // 32-byte CSPRNG identifier generated before signing.
+  ticketId: TicketId; // UUIDv4 generated before signing.
 
   authority: {
     authorityId: string;
@@ -158,7 +158,7 @@ interface TicketExtensionV1 {
 }
 ~~~
 
-The authority, issuer, and signingPolicy descriptors are authenticated claims. The verifier still resolves the authority trust anchor independently and validates actor authorization against the authority-authenticated roster / manifest. The `signerRosterDigest` binds the ticket to the exact roster snapshot used during issuance. Digest-valued fields use the `MajikHash` value object; identifier and encoding semantics are defined in [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md). For an event-entry profile, `profileData.eventId` is an `EventId` (`MajikHash`), not an arbitrary string.
+The authority, issuer, and signingPolicy descriptors are authenticated claims. The verifier still resolves the authority trust anchor independently and validates actor authorization against the authority-authenticated roster / manifest. The `signerRosterDigest` binds the ticket to the exact roster snapshot used during issuance. Digest-valued fields use the `MajikHash` value object; identifier and encoding semantics are defined in [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md). For an event-entry profile, `profileData.eventId` is an `EventId` (UUIDv4), not an arbitrary string.
 
 For acceptance-required tickets, the holder key binding must be established before the proof policy is finalized. A bearer ticket with no known holder key cannot claim to contain a pre-issuance holder acceptance.
 
@@ -230,7 +230,7 @@ The exact canonicalization algorithm and domain-separation labels are Phase 2 de
 The signature statement must bind at least:
 - A MJKTIX-specific domain-separation label.
 - Protocol and payload schema versions.
-- The 32-byte ticket ID and authority ID; event ID, when relevant, is included in event-entry profile data.
+- The UUIDv4 ticket ID and authority ID; event ID, when relevant, is included in event-entry profile data.
 - The canonical payload digest as a `MajikHash` value, including its algorithm identifier.
 - Signer ID, role, and signature purpose.
 - The exact required algorithm policy.
@@ -318,7 +318,7 @@ The authority-manifest and key-transition representation is not finalized in thi
 
 A finalized ticket document is immutable. Authority context may change after issuance, but that change MUST be represented by a separate authenticated update record; it MUST NOT be implemented by appending signatures to, replacing the envelope in, or reserializing the original `.mjktix` document.
 
-For an event-entry ticket, the event schedule is authority context maintained by MajikEvent. A postponement or reschedule MUST retain the same permanent `eventId` when it remains the same underlying event. The `eventId` is the `MajikHash` fingerprint of the dedicated event's genesis identity public-key descriptor; it is created once and does not change when operational signing keys rotate. The identity key must be dedicated to one event occurrence. MajikEvent publishes a signed schedule-amendment record containing at least the event ID, authority ID, monotonically increasing schedule revision, previous revision, previous-record digest, issue time, effective time, and the new schedule fields. The authority signature is mandatory; additional signer requirements follow the authenticated event policy. The amendment chain is append-only and each revision is bound to its predecessor.
+For an event-entry ticket, the event schedule is authority context maintained by MajikEvent. A postponement or reschedule MUST retain the same permanent `eventId` when it remains the same underlying event. The `eventId` is a UUIDv4 created when the event is created; it is independent of signing keys and does not change when operational signing keys rotate. MajikEvent publishes a signed schedule-amendment record containing at least the event ID, authority ID, monotonically increasing schedule revision, previous revision, previous-record digest, issue time, effective time, and the new schedule fields. The authority signature is mandatory; additional signer requirements follow the authenticated event policy. The amendment chain is append-only and each revision is bound to its predecessor.
 
 An event-entry ticket records the stable event ID and the schedule revision known at issuance in its profile-specific claims. Mutable schedule fields (such as current start time, end time, or venue) belong to the authenticated event context and should not be duplicated as independently authoritative ticket claims. At verification, MajikTicket consumes an authenticated authority-context result through a generic resolver interface. An issuance-time schedule snapshot retained for display or audit must be identified as historical, not as the current schedule. The event-specific record format and scheduling API belong to MajikEvent; MajikTicket MUST NOT import or instantiate MajikEvent. A verifier must report whether the resolved schedule is current, stale, missing, incomplete, or invalid. Offline verification cannot prove that no newer amendment exists unless the verifier has received an appropriately fresh update or trusted checkpoint.
 
@@ -333,7 +333,7 @@ JSON is a secondary authoring and inspection form. It may be used for unsigned t
 
 JSON is not the normative .mjktix file and must not create a second signed interpretation. Binary and JSON parsers must normalize into the same typed model, run shared validation, and use the same canonical payload builder.
 
-JSON object key order is not a source of signature meaning. Floating-point values should be excluded from security-relevant numeric fields; use bounded safe integers and canonical timestamp strings. `MajikHash` values use the shared JSON form `{ "alg": "hash:...", "hash": "lowercase-hex" }`; the algorithm identifier is mandatory. A `TicketId` is represented as exactly 64 lowercase hexadecimal characters.
+JSON object key order is not a source of signature meaning. Floating-point values should be excluded from security-relevant numeric fields; use bounded safe integers and canonical timestamp strings. `MajikHash` values use the shared JSON form `{ "alg": "hash:...", "hash": "lowercase-hex" }`; the algorithm identifier is mandatory. `EventId` and `TicketId` are represented as canonical lowercase UUIDv4 strings.
 
 ## 9. CBOR and .mjktix representation
 
@@ -353,7 +353,7 @@ The V1 CBOR profile must define and test:
 - Integer representation and safe-integer constraints.
 - Text normalization requirements, if any.
 - Byte-string mapping for public keys, signatures, fingerprints, and digests.
-- `TicketId` as an exact 32-byte CBOR byte string.
+- `EventId` and `TicketId` as exact 16-byte CBOR byte strings using RFC UUID octet order.
 - `MajikHash` digest values with an explicit `alg` identifier and a native CBOR byte string for `hash`; digest algorithms are never inferred from length.
 - Timestamp representation.
 - Duplicate map-key rejection.
@@ -479,7 +479,7 @@ The following remain open and must be resolved before V1 is frozen:
 13. Whether a signed authority manifest is embedded in tickets or provisioned separately for offline verification.
 14. Transport encoding for QR / barcode / NFC without changing the normative .mjktix bytes.
 15. Proposed media-type registration and any future registry requirements.
-16. Exact genesis identity-key descriptor schema and domain-separated event-ID input framing, to be frozen with Majik Key / MajikEvent in Phase 1–2.
+16. Exact UUIDv4 validation, canonical text representation, and CBOR byte-order mapping for event and ticket identifiers.
 
 Until these decisions are closed, MJKTIX V1 is a design draft, not a stable interoperability contract.
 
