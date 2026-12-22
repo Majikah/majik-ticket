@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
+import { MajikMoney } from "@thezelijah/majik-money";
 import { MajikTicket } from "../../../src/majik-ticket.js";
 import { buildCanonicalTicketPayloadBytes } from "../../../src/protocol/v1/wire.js";
 import { MAJIK_TICKET_ERROR, UnsupportedContainerVersionError, UnsupportedProtocolVersionError } from "../../../src/errors/errors.js";
@@ -119,6 +120,52 @@ describe("MJKTIX V1 JSON normalization", () => {
       mode: "explicit",
       requiredSignerIds: ["alpha-staff", "zeta-staff"],
     });
+  });
+
+  it("round-trips typed event metadata through the MJKTIX JSON inspection API", () => {
+    const sdk = new MajikTicket();
+    const input = makeJson();
+    input.metadata = {
+      name: "Majik Dev Summit",
+      startsAt: "2027-04-01T09:00:00.000Z",
+      price: {
+        __type: "MajikMoney",
+        amount: "125000",
+        currency: "PHP",
+      },
+      image: {
+        type: "base64",
+        mediaType: "image/png",
+        data: "iVBORw0KGgo=",
+      },
+      venue: {
+        name: "Convention Center",
+        latitude: "14.5547",
+        longitude: "121.0244",
+      },
+      track: "Cryptographic Infrastructure",
+    };
+
+    const document = sdk.parseJSON(input);
+    expect(document.metadata?.price).toBeInstanceOf(MajikMoney);
+    expect((document.metadata?.price as MajikMoney).toJSON()).toEqual({
+      __type: "MajikMoney",
+      amount: "125000",
+      currency: "PHP",
+    });
+    expect(document.metadata?.image).toEqual({
+      type: "base64",
+      mediaType: "image/png",
+      data: "iVBORw0KGgo=",
+    });
+    expect((document.metadata?.venue as { latitude: number }).latitude).toBe(14.5547);
+    expect(document.metadata?.track).toBe("Cryptographic Infrastructure");
+
+    const inspected = sdk.serializeJSON(document) as TicketJsonInput;
+    expect(inspected.metadata).toEqual(input.metadata);
+    const reparsed = sdk.parseJSON(inspected);
+    expect((reparsed.metadata?.price as MajikMoney).toJSON().amount).toBe("125000");
+    expect((reparsed.metadata?.venue as { longitude: number }).longitude).toBe(121.0244);
   });
 
   it("keeps display metadata outside the canonical signed payload", () => {

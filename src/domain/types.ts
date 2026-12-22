@@ -28,6 +28,7 @@ export type {
   TicketJsonValue,
   TicketMetadata,
   TicketMetadataValue,
+  TicketMetadataJSON,
 } from "./metadata.js";
 
 /** Namespaced profile-independent extension. */

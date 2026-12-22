@@ -1,6 +1,6 @@
 import { MajikMoney } from "@thezelijah/majik-money";
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../../errors/errors.js";
-import type { TicketMetadata } from "../../domain/metadata.js";
+import type { TicketMetadata, TicketMetadataJSON } from "../../domain/metadata.js";
 import {
   encodeDeterministicCbor,
 } from "../../cbor/deterministic-cbor.js";
@@ -369,12 +369,13 @@ export function decodeTicketMetadataCbor(value: unknown): TicketMetadata {
 }
 
 /** Convert in-memory metadata into the portable secondary JSON inspection representation. */
-export function serializeTicketMetadataJSON(metadata: TicketMetadata | undefined): TicketMetadata | undefined {
+export function serializeTicketMetadataJSON(metadata: TicketMetadata | undefined): TicketMetadataJSON | undefined {
   if (metadata === undefined) return undefined;
-  validateTicketMetadata(metadata);
+  // Validate both semantics and the exact V1 CBOR size before returning JSON.
+  encodeTicketMetadataCbor(metadata);
   const output = toJsonNode(metadata, "metadata", 0);
   if (!isPlainRecord(output)) invalid("metadata", "metadata must be a JSON object.");
-  return output as TicketMetadata;
+  return output as TicketMetadataJSON;
 }
 
 /** Parse the portable JSON inspection representation into typed domain metadata. */

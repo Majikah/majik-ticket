@@ -27,7 +27,7 @@ import type {
   AuthorityContextReference,
   TicketDocumentData,
   TicketExtension,
-  TicketMetadata,
+  TicketMetadataJSON,
   TicketSupersessionReference,
 } from "../../domain/types.js";
 import type {
@@ -108,7 +108,7 @@ export interface MajikTicketV1JSON {
   readonly containerVersion: 1;
   readonly payload: TicketPayloadV1JSON;
   readonly proofs?: TicketProofBundleV1JSON;
-  readonly metadata?: TicketMetadata;
+  readonly metadata?: TicketMetadataJSON;
 }
 
 function invalid(field: string, message: string, cause?: unknown): never {
