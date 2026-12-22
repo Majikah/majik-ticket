@@ -6,6 +6,7 @@ import type {
   TicketDocumentData,
   TicketDraftInput,
   TicketDraftSnapshot,
+  TicketMetadata,
 } from "../../src/domain/types.js";
 import type { MajikTicketDraft } from "../../src/domain/draft.js";
 import {
@@ -88,6 +89,7 @@ describe("ticket display metadata type contract", () => {
   });
 
   it("preserves the custom metadata type through draft and document APIs", () => {
+    expectTypeOf<ConferenceEventMetadata>().toExtend<TicketMetadata>();
     expectTypeOf(createTypedDraft).returns.toEqualTypeOf<
       MajikTicketDraft<"event-entry", ConferenceEventMetadata>
     >();

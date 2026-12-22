@@ -28,19 +28,19 @@ export type TicketMetadata<
 export type EventMetadataExtension = Readonly<Record<string, TicketJsonValue>>;
 
 /** Human-readable venue location; address components vary by jurisdiction. */
-export interface EventVenue {
-  readonly name?: string;
-  readonly street?: string;
-  readonly area?: string;
-  readonly city?: string;
-  readonly state?: string;
-  readonly postalCode?: string;
-  readonly country?: string;
+export type EventVenue = Readonly<{
+  name?: string;
+  street?: string;
+  area?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
   /** ISO 3166-1 alpha-2 code when known. */
-  readonly countryCode?: string;
-  readonly latitude?: number;
-  readonly longitude?: number;
-}
+  countryCode?: string;
+  latitude?: number;
+  longitude?: number;
+}>;
 
 /** Supported event image representations. Embedded images are subject to V1 limits. */
 export type EventImage =
