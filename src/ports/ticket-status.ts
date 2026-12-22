@@ -28,7 +28,15 @@ export type TicketStatusResolution =
       readonly reason?: string;
     }
   | {
-      readonly status: "missing" | "stale" | "invalid";
+      readonly status: "missing";
+      readonly reason: string;
+    }
+  | {
+      readonly status: "stale";
+      readonly reason: string;
+    }
+  | {
+      readonly status: "invalid";
       readonly reason: string;
     };
 

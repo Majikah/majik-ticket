@@ -9,7 +9,10 @@ export type AuthorityTrustResolution =
 /** Delegated signer trust lookup result. */
 export type SignerTrustResolution =
   | { readonly status: "trusted"; readonly signer: TicketSignerIdentity }
-  | { readonly status: "missing" | "unauthorized" | "stale" | "invalid"; readonly reason: string };
+  | { readonly status: "missing"; readonly reason: string }
+  | { readonly status: "unauthorized"; readonly reason: string }
+  | { readonly status: "stale"; readonly reason: string }
+  | { readonly status: "invalid"; readonly reason: string };
 
 /** Resolves authority and signer trust without trusting keys embedded in tickets. */
 export interface TrustResolver {

@@ -33,7 +33,7 @@ import {
   OperationNotImplementedError,
 } from "../errors/errors.js";
 import type { MajikTicketErrorCode } from "../errors/errors.js";
-import type { TicketId, VerifierId } from "../identity/ids.js";
+import type { TicketId, VerifierId, SignerId } from "../identity/ids.js";
 import type { AuthorityKeyFingerprint } from "../identity/digests.js";
 import { createTicketDigest } from "../identity/digests.js";
 import type { ClockProvider } from "../ports/clock.js";
@@ -932,7 +932,7 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
         groupIds.has(group.groupId) || !Array.isArray(group.signerIds) ||
         group.signerIds.length === 0 || group.signerIds.length > roster.signers.length ||
         new Set(group.signerIds).size !== group.signerIds.length ||
-        group.signerIds.some((signerId) => !knownSignerIds.has(signerId))
+        group.signerIds.some((signerId: SignerId) => !knownSignerIds.has(signerId))
       ) {
         return failed(
           ticket.ticketId,
@@ -1098,7 +1098,7 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
     ticketId: TicketId,
     verifiedAt: string,
     signerId: string,
-    resolution: Awaited<ReturnType<TrustResolver["resolveSigner"]>>,
+    resolution: Exclude<Awaited<ReturnType<TrustResolver["resolveSigner"]>>, { readonly status: "trusted" }>,
   ): TicketVerificationResult {
     if (resolution.status === "stale") {
       return indeterminate(
@@ -1204,8 +1204,11 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
         fail(MAJIK_TICKET_ERROR.TRUST_DATA_STALE, "The staff-signature policy references a different roster version.");
       }
       const group = roster.groups.find((entry) => entry.groupId === staffPolicy.groupId);
-      if (!group || group.signerIds.length === 0) {
-        fail(MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED, "The staff policy's authenticated signer group is missing or empty.");
+      if (!group) {
+        return fail(MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED, "The staff policy's authenticated signer group is missing.");
+      }
+      if (group.signerIds.length === 0) {
+        return fail(MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED, "The staff policy's authenticated signer group is empty.");
       }
       const groupIds = new Set(group.signerIds);
       const actualIds = staff.map((entry) => entry.signerId);
