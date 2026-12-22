@@ -195,6 +195,7 @@ implements SignerProvider, TicketAuthorityProvider {
     }
 
     const seenKeyIds = new Set<AuthorityKeyId>();
+    const seenKeyFingerprints = new Set<string>();
     for (const input of options.signers) {
       const signerId = parseSignerId(input.signerId);
       const keyId = parseAuthorityKeyId(input.keyId);
@@ -219,6 +220,12 @@ implements SignerProvider, TicketAuthorityProvider {
       if (!input.key.hasKey(MAJIK_KEY_IDS.X25519)) {
         invalidBinding("MajikKey account is missing its X25519 identity key.", "signers.key");
       }
+      if (seenKeyFingerprints.has(input.key.fingerprint)) {
+        invalidBinding(
+          "One MajikKey fingerprint cannot be bound to multiple signer IDs.",
+          "signers.key",
+        );
+      }
 
       const binding: ResolvedMajikKeySignerBinding = Object.freeze({
         signerId,
@@ -229,6 +236,7 @@ implements SignerProvider, TicketAuthorityProvider {
       });
       this.#signers.set(signerId, binding);
       seenKeyIds.add(keyId);
+      seenKeyFingerprints.add(input.key.fingerprint);
     }
 
     for (const authority of options.authorities ?? []) {
@@ -236,6 +244,10 @@ implements SignerProvider, TicketAuthorityProvider {
       const signerId = parseSignerId(authority.signerId);
       if (this.#authorities.has(authorityId)) {
         invalidBinding("Authority IDs must be unique within a provider.", "authorities");
+      }
+
+      if (this.#authoritySignerIds.has(signerId)) {
+        invalidBinding("An authority signer cannot be mapped to multiple authority IDs.", "authorities.signerId");
       }
 
       const signer = this.#signers.get(signerId);
