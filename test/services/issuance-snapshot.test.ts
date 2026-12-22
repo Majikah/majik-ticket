@@ -135,6 +135,16 @@ describe("MajikTicketIssuanceSnapshotFactory", () => {
     expect(Object.isFrozen(transcript.requiredAlgorithms)).toBe(true);
   });
 
+  it("rejects an issuance clock that moves backward before draft creation", () => {
+    const draft = createDraft();
+    const factory = new MajikTicketIssuanceSnapshotFactory({
+      clock: { now: () => new Date("2026-12-21T23:59:59.000Z") },
+    });
+    expect(() => factory.create(draft)).toThrow(
+      /issuedAt must not be earlier than the draft creation time/,
+    );
+  });
+
   it("rejects issuance snapshots created at or after the ticket expiry", () => {
     const draft = createDraft();
     const factory = new MajikTicketIssuanceSnapshotFactory({
