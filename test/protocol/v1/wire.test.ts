@@ -66,6 +66,35 @@ describe("MJKTIX V1 wire mapping", () => {
     expect([...profileData.keys()]).toEqual(["eventId", "scheduleRevisionAtIssue"]);
   });
 
+  it("omits undefined optional profile claims from the canonical wire payload", () => {
+    const input = data();
+    const profileData = {
+      ...input.profileData,
+      admissionClass: undefined,
+    };
+    const bytes = buildCanonicalTicketPayloadBytes({
+      ...input,
+      profileData,
+    } as unknown as TicketDocumentData);
+    const prefix = new Uint8Array([...new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload"), 0]);
+    const payload = decodeDeterministicCbor(bytes.slice(prefix.length)) as Map<number, unknown>;
+    const claims = payload.get(10) as Map<string, unknown>;
+    expect(claims.has("admissionClass")).toBe(false);
+  });
+
+  it("rejects cyclic profile claims rather than recursing indefinitely", () => {
+    const input = data();
+    const cyclic: Record<string, unknown> = {};
+    cyclic.self = cyclic;
+    expect(() => buildCanonicalTicketPayloadBytes({
+      ...input,
+      profileData: {
+        ...input.profileData,
+        custom: cyclic,
+      },
+    } as unknown as TicketDocumentData)).toThrow(/cycles/);
+  });
+
   it("requires a complete proof bundle before writing a finalized .mjktix document", () => {
     expect(() => serializeMajikTicketV1(data())).toThrow(
       expect.objectContaining({ code: MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE }),
