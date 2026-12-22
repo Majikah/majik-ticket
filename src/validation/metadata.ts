@@ -313,6 +313,7 @@ function validateGenericValue(
   if (ancestors.has(value)) invalid(field, field + " must not contain cycles.");
   ancestors.add(value);
   for (const key of Object.keys(value)) {
+    assertBoundedText(key, field + " key", 128);
     if (key === "__proto__" || key === "constructor" || key === "prototype") invalid(field + "." + key, "Disallowed metadata key.");
     validateGenericValue(value[key], field + "." + key, depth + 1, ancestors, allowExtendedValues);
   }

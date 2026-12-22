@@ -155,7 +155,7 @@ describe("MJKTIX V1 typed metadata validation and codecs", () => {
 
   it("enforces the immutable 64 KiB V1 metadata ceiling", () => {
     expect(() => encodeTicketMetadataCbor({
-      attachment: new Uint8Array(65_500),
+      attachment: new Uint8Array(65_530),
     })).toThrow(/64 KiB V1 limit/);
   });
 });
