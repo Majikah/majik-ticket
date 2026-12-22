@@ -2,7 +2,7 @@
   "name": "majik-ticket",
   "type": "module",
   "version": "1.0.0",
-  "description": "Majik Ticket is a library for creating and verifying tickets with cryptographic signatures.",
+  "description": "An offline-first, CBOR-first TypeScript SDK and ticket-document protocol for cryptographically verifiable event, queue, boarding, reservation, claim, and access tickets.",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
@@ -27,8 +27,11 @@
     "doc": "docs"
   },
   "scripts": {
-    "build": "tsc",
-    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "docs": "typedoc",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
@@ -44,5 +47,43 @@
     "typescript": "^6.0.3",
     "vitest": "^5.1.2",
     "vite": "^8.3.8"
+  },
+  "keywords": [
+    "ticketing",
+    "ticketing-protocol",
+    "digital-tickets",
+    "event-ticketing",
+    "offline-first",
+    "cryptographic-signatures",
+    "digital-signatures",
+    "post-quantum-cryptography",
+    "hybrid-cryptography",
+    "cbor",
+    "deterministic-cbor",
+    "typescript",
+    "typescript-sdk",
+    "ticket-verification",
+    "ticket-redemption",
+    "majikah",
+    "majik-ticket"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./cli": {
+      "types": "./dist/cli/index.d.ts",
+      "import": "./dist/cli/index.js",
+      "default": "./dist/cli/index.js"
+    }
+  },
+  "bin": {
+    "mjktix": "./dist/cli/bin.js",
+    "majik-ticket": "./dist/cli/bin.js"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }
