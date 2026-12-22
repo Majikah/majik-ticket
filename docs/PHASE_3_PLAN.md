@@ -12,7 +12,7 @@ The authority and signer provider adapters are key-operation boundaries, not tru
 
 `MajikKeySigningProvider` implements both `SignerProvider` and `TicketAuthorityProvider`.
 
-- Each configured signer binds one application `SignerId`, one authority-manifest `AuthorityKeyId`, a role, and a `MajikKey` account.
+- Each configured signer binds one application `SignerId`, one authority-manifest `AuthorityKeyId`, a role, and a `MajikKey` account. A single MajikKey fingerprint cannot be aliased under multiple signer IDs within a provider, and an authority signer maps to only one authority ID.
 - Optional algorithm restrictions can narrow the account's signature-purpose keys. Without an explicit list, capabilities are the intersection of signature-purpose keys in Majik Key and algorithms registered by Majik Signature.
 - Authority IDs map only to configured signers whose role is `authority`.
 - `resolveSigner()` and `resolveAuthority()` return public identity metadata. The authority descriptor returns a detached X25519 public key; neither method returns private material.
@@ -38,7 +38,7 @@ PRs may split or combine adjacent steps where that yields a coherent review, but
 ## 4. Security invariants
 
 - Authority and issuer are distinct signer identities in V1.
-- A single signer cannot satisfy multiple required signer slots.
+- A single signer cannot satisfy multiple required signer slots. The provider rejects duplicate MajikKey fingerprints registered under different signer IDs.
 - The exact required algorithm set is selected by policy and is preserved by every signature record.
 - A signature's purpose is bound to the exact canonical ticket payload and checked against the signer role and authenticated policy.
 - The ticket's business expiry and a signature record's `validUntil` remain separate values.
