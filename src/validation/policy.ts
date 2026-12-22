@@ -1,4 +1,5 @@
-import { resolveSignatureAlgorithms, MajikHash } from "@majikah/majik-signature";
+import { resolveSignatureAlgorithms } from "@majikah/majik-signature";
+import { assertTicketDigest } from "../identity/digests.js";
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
 import { parseAuthorityKeyId, parseSignerId } from "../identity/ids.js";
 import type {
@@ -61,13 +62,7 @@ export function validateTicketSigningPolicy(policy: TicketSigningPolicy): void {
     throw new MajikTicketValidationError("A signer-roster reference is required.", "signingPolicy.roster", MAJIK_TICKET_ERROR.INVALID_POLICY);
   }
   assertNonEmptyString(policy.roster.version, "signingPolicy.roster.version", 128);
-  if (!(policy.roster.digest instanceof MajikHash)) {
-    throw new MajikTicketValidationError(
-      "The signer-roster digest must be a MajikHash value.",
-      "signingPolicy.roster.digest",
-      MAJIK_TICKET_ERROR.INVALID_POLICY,
-    );
-  }
+  assertTicketDigest(policy.roster.digest, "signingPolicy.roster.digest");
   validateStaffSignerPolicy(policy.staff, policy.authoritySignerId, policy.issuerSignerId);
 }
 
@@ -133,12 +128,7 @@ export function validateTicketHolderPolicy(policy: TicketHolderPolicy): void {
     (policy.acceptance === "optional" || policy.acceptance === "required")
   ) {
     assertNonEmptyString(policy.holderRef, "holderPolicy.holderRef", 256);
-    if (!(policy.publicKeyFingerprint instanceof MajikHash)) {
-      throw new MajikTicketValidationError(
-        "A bound holder requires a MajikHash public-key fingerprint.",
-        "holderPolicy.publicKeyFingerprint",
-      );
-    }
+    assertTicketDigest(policy.publicKeyFingerprint, "holderPolicy.publicKeyFingerprint");
     return;
   }
   throw new MajikTicketValidationError(
