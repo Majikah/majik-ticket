@@ -37,6 +37,7 @@
   "dependencies": {
     "@majikah/majik-key": "^1.4.0",
     "@majikah/majik-signature": "^2.3.0",
+    "@thezelijah/majik-money": "^2.2.0",
     "commander": "^15.1.0",
     "uuid": "^14.0.3"
   },
@@ -44,8 +45,8 @@
     "@types/node": "^26.6.12",
     "typedoc": "^0.28.20",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.2",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "^5.1.2"
   },
   "keywords": [
     "ticketing",
