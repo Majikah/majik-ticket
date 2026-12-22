@@ -1,0 +1,45 @@
+import { CryptoIdentifierProvider, type IdentifierProvider } from "../identity/ids.js";
+import type { TicketDraftInput, TicketDraftSnapshot } from "../domain/types.js";
+import { MajikTicketDraft } from "../domain/draft.js";
+import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "../profiles/registry.js";
+import { SystemClockProvider, type ClockProvider } from "../ports/clock.js";
+
+/** Dependencies for validated ticket-draft creation. */
+export interface MajikTicketFactoryOptions {
+  readonly identifiers?: IdentifierProvider;
+  readonly clock?: ClockProvider;
+  readonly profiles?: TicketProfileRegistry;
+}
+
+/** Creates immutable draft snapshots and assigns TicketId before signing begins. */
+export class MajikTicketFactory {
+  readonly #identifiers: IdentifierProvider;
+  readonly #clock: ClockProvider;
+  readonly #profiles: TicketProfileRegistry;
+
+  constructor(options: MajikTicketFactoryOptions = {}) {
+    this.#identifiers = options.identifiers ?? new CryptoIdentifierProvider();
+    this.#clock = options.clock ?? new SystemClockProvider();
+    this.#profiles = options.profiles ?? createDefaultTicketProfileRegistry();
+  }
+
+  /** Validate profile claims and create a draft with a CSPRNG-backed UUIDv4. */
+  createDraft<P extends TicketDraftInput["profile"]["id"]>(
+    input: TicketDraftInput<P>,
+  ): MajikTicketDraft<P> {
+    this.#profiles.validate(input.profile, input.profileData);
+    const now = this.#clock.now();
+    if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
+      throw new TypeError("ClockProvider.now() must return a valid Date.");
+    }
+    const snapshot: TicketDraftSnapshot<P> = {
+      ...input,
+      ticketId: this.#identifiers.createTicketId(),
+      createdAt: now.toISOString(),
+      holderPolicy: input.holderPolicy ?? { mode: "bearer", acceptance: "none" },
+      extensions: input.extensions ?? [],
+      metadata: input.metadata ?? {},
+    };
+    return MajikTicketDraft.create(snapshot);
+  }
+}

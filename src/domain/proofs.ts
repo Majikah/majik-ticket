@@ -1,0 +1,38 @@
+import type { KeyId } from "@majikah/majik-key";
+import type { SignerId } from "../identity/ids.js";
+import type { TicketSignaturePurpose, TicketSignerRole } from "./policy.js";
+
+/**
+ * Opaque evidence envelope. MajikTicket records the artifact boundary; the
+ * Majik Signature adapter owns the internal schema and version-specific mapping.
+ */
+export interface OpaqueSignatureArtifact {
+  readonly provider: "@majikah/majik-signature";
+  readonly version: number;
+  readonly value: unknown;
+}
+
+/** Reference to one signer proof within the signature envelope. */
+export interface TicketSignerProofReference {
+  readonly signerId: SignerId;
+  readonly role: TicketSignerRole;
+  readonly purpose: TicketSignaturePurpose;
+  readonly algorithms: readonly KeyId[];
+}
+
+/** Proof bundle shape expected on a structurally finalized ticket. */
+export interface TicketProofBundle {
+  readonly signatureEnvelope: OpaqueSignatureArtifact;
+  readonly envelopeSeal: OpaqueSignatureArtifact;
+  readonly signerProofs: readonly TicketSignerProofReference[];
+  readonly holderAcceptance?: OpaqueSignatureArtifact;
+  readonly finalizationAttestation: OpaqueSignatureArtifact;
+}
+
+/** Progress snapshot returned while signer/holder proofs are still pending. */
+export interface PendingTicket {
+  readonly status: "pending";
+  readonly draft: unknown;
+  readonly collectedProofs: readonly TicketSignerProofReference[];
+  readonly missingPurposes: readonly TicketSignaturePurpose[];
+}
