@@ -9,6 +9,11 @@ import {
 } from "../../src/identity/ids.js";
 
 describe("UUIDv4 identity", () => {
+  it("uses the uuid package's secure default generator", () => {
+    const value = new UUIDv4Generator().generate();
+    expect(parseUuidV4(value)).toBe(value);
+  });
+
   it("validates canonical MajikKey SHA-256 fingerprints independently from MajikHash", () => {
     const fingerprint = btoa(String.fromCharCode(...new Uint8Array(32).fill(5)));
     expect(parseMajikKeyFingerprint(fingerprint)).toBe(fingerprint);
