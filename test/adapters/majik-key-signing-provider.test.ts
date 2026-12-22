@@ -232,6 +232,41 @@ describe("MajikKeySigningProvider", () => {
     })).toThrow(MajikTicketValidationError);
   });
 
+
+  it("rejects one MajikKey fingerprint aliased to multiple signer IDs", () => {
+    expect(() => new MajikKeySigningProvider({
+      signers: [
+        {
+          signerId: ISSUER_SIGNER_ID,
+          keyId: ISSUER_KEY_ID,
+          role: "issuer",
+          key: issuerKey!,
+        },
+        {
+          signerId: parseSignerId("second-issuer-id"),
+          keyId: parseAuthorityKeyId("second-issuer-key"),
+          role: "staff",
+          key: issuerKey!,
+        },
+      ],
+    })).toThrow(MajikTicketValidationError);
+  });
+
+  it("rejects mapping one authority signer to multiple authority IDs", () => {
+    expect(() => new MajikKeySigningProvider({
+      signers: [{
+        signerId: AUTHORITY_SIGNER_ID,
+        keyId: AUTHORITY_KEY_ID,
+        role: "authority",
+        key: authorityKey!,
+      }],
+      authorities: [
+        { authorityId: AUTHORITY_ID, signerId: AUTHORITY_SIGNER_ID },
+        { authorityId: parseAuthorityId("second-authority"), signerId: AUTHORITY_SIGNER_ID },
+      ],
+    })).toThrow(MajikTicketValidationError);
+  });
+
   it("rejects KEM algorithms as signature capabilities", () => {
     expect(() => new MajikKeySigningProvider({
       signers: [{
