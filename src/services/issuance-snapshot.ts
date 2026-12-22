@@ -38,7 +38,6 @@ const SIGNATURE_TRANSCRIPT_DOMAIN = new TextEncoder().encode(
 /** Public, immutable view of a purpose-bound signing transcript. */
 export interface TicketSignatureTranscript {
   readonly ticketId: TicketId;
-  readonly payloadDigest: TicketDigest;
   readonly purpose: TicketIssuanceSignaturePurpose;
   readonly role: TicketIssuanceSignerRole;
   readonly signerId: SignerId;
@@ -85,6 +84,7 @@ class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
   readonly keyId: AuthorityKeyId;
   readonly requiredAlgorithms: readonly KeyId[];
   readonly #bytes: Uint8Array;
+  readonly #payloadDigest: TicketDigest;
 
   constructor(input: {
     readonly ticketId: TicketId;
@@ -97,7 +97,7 @@ class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
     readonly bytes: Uint8Array;
   }) {
     this.ticketId = input.ticketId;
-    this.payloadDigest = parseTicketDigest(input.payloadDigest.toJSON());
+    this.#payloadDigest = parseTicketDigest(input.payloadDigest.toJSON());
     this.purpose = input.purpose;
     this.role = input.role;
     this.signerId = input.signerId;
@@ -105,6 +105,10 @@ class ImmutableTicketSignatureTranscript implements TicketSignatureTranscript {
     this.requiredAlgorithms = Object.freeze([...input.requiredAlgorithms]);
     this.#bytes = Uint8Array.from(input.bytes);
     Object.freeze(this);
+  }
+
+  get payloadDigest(): TicketDigest {
+    return parseTicketDigest(this.#payloadDigest.toJSON());
   }
 
   toBytes(): Uint8Array {
