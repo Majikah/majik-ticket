@@ -281,6 +281,9 @@ export class MajikTicketIssuanceSnapshotFactory {
     }
 
     const source = draft.toSnapshot();
+    if (now.getTime() < Date.parse(source.createdAt)) {
+      throw new RangeError("issuedAt must not be earlier than the draft creation time.");
+    }
     const data: TicketDocumentData<P, TMetadata> = {
       format: "MJKTIX",
       protocolVersion: 1,
