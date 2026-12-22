@@ -56,6 +56,7 @@ import type { DeterministicCborValue } from "../../cbor/deterministic-cbor.js";
 import { isPlainRecord } from "../../validation/common.js";
 import { validateTicketDocumentData } from "../../validation/ticket.js";
 import { TICKET_PROFILE_IDS } from "../../domain/profiles.js";
+import { encodeTicketMetadataCbor, decodeTicketMetadataCbor } from "./metadata-codec.js";
 
 type CborMap = Map<string | number, DeterministicCborValue>;
 type StringMap = Map<string, DeterministicCborValue>;
@@ -70,7 +71,6 @@ const DOCUMENT_DOMAIN = new TextEncoder().encode("MajikTicket/MJKTIX/V1/document
 const MAX_ENVELOPE_BYTES = 2_097_152;
 const MAX_ATTESTATION_BYTES = 262_144;
 const MAX_PROFILE_DATA_BYTES = 1_048_576;
-const MAX_METADATA_BYTES = 65_536;
 
 function invalid(
   field: string,
@@ -411,23 +411,11 @@ function profileDataFromCbor(profile: TicketProfileDescriptor, value: unknown): 
 }
 
 function metadataToCbor(metadata: TicketMetadata | undefined): StringMap | undefined {
-  if (metadata === undefined) return undefined;
-  const encoded = jsonToCbor(metadata, "metadata");
-  if (!(encoded instanceof Map)) invalid("metadata", "metadata must be a text-keyed map.");
-  if (encodeDeterministicCbor(encoded).byteLength > MAX_METADATA_BYTES) {
-    invalid("metadata", "Encoded metadata exceeds the 64 KiB V1 limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
-  }
-  return encoded as StringMap;
+  return encodeTicketMetadataCbor(metadata);
 }
 
 function metadataFromCbor(value: unknown): TicketMetadata {
-  const map = requireMap(value, "metadata");
-  if (encodeDeterministicCbor(map).byteLength > MAX_METADATA_BYTES) {
-    invalid("metadata", "Encoded metadata exceeds the 64 KiB V1 limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
-  }
-  const result = cborToJson(map, "metadata");
-  if (!isPlainRecord(result)) invalid("metadata", "metadata must be a text-keyed object.", MAJIK_TICKET_ERROR.INVALID_CBOR);
-  return result as TicketMetadata;
+  return decodeTicketMetadataCbor(value);
 }
 
 function staffToCbor(policy: StaffSignerPolicy): CborMap {
