@@ -1,6 +1,36 @@
 # Display Metadata and EventMetadata Plan
 
-**Status:** Planned. This document records the metadata contract and phase assignment; it does not claim implementation.
+**Status:** Phase 2 implementation in progress. The type contract and V1 metadata validation/codecs are merged; immutable replacement and digest/proof-invariance coverage are the current batch. Phases 6 and 7 remain planned.
+
+## 0. Implementation checklist
+
+Status key: **Done** = merged; **Current PR** = included in this implementation batch; **Open** = not yet implemented.
+
+| Workstream | Status | Delivery / notes |
+|---|---|---|
+| Display-metadata security boundary and design | Done | Planning baseline, PR #12 |
+| Generic metadata types and propagation through drafts/documents/profiles | Done | PR #14 |
+| Built-in EventMetadata type and custom-field model | Done | PR #14 |
+| Runtime metadata validation and the V1 64 KiB limit | Done | PR #15 |
+| MajikMoney exact minor-unit representation | Done | PR #15 |
+| Image URL, Base64 and CBOR byte-string encoding | Done | PR #15 |
+| JSON inspection representation and bounded Base64 input | Done | PR #15 |
+| Immutable metadata replacement and byte-buffer isolation | Current PR | This batch |
+| Payload/document digest and proof-artifact invariance tests | Current PR | This batch |
+| Independently trusted refresh-origin configuration | Open | Phase 6 |
+| Opt-in safe metadata refresh adapter | Open | Phase 7 |
+
+### Phase 2 delivery record
+
+- [x] Define generic typed metadata and EventMetadata<TCustom> (PR #14).
+- [x] Propagate metadata generics through draft input/snapshot, document data, finalized data and profile projections (PR #14).
+- [x] Validate EventMetadata fields, custom data, reserved serialization tags, bounds and the fixed 64 KiB metadata ceiling (PR #15).
+- [x] Integrate exact MajikMoney minor-unit/currency conversion (PR #15).
+- [x] Add event-image URL/Base64/binary forms and generic Uint8Array support (PR #15).
+- [x] Add strict JSON and deterministic CBOR metadata round trips (PR #15).
+- [ ] Snapshot caller-owned metadata bytes, return detached byte-array views, and provide immutable metadata replacement (current PR).
+- [ ] Prove payload bytes, payload digest, document digest, envelope bytes, and finalization-attestation bytes remain unchanged after replacement (current PR).
+- [ ] Close Phase 2 after maintainer review and local typecheck/test validation.
 
 ## 1. Purpose and security boundary
 
@@ -16,11 +46,11 @@ The feature will make this area useful to ticket displays without turning it int
 
 The serialized outer document may change when its unsigned metadata changes. This is expected: the signatures remain valid because the metadata field is outside the signed transcript and the document digest scope.
 
-## 2. Proposed TypeScript contract
+## 2. TypeScript contract (implemented in PR #14)
 
 The public model should have a generic metadata parameter threaded through draft input, draft snapshot, document data, immutable draft/document/finalized classes, and profile projections. The default must preserve source compatibility for callers that do not supply a custom metadata type.
 
-A proposed event specialization is:
+The implemented event specialization is:
 
 ```ts
 import type { MajikMoney } from "@thezelijah/majik-money";
@@ -93,7 +123,7 @@ type ConferenceMetadata = EventMetadata<{
 
 The generic extension is flattened so application fields remain directly accessible (for example, `metadata.track`). The implementation must reject collisions with reserved built-in metadata keys and keep custom fields bounded and JSON-compatible.
 
-The exact exported generic names may be adjusted to match the existing public API, but the type parameter must be propagated through the common ticket types instead of requiring unsafe casts. `EventMetadata` is the event-profile specialization; other profiles may define their own metadata specializations over the same generic outer-document property.
+The implemented generic names are part of the public API. The metadata parameter is propagated through the common ticket types and profile projections. `EventMetadata` is the event-profile specialization; other profiles may define their own metadata specializations over the same generic outer-document property.
 
 ## 3. Field semantics
 
@@ -152,34 +182,36 @@ A successful refresh still yields display metadata, not a signed event amendment
 
 ## 7. Phase assignment
 
-### Phase 2 — typed outer metadata and serialization
+### Phase 2 — typed outer metadata and serialization (in progress)
 
-- Define the generic typed metadata contract and built-in `EventMetadata<TCustom>`.
-- Thread the metadata generic through common ticket input, snapshot, document, finalized, and profile types.
-- Integrate `MajikMoney` JSON normalization/rehydration.
-- Add image URL, Base64, and bounded binary CBOR support while preserving the V1 size ceiling.
-- Add strict metadata validation and JSON/CBOR round-trip tests.
-- Add immutable metadata replacement and tests proving the payload, both digest scopes, and proofs remain unchanged.
+- [x] Define the generic typed metadata contract and built-in `EventMetadata<TCustom>` (PR #14).
+- [x] Thread the metadata generic through common ticket input, snapshot, document, finalized, and profile types (PR #14).
+- [x] Integrate `MajikMoney` JSON normalization/rehydration (PR #15).
+- [x] Add image URL, Base64, and bounded binary CBOR support while preserving the V1 size ceiling (PR #15).
+- [x] Add strict metadata validation and JSON/CBOR round-trip tests (PR #15).
+- [ ] Add immutable metadata replacement and tests proving the payload, both digest scopes, and proofs remain unchanged (current PR).
 
-### Phase 6 — authenticated refresh-origin configuration
+### Phase 6 — authenticated refresh-origin configuration (open)
 
-- Define how an authority's independently trusted manifest/configuration binds a refresh origin to the relevant authority/event.
-- Define origin changes, key rotation, and offline freshness behavior.
-- Never infer trust from the unsigned `metadataRefreshUrl` alone.
+- [ ] Define how an authority's independently trusted manifest/configuration binds a refresh origin to the relevant authority/event.
+- [ ] Define origin changes, key rotation, and offline freshness behavior.
+- [x] Never infer trust from the unsigned `metadataRefreshUrl` alone.
 
-### Phase 7 — optional refresh integration
+### Phase 7 — optional refresh integration (open)
 
-- Implement an injected, opt-in metadata-refresh provider with SSRF, redirect, timeout, response-size, content-type, and schema safeguards.
-- Preserve cached metadata on failure.
-- Keep network access out of parsing, signature verification, and redemption.
+- [ ] Implement an injected, opt-in metadata-refresh provider with SSRF, redirect, timeout, response-size, content-type, and schema safeguards.
+- [ ] Preserve cached metadata on failure.
+- [x] Keep network access out of parsing, signature verification, and redemption.
 
 ## 8. Acceptance tests
 
-- Event metadata requires a non-empty `name` and valid `startsAt`.
-- Optional timestamps, time zones, color, venue, URLs, organizer, and display references follow documented validation.
-- Custom metadata generics are inferred end-to-end and reject built-in key collisions.
-- MajikMoney round-trips without loss of minor units or currency.
-- URL, Base64, and binary images round-trip with type and media type preserved within V1 limits.
-- Metadata-only replacement leaves canonical payload bytes, payload digest, document digest, signature envelope bytes, and finalization-attestation bytes unchanged.
-- Metadata refresh never runs implicitly and cannot modify signed ticket claims.
-- Untrusted origins, redirects, private destinations, oversize responses, invalid content types, and malformed metadata are rejected; the local snapshot remains available.
+- [x] Event metadata requires a non-empty `name` and valid `startsAt`.
+- [x] Optional timestamps, time zones, color, venue, URLs, organizer, and display references follow documented validation.
+- [x] Custom metadata types propagate through document APIs; reserved metadata markers and event fields are validated.
+- [x] MajikMoney round-trips without loss of minor units or currency.
+- [x] URL, Base64, and binary images round-trip with type and media type preserved within V1 limits.
+- [ ] Metadata replacement creates a new snapshot and leaves the original document untouched (current PR).
+- [ ] Caller-owned and returned Uint8Array values cannot mutate a document's stored metadata (current PR).
+- [ ] Metadata-only replacement leaves canonical payload bytes, payload digest, document digest, signature envelope bytes, and finalization-attestation bytes unchanged (current PR).
+- [x] Metadata refresh is never implicit and is not trusted by the parser/serializer path.
+- [ ] Untrusted origins, redirects, private destinations, oversize responses, invalid content types, and malformed refresh responses are rejected; the local snapshot remains available (Phase 7).

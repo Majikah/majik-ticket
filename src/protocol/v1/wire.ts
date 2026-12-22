@@ -1077,5 +1077,5 @@ export function parseMajikTicketV1(
     ...(metadataValue !== undefined ? { metadata: metadataFromCbor(metadataValue) } : {}),
   };
   const document = new MajikTicketDocument(data, undefined, profiles, true);
-  return projectTicketProfile(document);
+  return projectTicketProfile(document, profiles);
 }
