@@ -193,4 +193,30 @@ describe("MajikTicketRedeemer", () => {
     expect(consume).not.toHaveBeenCalled();
   });
 
+  it("surfaces redemption-ID reuse with different request content as a conflict", async () => {
+    const redeemer = new MajikTicketRedeemer({
+      store: {
+        consume: async () => ({ status: "conflict", reason: "The redemption ID is already bound to a different request." }),
+      },
+      clock: { now: () => new Date("2027-04-01T09:00:00.000Z") },
+      identifiers: {
+        createEventId: () => "" as never,
+        createTicketId: () => "" as never,
+        createRedemptionId: () => "123e4567-e89b-42d3-a456-426614174014" as never,
+      },
+    });
+    const ticket = makeTicket();
+    const result = await redeemer.redeem(ticket, {
+      status: "valid", eligible: true, ticketId: ticket.ticketId,
+      payloadDigest: buildCanonicalTicketPayloadDigest(ticket.toData()),
+      verifiedAt: "2027-04-01T09:00:00Z", authorityTrusted: true,
+      contextFreshness: "current", satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
+    }, parseVerifierId("scanner"));
+    expect(result).toMatchObject({
+      status: "conflict",
+      ticketId: ticket.ticketId,
+      reasonCode: MAJIK_TICKET_ERROR.REDEMPTION_ID_CONFLICT,
+    });
+  });
+
 });

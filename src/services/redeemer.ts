@@ -10,6 +10,8 @@ import { SystemClockProvider } from "../ports/clock.js";
 import type { RedemptionStore } from "../ports/redemption-store.js";
 import type { IdentifierProvider, VerifierId } from "../identity/ids.js";
 import { CryptoIdentifierProvider, parseRedemptionId, parseVerifierId } from "../identity/ids.js";
+import { isTicketDigest } from "../identity/digests.js";
+import type { TicketDigest } from "../identity/digests.js";
 import { buildCanonicalTicketPayloadDigest } from "../protocol/v1/wire.js";
 import type { TicketProfileRegistry } from "../profiles/registry.js";
 import { createDefaultTicketProfileRegistry } from "../profiles/registry.js";
@@ -100,7 +102,7 @@ export class MajikTicketRedeemer {
       );
     }
 
-    let ticketDigest;
+    let ticketDigest: TicketDigest;
     try {
       ticketDigest = buildCanonicalTicketPayloadDigest(ticket.toData(), this.#profiles);
     } catch (cause) {
@@ -110,7 +112,7 @@ export class MajikTicketRedeemer {
         cause,
       );
     }
-    if (!verification.payloadDigest?.equals(ticketDigest)) {
+    if (!isTicketDigest(verification.payloadDigest) || !verification.payloadDigest.equals(ticketDigest)) {
       throw new TicketRedemptionError(
         "Verification result is not bound to this ticket's exact canonical payload.",
         MAJIK_TICKET_ERROR.REDEMPTION_NOT_AUTHORIZED,

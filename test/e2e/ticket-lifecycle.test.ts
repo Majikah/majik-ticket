@@ -572,6 +572,7 @@ describe("MajikTicket lifecycle E2E", () => {
       contextFreshness: "current",
     });
     if (result.status === "valid") {
+      expect(result.payloadDigest.equals(buildCanonicalTicketPayloadDigest(harness.ticket.toData()))).toBe(true);
       expect(result.satisfiedPurposes).toEqual([
         "staff-cosign",
         "ticket-authority",
