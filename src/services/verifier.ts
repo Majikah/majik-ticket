@@ -21,7 +21,7 @@ export interface TicketVerifierPort {
 export class MajikTicketVerifier {
   constructor(private readonly implementation?: TicketVerifierPort) {}
 
-  verify(
+  async verify(
     ticket: MajikTicketDocument,
     context?: TicketVerificationContext,
   ): Promise<TicketVerificationResult> {
