@@ -1,6 +1,6 @@
 # MajikTicket Threat Model
 
-**Status:** Phase 0 threat-model baseline. This is a design threat model, not a security audit or certification.
+**Status:** Phase 0 threat-model baseline accepted for design planning. This is a design threat model, not a security audit, certification, or independent assessment.
 
 ## 1. Security objectives
 
