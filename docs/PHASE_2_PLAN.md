@@ -24,6 +24,7 @@ The Phase 1 model is a domain/API contract, not a frozen wire DTO. The codec and
 
 - Keep draft `createdAt` distinct from ticket `validity.issuedAt`.
 - Preserve `authorityId` and `issuerId` as separate principals.
+- Keep `MajikKeyFingerprint` (Base64 SHA-256 X25519 account fingerprint) distinct from `MajikHash`; each signer proof reference binds application signer ID, manifest key ID, and the exact Majik Signature V2 record fingerprint.
 - Carry signer IDs, authority/issuer key IDs, roster reference, staff policy, and exact algorithms through `signingPolicy`.
 - Keep recipient acceptance within the discriminated `holderPolicy`; do not create a competing field.
 - Do not synthesize an authority fingerprint, public key, signer role, or trust assertion from an unrelated field.

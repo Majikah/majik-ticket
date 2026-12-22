@@ -3,7 +3,7 @@
 **File extension:** .mjktix  
 **Format identifier:** MJKTIX  
 **Proposed media type:** application/vnd.majikah.mjktix (proposal only; registration not asserted)  
-**Specification version:** 0.2 (V1 wire-contract candidate)  
+**Specification version:** 0.3 (V1 wire-contract candidate)  
 **Proposed current protocol:** MJKTIX V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
@@ -119,7 +119,7 @@ interface MajikTicketPayloadV1 {
   };
   holderPolicy:
     | { mode: "bearer"; acceptance: "none" }
-    | { mode: "bound"; holderRef: string; publicKeyFingerprint: MajikHash; acceptance: "optional" | "required" };
+    | { mode: "bound"; holderRef: string; publicKeyFingerprint: MajikKeyFingerprint; acceptance: "optional" | "required" };
   profileData: Record<string, JsonValue>;
   extensions?: TicketExtensionV1[];
   transferPolicy:
@@ -137,7 +137,7 @@ interface MajikTicketPayloadV1 {
 
 `validity.issuedAt` is the issuance timestamp. The draft factory's `createdAt` is an authoring timestamp and MUST NOT be substituted for `issuedAt`. The profile-specific `EventTicket` data includes the stable UUIDv4 `eventId` and `scheduleRevisionAtIssue`; event identity is not the generic authority identity.
 
-The wire payload keeps `authorityId` and `issuerId` distinct. Authority/issuer signer IDs and their key IDs, signer-roster reference, staff policy, and exact required algorithm set are carried by `signingPolicy`. Holder acceptance is represented by `holderPolicy.acceptance`; V1 does not introduce a separate recipient-policy field that could conflict with it.
+The wire payload keeps `authorityId` and `issuerId` distinct. Authority/issuer signer IDs and their key IDs, signer-roster reference, staff policy, and exact required algorithm set are carried by `signingPolicy`. Holder acceptance is represented by `holderPolicy.acceptance`; V1 does not introduce a separate recipient-policy field that could conflict with it. `MajikKeyFingerprint` is the canonical Base64 SHA-256 fingerprint of a MajikKey account's X25519 public key. It is not a `MajikHash` value and is never inferred from a digest's length.
 
 The profile identifier and version select the profile validator. The `critical` flag is encoded explicitly in V1; when absent in a compatible authoring object, it normalizes to `true`. Event-entry `profileData.eventId` is encoded as a 16-byte CBOR byte string. Other profile data follows the profile's typed schema and the generic bounded JSON-value rules.
 
@@ -344,7 +344,7 @@ The `signingPolicy` map uses:
 
 The nested `staff` map uses 0=`mode`. `none` has no further fields. `explicit` uses key 1=`requiredSignerIds` (non-empty unique sorted text array). `all-of` uses key 1=`groupId` and key 2=`rosterVersion`. `threshold` uses keys 1=`groupId`, 2=`rosterVersion`, and 3=`requiredCount` (positive safe integer). The policy validator enforces signer-ID and key-ID separation; wire mapping does not relax it.
 
-The `holderPolicy` map uses 0=`mode` and 1=`acceptance`. For `bearer`, acceptance is exactly `none` and no further fields are allowed. For `bound`, key 2=`holderRef` (text) and key 3=`publicKeyFingerprint` (MajikHash CBOR map) are required; acceptance is `optional` or `required`.
+The `holderPolicy` map uses 0=`mode` and 1=`acceptance`. For `bearer`, acceptance is exactly `none` and no further fields are allowed. For `bound`, key 2=`holderRef` (text) and key 3=`publicKeyFingerprint` (Base64 text `MajikKeyFingerprint`) are required; acceptance is `optional` or `required`. The fingerprint is the Majik Key SHA-256 X25519 identity fingerprint, not a `MajikHash` digest map.
 
 The `profileData` map is validated by the selected profile version. Its text keys are ordered by bytewise lexicographic order of their deterministic CBOR encodings, as specified in RFC 8949 §4.2.1. For the built-in `event-entry` profile only, `eventId` is encoded as a 16-byte UUID byte string; the JSON authoring representation remains the canonical lowercase UUIDv4 string. Other string-valued profile claims remain text strings. Nested profile maps follow the same deterministic ordering and value restrictions.
 
@@ -381,11 +381,11 @@ The proof map has these fixed integer keys:
 | 2 | `finalizationAttestation` | CBOR byte string containing one raw Majik Signature V2 signature-record CBOR document | Yes |
 | 3 | `finalizationAttestationSigner` | Fixed signer-reference map | Yes |
 
-Each signer-proof reference map uses 0=`signerId` (text), 1=`keyId` (text), 2=`role` (`authority`, `issuer`, `staff`, or `holder`), 3=`purpose` (the exact MajikTicket signature-purpose value), and 4=`algorithms` (a non-empty unique sorted text array). The finalization-attestation signer map uses 0=`signerId`, 1=`keyId`, and 2=`algorithms`.
+Each signer-proof reference map uses 0=`signerId` (text, MajikTicket's authority-scoped actor identity), 1=`keyId` (text, authority-manifest key-entry identity), 2=`keyFingerprint` (Base64 text `MajikKeyFingerprint` matching the V2 record's `signerId`), 3=`role` (`authority`, `issuer`, `staff`, or `holder`), 4=`purpose` (the exact MajikTicket signature-purpose value), and 5=`algorithms` (a non-empty unique sorted text array). These three identifiers are distinct and MUST NOT be substituted for one another. The finalization-attestation signer map uses 0=`signerId`, 1=`keyId`, 2=`keyFingerprint`, and 3=`algorithms`; its fingerprint MUST equal the authority-role proof reference fingerprint.
 
 The inner CBOR byte strings are produced and parsed only with public APIs from the pinned `@majikah/majik-signature` V2 envelope and signature-record models. MajikTicket MUST NOT duplicate their schemas or reinterpret their keys, public-key descriptors, signatures, seal, or policy internals.
 
-The V2 envelope carries its seal and signer records. The top-level proof map therefore does not duplicate an `envelopeSeal` object or a separate holder-acceptance object. Holder acceptance, when required, is represented by the holder-purpose signer record in the envelope and the matching signer-proof reference. The separate finalization-attestation record remains outside the envelope because it authenticates the exact sealed envelope. The V1 mapper must validate consistency between the signer references, envelope records, policy, and attestation signer; cryptographic verification remains Phase 4.
+The V2 envelope carries its seal and signer records. The top-level proof map therefore does not duplicate an `envelopeSeal` object or a separate holder-acceptance object. Holder acceptance, when required, is represented by the holder-purpose signer record in the envelope and the matching signer-proof reference; its key fingerprint MUST equal `holderPolicy.publicKeyFingerprint`. The separate finalization-attestation record remains outside the envelope because it authenticates the exact sealed envelope. The V1 mapper MUST establish a one-to-one match between signer references and envelope records using `keyFingerprint`, and validate the application signer ID, manifest key ID, role, purpose, and exact algorithms without conflating these identifiers. The finalization attestation's record fingerprint MUST match the authority-role proof. Cryptographic verification remains Phase 4.
 
 The envelope's byte string contains exactly the raw CBOR bytes returned by the Majik Signature public V2 envelope serializer. It does not contain `.mjksig` magic bytes or a second container header. The finalization-attestation byte string contains the raw CBOR bytes returned by the public V2 signature-record serializer.
 
