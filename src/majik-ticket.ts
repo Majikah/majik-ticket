@@ -4,7 +4,7 @@ import { MajikTicketV1Protocol } from "./protocol/v1/handler.js";
 import { TicketProtocolDispatcher } from "./protocol/dispatcher.js";
 import { TicketProtocolRegistry } from "./protocol/registry.js";
 import type { TicketProtocolDescriptor, TicketProtocolHandler } from "./protocol/types.js";
-import type { TicketDraftInput } from "./domain/types.js";
+import type { TicketDraftInput, TicketMetadata } from "./domain/types.js";
 import type { TicketProfileId } from "./domain/profiles.js";
 import { MajikTicketIssuer } from "./services/issuer.js";
 import { MajikTicketVerifier } from "./services/verifier.js";
@@ -81,8 +81,11 @@ export class MajikTicket {
   }
 
   /** Create an unsigned validated draft and assign its UUIDv4 ticket ID. */
-  createDraft<P extends TicketProfileId>(
-    input: TicketDraftInput<P>,
+  createDraft<
+    P extends TicketProfileId,
+    TMetadata extends TicketMetadata = TicketMetadata,
+  >(
+    input: TicketDraftInput<P, TMetadata>,
   ) {
     return this.#factory.createDraft(input);
   }

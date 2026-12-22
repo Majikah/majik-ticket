@@ -18,14 +18,17 @@ import type { TicketUsagePolicy } from "./validity.js";
 import type { TicketValidityRequest, TicketValidity } from "./validity.js";
 import type { TicketProofBundle } from "./proofs.js";
 
-/** JSON-compatible value accepted for bounded metadata/extensions. */
-export type TicketJsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | readonly TicketJsonValue[]
-  | { readonly [key: string]: TicketJsonValue };
+import type { TicketJsonValue, TicketMetadata } from "./metadata.js";
+export type {
+  EventImage,
+  EventMetadata,
+  EventMetadataExtension,
+  EventVenue,
+  SupportedEventImageMediaType,
+  TicketJsonValue,
+  TicketMetadata,
+  TicketMetadataValue,
+} from "./metadata.js";
 
 /** Namespaced profile-independent extension. */
 export interface TicketExtension {
@@ -34,12 +37,11 @@ export interface TicketExtension {
   readonly critical: boolean;
   readonly value: TicketJsonValue;
 }
-
-/** Opaque metadata for inspection/display; never a trust input by itself. */
-export type TicketMetadata = Readonly<Record<string, TicketJsonValue>>;
-
 /** Input to the draft factory; the ticket ID and creation time are generated. */
-export interface TicketDraftInput<P extends TicketProfileId = TicketProfileId> {
+export interface TicketDraftInput<
+  P extends TicketProfileId = TicketProfileId,
+  TMetadata extends TicketMetadata = TicketMetadata,
+> {
   readonly authorityId: AuthorityId;
   readonly issuerId: IssuerId;
   readonly profile: TicketProfileDescriptor<P>;
@@ -49,25 +51,33 @@ export interface TicketDraftInput<P extends TicketProfileId = TicketProfileId> {
   readonly signingPolicy: TicketSigningPolicy;
   readonly holderPolicy?: TicketHolderPolicy;
   readonly extensions?: readonly TicketExtension[];
-  readonly metadata?: TicketMetadata;
+  readonly metadata?: TMetadata;
   readonly transferPolicy?: TicketTransferPolicy;
   readonly authorityContext?: AuthorityContextReference;
   readonly supersedes?: TicketSupersessionReference;
 }
 
 /** Complete, validated draft snapshot generated before signing starts. */
-export interface TicketDraftSnapshot<P extends TicketProfileId = TicketProfileId>
-  extends Omit<TicketDraftInput<P>, "holderPolicy" | "extensions" | "metadata" | "transferPolicy"> {
+export interface TicketDraftSnapshot<
+  P extends TicketProfileId = TicketProfileId,
+  TMetadata extends TicketMetadata = TicketMetadata,
+> extends Omit<
+    TicketDraftInput<P, TMetadata>,
+    "holderPolicy" | "extensions" | "metadata" | "transferPolicy"
+  > {
   readonly ticketId: TicketId;
   readonly createdAt: string;
   readonly holderPolicy: TicketHolderPolicy;
   readonly extensions: readonly TicketExtension[];
-  readonly metadata: TicketMetadata;
+  readonly metadata?: TMetadata;
   readonly transferPolicy: TicketTransferPolicy;
 }
 
 /** Common logical document model; exact JSON/CBOR field mapping remains Phase 2. */
-export interface TicketDocumentData<P extends TicketProfileId = TicketProfileId> {
+export interface TicketDocumentData<
+  P extends TicketProfileId = TicketProfileId,
+  TMetadata extends TicketMetadata = TicketMetadata,
+> {
   readonly format: "MJKTIX";
   readonly protocolVersion: number;
   readonly ticketId: TicketId;
@@ -80,7 +90,7 @@ export interface TicketDocumentData<P extends TicketProfileId = TicketProfileId>
   readonly signingPolicy: TicketSigningPolicy;
   readonly holderPolicy: TicketHolderPolicy;
   readonly extensions: readonly TicketExtension[];
-  readonly metadata?: TicketMetadata;
+  readonly metadata?: TMetadata;
   readonly transferPolicy: TicketTransferPolicy;
   readonly authorityContext?: AuthorityContextReference;
   readonly supersedes?: TicketSupersessionReference;
@@ -88,8 +98,10 @@ export interface TicketDocumentData<P extends TicketProfileId = TicketProfileId>
 }
 
 /** A structurally finalized document must have the complete proof bundle. */
-export interface FinalizedTicketData<P extends TicketProfileId = TicketProfileId>
-  extends TicketDocumentData<P> {
+export interface FinalizedTicketData<
+  P extends TicketProfileId = TicketProfileId,
+  TMetadata extends TicketMetadata = TicketMetadata,
+> extends TicketDocumentData<P, TMetadata> {
   readonly proofs: TicketProofBundle;
 }
 
