@@ -1,27 +1,19 @@
-import { ProtocolDetectionError } from "../errors/errors.js";
 import type { MajikTicketDocument } from "../domain/ticket-document.js";
 import type { TicketProtocolDescriptor } from "./types.js";
 import { TicketProtocolRegistry, readTicketProtocolHeader } from "./registry.js";
 
 /**
- * Detects the declared protocol once and delegates to exactly one handler.
- * It never retries another version after a parse failure.
+ * Detects the declared format/version once and delegates to exactly one
+ * registered handler. A failed parse never triggers a downgrade retry.
  */
 export class TicketProtocolDispatcher {
   constructor(readonly registry: TicketProtocolRegistry) {}
 
   /** Detect a declared MJKTIX version from a structured, already-decoded header. */
   detect(input: unknown): TicketProtocolDescriptor {
-    try {
-      const descriptor = readTicketProtocolHeader(input);
-      this.registry.resolve(descriptor);
-      return descriptor;
-    } catch (error) {
-      if (error instanceof Error && error.message.startsWith("Input does not declare")) {
-        throw new ProtocolDetectionError(error.message);
-      }
-      throw error;
-    }
+    const descriptor = readTicketProtocolHeader(input);
+    this.registry.resolve(descriptor);
+    return descriptor;
   }
 
   /** Parse through the exact selected version handler; no downgrade fallback exists. */
