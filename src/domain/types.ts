@@ -50,16 +50,20 @@ export interface TicketDraftInput<P extends TicketProfileId = TicketProfileId> {
   readonly holderPolicy?: TicketHolderPolicy;
   readonly extensions?: readonly TicketExtension[];
   readonly metadata?: TicketMetadata;
+  readonly transferPolicy?: TicketTransferPolicy;
+  readonly authorityContext?: AuthorityContextReference;
+  readonly supersedes?: TicketSupersessionReference;
 }
 
 /** Complete, validated draft snapshot generated before signing starts. */
 export interface TicketDraftSnapshot<P extends TicketProfileId = TicketProfileId>
-  extends Omit<TicketDraftInput<P>, "holderPolicy" | "extensions" | "metadata"> {
+  extends Omit<TicketDraftInput<P>, "holderPolicy" | "extensions" | "metadata" | "transferPolicy"> {
   readonly ticketId: TicketId;
   readonly createdAt: string;
   readonly holderPolicy: TicketHolderPolicy;
   readonly extensions: readonly TicketExtension[];
   readonly metadata: TicketMetadata;
+  readonly transferPolicy: TicketTransferPolicy;
 }
 
 /** Common logical document model; exact JSON/CBOR field mapping remains Phase 2. */
@@ -77,6 +81,9 @@ export interface TicketDocumentData<P extends TicketProfileId = TicketProfileId>
   readonly holderPolicy: TicketHolderPolicy;
   readonly extensions: readonly TicketExtension[];
   readonly metadata?: TicketMetadata;
+  readonly transferPolicy: TicketTransferPolicy;
+  readonly authorityContext?: AuthorityContextReference;
+  readonly supersedes?: TicketSupersessionReference;
   readonly proofs?: TicketProofBundle;
 }
 
@@ -84,6 +91,22 @@ export interface TicketDocumentData<P extends TicketProfileId = TicketProfileId>
 export interface FinalizedTicketData<P extends TicketProfileId = TicketProfileId>
   extends TicketDocumentData<P> {
   readonly proofs: TicketProofBundle;
+}
+
+/** Whether and under what constraints a ticket entitlement can be transferred. */
+export type TicketTransferPolicy =
+  | { readonly mode: "non-transferable" }
+  | {
+      readonly mode: "transferable";
+      readonly requiresHolderAcceptance: boolean;
+      readonly maxTransfers?: number;
+    };
+
+/** Authenticated link from a replacement ticket to the exact previous document. */
+export interface TicketSupersessionReference {
+  readonly ticketId: TicketId;
+  readonly documentDigest: TicketDigest;
+  readonly reason?: string;
 }
 
 /** Authority identity and its independently provisioned public-key descriptor. */
