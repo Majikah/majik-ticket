@@ -53,7 +53,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 ## Phase 2 — MJKTIX V1 schema and deterministic CBOR
 
 **Goal:** freeze the V1 logical payload and implement strict, deterministic binary serialization.  
-**Status:** Complete for the currently declared Node.js `>=22.12.0` target. PR #17 added portable fixed-byte vectors, and the maintainer confirmed clean install, typecheck, build, and the full Vitest suite pass on 2026-12-22. No additional JavaScript runtime is currently declared or claimed.
+**Status:** The V1 implementation candidate and maintainer validation are delivered for the currently declared Node.js `>=22.12.0` target. PR #17 added portable fixed-byte vectors, and the maintainer confirmed clean install, typecheck, build, and the full Vitest suite pass on 2026-12-22. Remaining release/security checklist gates (including secret-field exclusion) stay open; no additional JavaScript runtime is declared or claimed.
 
 - [x] Resolve the V1 field and version model against the delivered Phase 1 domain contracts.
 - [x] Define the top-level document, authenticated payload, proof map, and display-only metadata boundary.
