@@ -3,6 +3,7 @@ import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import {
   DEFAULT_TICKET_DIGEST_ALGORITHM,
   createTicketDigest,
+  assertTicketDigest,
   isTicketDigest,
   parseTicketDigest,
 } from "../../src/identity/digests.js";
@@ -19,6 +20,14 @@ describe("MajikHash integration", () => {
   it("preserves the explicit algorithm identifier through JSON parsing", () => {
     const digest = createTicketDigest(new Uint8Array([1, 2, 3]));
     expect(parseTicketDigest(digest.toJSON()).equals(digest)).toBe(true);
+  });
+
+  it("rejects an otherwise valid MajikHash using a non-selected digest algorithm", () => {
+    expect(() => assertTicketDigest(
+      MajikHash.digest("legacy", HASH_ALGORITHM_ID.SHA_256),
+      "test.digest",
+    )).toThrow(/must use hash:sha3-512/);
+    expect(() => assertTicketDigest(createTicketDigest("current"), "test.digest")).not.toThrow();
   });
 
   it("does not infer an algorithm from digest length", () => {
