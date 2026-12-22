@@ -48,21 +48,24 @@ export class MajikTicketRedeemer {
       throw new TicketRedemptionError("Clock provider returned an invalid date.");
     }
 
+    const redemptionId = this.#identifiers.createRedemptionId();
+    const redeemedAt = now.toISOString();
+
     try {
       const result = await this.#store.consume({
         ticketId: ticket.ticketId,
-        redemptionId: this.#identifiers.createRedemptionId(),
+        redemptionId,
         verifierId,
         usage: ticket.usage,
-        redeemedAt: now.toISOString(),
+        redeemedAt,
       });
       if (result.status === "redeemed") {
         return Object.freeze({
           status: "redeemed",
           ticketId: ticket.ticketId,
-          redemptionId: this.#identifiers.createRedemptionId(),
+          redemptionId,
           verifierId,
-          redeemedAt: now.toISOString(),
+          redeemedAt,
           remainingUses: result.remainingUses,
         });
       }
