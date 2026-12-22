@@ -37,7 +37,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Define exact algorithm-policy and signer-allowlist contracts.
 - [ ] Define immutable base-ticket semantics, authority-context revision references, and the signed amendment/replacement boundary.
 - [ ] Define business-expiry and cryptographic-signature-expiry result semantics.
-- [ ] Define branded identity types and 32-byte CSPRNG ticket ID generation before signing.
+- [ ] Define branded UUIDv4 identity types and CSPRNG-backed generation / validation before signing.
 - [ ] Define CSPRNG-backed UUIDv4 generation and validation for eventId and ticketId.
 - [ ] Integrate Majik Signature's public MajikHash API and explicit digest algorithm identifiers; do not create a second registry.
 - [ ] Define typed errors, detailed verification results, and authorization results.
