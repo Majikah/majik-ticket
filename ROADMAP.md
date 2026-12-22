@@ -5,27 +5,28 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 ## Phase 0 — Repository and design foundation
 
 **Goal:** establish product scope, terminology, trust roles, lifecycle, threat model, file-format direction, architecture, and contributor workflow.  
-**Status:** Proposed in the initial documentation PR.
+**Status:** Complete — maintainer-approved design baseline, accepted 2026-12-22 through merged PRs #1–#3.
 
-- [ ] Review the broad ticket scope: event, queue, boarding, reservation, claim, and access profiles.
-- [ ] Approve the mandatory generic ticket-authority signature and separate issuer signature.
-- [ ] Approve team signer policies and the treatment of duplicate / overlapping signer roles.
-- [ ] Approve bearer and holder-bound ticket behavior and recipient-acceptance options.
-- [ ] Review definite expiry, usage modes, local redemption state, and offline limitations.
-- [ ] Approve the dependency direction: MajikEvent → MajikTicket; MajikEvent implements generic authority/provider ports and MajikTicket never imports MajikEvent.
-- [ ] Review the MJKTIX V1 protocol, payload, container, and CBOR proposal.
-- [ ] Review signature-expiration mapping, envelope sealing, and finalization attestation.
-- [ ] Review offline authority-trust provisioning, key rotation, revocation, and authority-context freshness assumptions.
-- [ ] Approve append-only, authority-signed event schedule amendments and the distinction between event-context updates and ticket-level amendments.
-- [ ] Review architecture, API surface, lifecycle, CLI, and threat model.
-- [ ] Record unresolved questions with the phase that must resolve them.
-- [ ] Confirm Phase 0 does not introduce runtime implementation or CI workflows.
+- [x] Review the broad ticket scope: event, queue, boarding, reservation, claim, and access profiles.
+- [x] Approve the mandatory generic ticket-authority signature and separate issuer signature.
+- [x] Approve team signer policies and the treatment of duplicate / overlapping signer roles.
+- [x] Approve bearer and holder-bound ticket behavior and recipient-acceptance options.
+- [x] Review definite expiry, usage modes, local redemption state, and offline limitations.
+- [x] Approve the dependency direction: MajikEvent → MajikTicket; MajikEvent implements generic authority/provider ports and MajikTicket never imports MajikEvent.
+- [x] Review the MJKTIX V1 protocol, payload, container, and CBOR proposal.
+- [x] Review signature-expiration mapping, envelope sealing, and finalization attestation.
+- [x] Review offline authority-trust provisioning, key rotation, revocation, and authority-context freshness assumptions.
+- [x] Approve append-only, authority-signed event schedule amendments and the distinction between event-context updates and ticket-level amendments.
+- [x] Review architecture, API surface, lifecycle, CLI, and threat model.
+- [x] Record unresolved questions with the phase that must resolve them.
+- [x] Confirm Phase 0 does not introduce runtime implementation or CI workflows.
 
-**Exit:** the first design baseline is approved, with explicit open questions and no implementation behavior inferred from incomplete decisions.
+**Exit:** satisfied. Phase 0 establishes an approved documentation and design baseline only. Open decisions remain assigned to their owning phases; no implementation behavior, MJKTIX V1 conformance, or wire-format freeze is inferred.
 
 ## Phase 1 — Domain model and API contracts
 
-**Goal:** create the typed TypeScript library scaffold and stable responsibility boundaries before implementing CBOR or cryptographic operations.
+**Goal:** create the typed TypeScript library scaffold and stable responsibility boundaries before implementing CBOR or cryptographic operations.  
+**Status:** Ready to start after the Phase 0 closeout; not started. See [Phase 1 execution plan](docs/PHASE_1_PLAN.md).
 
 - [ ] Define ticket, authority, event-profile, issuer, staff signer, holder, profile, validity, usage, transfer, and extension types.
 - [ ] Define immutable draft and ticket-value semantics.
@@ -37,8 +38,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Define exact algorithm-policy and signer-allowlist contracts.
 - [ ] Define immutable base-ticket semantics, authority-context revision references, and the signed amendment/replacement boundary.
 - [ ] Define business-expiry and cryptographic-signature-expiry result semantics.
-- [ ] Define branded UUIDv4 identity types and CSPRNG-backed generation / validation before signing.
-- [ ] Define CSPRNG-backed UUIDv4 generation and validation for eventId and ticketId.
+- [ ] Define branded UUIDv4 identity types and CSPRNG-backed generation / validation for eventId and ticketId before signing.
 - [ ] Integrate Majik Signature's public MajikHash API and explicit digest algorithm identifiers; do not create a second registry.
 - [ ] Define typed errors, detailed verification results, and authorization results.
 - [ ] Define hard protocol limits and stricter application limits.

@@ -4,23 +4,25 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Phase 0 — Repository and design foundation
 
-- [ ] Product scope includes event, queue, boarding, reservation, claim, and extensible ticket profiles.
-- [ ] Terminology separates ticket authority, issuer, staff co-signer, holder, verifier, and redeemer.
-- [ ] Every finalized ticket requires a generic ticket-authority signature; event-entry tickets use the dedicated MajikEvent event-owner key for this role.
-- [ ] Every finalized ticket requires a separate ticket-issuer signature.
-- [ ] Staff signer policy supports explicit required identities and carefully defined group / threshold behavior.
-- [ ] Recipient acceptance is optional by default and explicitly configurable.
-- [ ] Business expiry, signature expiration, and redemption count are distinct.
-- [ ] Every finalized ticket has an absolute expiresAt timestamp.
-- [ ] Offline verification and offline redemption limitations are documented.
-- [ ] Event rescheduling uses a signed, append-only context update and does not mutate or reissue unaffected tickets.
-- [ ] Event-context amendments cannot override a ticket's mandatory expiresAt.
-- [ ] Ticket-scoped amendments, if added in a later version, are separate signed records linked to the original digest and amendment chain.
-- [ ] MajikEvent composes MajikKey and MajikTicket; MajikTicket defines generic ports and never imports MajikEvent, including type-only imports.
-- [ ] MJKTIX V1 format and CBOR-first encoding are specified as a draft.
-- [ ] Protocol, payload, container, profile, and signature-envelope versions are distinct.
-- [ ] Architecture, lifecycle, threat model, API surface, CLI direction, and phase decisions are documented.
-- [ ] Contributor guide and PR template are present.
+**Status:** Complete (2026-12-22). Evidence: maintainer-accepted design baseline in merged PRs [#1](https://github.com/Majikah/majik-ticket/pull/1), [#2](https://github.com/Majikah/majik-ticket/pull/2), and [#3](https://github.com/Majikah/majik-ticket/pull/3). A checked Phase 0 item confirms that the design requirement is documented and accepted; it does not assert runtime implementation, V1 conformance, or completion of any later-phase checklist.
+
+- [x] Product scope includes event, queue, boarding, reservation, claim, and extensible ticket profiles.
+- [x] Terminology separates ticket authority, issuer, staff co-signer, holder, verifier, and redeemer.
+- [x] Every finalized ticket requires a generic ticket-authority signature; event-entry tickets use the dedicated MajikEvent event-owner key for this role.
+- [x] Every finalized ticket requires a separate ticket-issuer signature.
+- [x] Staff signer policy supports explicit required identities and carefully defined group / threshold behavior.
+- [x] Recipient acceptance is optional by default and explicitly configurable.
+- [x] Business expiry, signature expiration, and redemption count are distinct.
+- [x] Every finalized ticket has an absolute expiresAt timestamp.
+- [x] Offline verification and offline redemption limitations are documented.
+- [x] Event rescheduling uses a signed, append-only context update and does not mutate or reissue unaffected tickets.
+- [x] Event-context amendments cannot override a ticket's mandatory expiresAt.
+- [x] Ticket-scoped amendments, if added in a later version, are separate signed records linked to the original digest and amendment chain.
+- [x] MajikEvent composes MajikKey and MajikTicket; MajikTicket defines generic ports and never imports MajikEvent, including type-only imports.
+- [x] MJKTIX V1 format and CBOR-first encoding are specified as a draft.
+- [x] Protocol, payload, container, profile, and signature-envelope versions are distinct.
+- [x] Architecture, lifecycle, threat model, API surface, CLI direction, and phase decisions are documented.
+- [x] Contributor guide and PR template are present.
 
 ## Domain model and API contracts
 

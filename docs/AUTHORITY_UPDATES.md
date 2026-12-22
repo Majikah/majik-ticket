@@ -1,6 +1,6 @@
 # Authority Updates and Ticket Amendments
 
-**Status:** Phase 0 design proposal. The document records the boundary between authority-context changes, immutable ticket documents, and future ticket-scoped amendments. Wire schemas and API signatures remain phase-gated.
+**Status:** Phase 0-approved architectural direction. The document records the boundary between authority-context changes, immutable ticket documents, and future ticket-scoped amendments. Wire schemas, chain validation details, and API signatures remain phase-gated.
 
 ## 1. Design decision
 

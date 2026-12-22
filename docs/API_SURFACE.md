@@ -1,6 +1,6 @@
 # MajikTicket Proposed API Surface
 
-**Status:** Phase 0 proposal. Names and responsibilities are provisional; exact TypeScript signatures are Phase 1 work.
+**Status:** Phase 0-approved responsibility map. Names and responsibilities establish the Phase 1 design baseline; exact TypeScript signatures, generics, and stable error codes remain Phase 1 work.
 
 This document describes intended public boundaries. It is not an implementation reference and must not be used to infer that an operation is currently available.
 

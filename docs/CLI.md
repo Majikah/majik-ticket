@@ -2,7 +2,7 @@
 
 **Proposed executable:** mjktix  
 **Secondary alias:** majik-ticket  
-**Status:** Phase 0 command design. No ticket operations are implemented yet.
+**Status:** Phase 0-approved command direction. No ticket operations are implemented yet; Phase 1 will establish only the injected command-routing shell.
 
 The Commander-based CLI will use argument parsing and command composition only. All ticket operations must delegate to the same factory, issuer, verifier, policy evaluator, and redeemer as the TypeScript API.
 

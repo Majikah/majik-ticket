@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phase 0 design baseline proposed; runtime implementation has not started  
+**Status:** Phase 0 complete; Phase 1 contract work is ready to start; runtime implementation has not started  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix
@@ -236,7 +236,9 @@ The V1 protocol does not promise anti-screenshot or anti-copy protection for bea
 
 ## 10. Phase 0 exit criteria
 
-Phase 0 is ready for review when the repository records:
+Phase 0 exit criteria were satisfied on 2026-12-22. The baseline was accepted through the maintainer's merge of PRs #1–#3. This is approval of the design direction for Phase 1, not a claim that MJKTIX V1, its wire format, or any runtime behavior is frozen or implemented.
+
+The Phase 0 baseline records:
 - A clear use-case scope and consistent terminology.
 - The mandatory authority and issuer signature model.
 - The team signer and recipient-acceptance policies.
@@ -246,3 +248,8 @@ Phase 0 is ready for review when the repository records:
 - The architecture, lifecycle, threat model, API surface, and CLI direction.
 - The open decisions that must be resolved before protocol and API freeze.
 - A contributor guide, PR template, roadmap, and development checklist.
+
+
+## Phase 1 execution plan
+
+The approved next step is [Phase 1 — Domain Model and API Contracts](docs/PHASE_1_PLAN.md). Phase 1 establishes typed domain contracts, provider ports, error and result models, protocol dispatch, the CLI shell, and tests. It does not implement deterministic CBOR, cryptographic issuance or verification, or durable redemption storage.

@@ -6,7 +6,7 @@ MajikTicket is being designed to create, issue, distribute, parse, verify, prese
 
 The canonical binary file extension is **.mjktix**.
 
-> **Project status: Phase 0 design baseline in progress.** This repository currently establishes product scope, protocol direction, file-format proposal, architecture, lifecycle, threat model, and development plan. Ticket issuance, signing, parsing, verification, redemption, and CLI operations are not yet implemented.
+> **Project status: Phase 0 complete; Phase 1 is next and has not started.** The maintainer-approved design baseline establishes product scope, trust roles, protocol direction, file-format proposal, architecture, lifecycle, threat model, and development plan. Ticket issuance, signing, parsing, verification, redemption, and operational CLI commands are not yet implemented.
 
 ## Design goals
 
@@ -62,6 +62,7 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 ## Planning documents
 
 - [Master plan](MASTERPLAN.md)
+- [Phase 1 execution plan](docs/PHASE_1_PLAN.md)
 - [Roadmap](ROADMAP.md)
 - [Development and security checklist](CHECKLIST.md)
 - [Contributor guide](CONTRIBUTING.md)

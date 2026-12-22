@@ -1,6 +1,6 @@
 # MajikTicket Architecture and Design
 
-**Status:** Phase 0 architecture proposal. The source tree and API contracts are provisional until Phase 1 review.
+**Status:** Phase 0-approved architecture baseline. The source tree and API contracts remain provisional until Phase 1 implementation and review.
 
 ## 1. Architectural objectives
 
@@ -137,14 +137,14 @@ Offline redemption adds state. A local store can prevent duplicate use on that d
 
 Optional cloud synchronization can exchange authority manifests, status records, redemption receipts, and ledger deltas. It is an adapter layered above the core and must define conflict handling, receipt deduplication, and stale-state behavior.
 
-## 7. Authority-context updates and event rescheduling
+## 8. Authority-context updates and event rescheduling
 
 MajikTicket owns the generic verification boundary; MajikEvent owns the event domain. A reschedule of the same event keeps the same `eventId` and event authority. MajikEvent appends a separately signed schedule amendment with a monotonic revision and predecessor digest. It does not rewrite existing tickets, rotate event identity, or reissue unaffected tickets.
 
 The event-entry profile binds a ticket to an event ID and the schedule revision known at issuance. During verification, the injected `AuthorityContextResolver` supplies an authenticated current context and its freshness state. The verifier can distinguish a ticket that remains valid for the same event under a newer schedule from one whose event has been cancelled or whose local schedule data is stale. It must not treat a missing update feed as proof that no reschedule occurred.
 
 Authority-context updates cannot override the ticket's mandatory absolute `expiresAt`. If the new event schedule is outside that interval, V1 requires a replacement ticket unless a future, separately signed ticket-amendment format has been approved. Ticket amendments, if introduced, are separate append-only documents linked to the base ticket digest and an amendment chain; they never mutate the original .mjktix bytes. See [Authority updates and amendments](AUTHORITY_UPDATES.md).
-## 8. Protocol-versioned implementation model
+## 9. Protocol-versioned implementation model
 
 The proposed layout follows an isolated handler pattern:
 
@@ -204,7 +204,7 @@ This is a target responsibility map, not a commitment that every directory or cl
 
 Each protocol generation owns its own payload types, validator, canonicalization, proof interpretation, and wire mapper. Shared code may provide bounds, generic results, and provider interfaces only when their semantics are truly version-neutral.
 
-## 9. DRY and dependency rules
+## 10. DRY and dependency rules
 
 - One shared validator per logical schema boundary; avoid duplicate rules in CLI and API layers.
 - One CBOR codec boundary with protocol-versioned mappers.
@@ -219,7 +219,7 @@ Each protocol generation owns its own payload types, validator, canonicalization
 - No MajikEvent import from MajikTicket.
 - No silent default to a weaker algorithm or older protocol.
 
-## 10. CLI architecture
+## 11. CLI architecture
 
 The CLI is a thin Commander presentation layer over the same factory, issuer, verifier, and redeemer services. It handles argument parsing, safe local I/O, human / JSON output, and exit codes. It must not create a second implementation of ticket signing, verification, or usage enforcement.
 
