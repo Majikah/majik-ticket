@@ -112,7 +112,7 @@ export function deepFreeze<T>(value: T): T {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (descriptor && "value" in descriptor) deepFreeze(descriptor.value);
     }
-    return Object.isFrozen(value) ? value : Object.freeze(value);
+    return (Object.isFrozen(value) ? value : Object.freeze(value)) as T;
   }
 
   // External class instances are opaque adapter values. Do not introspect
@@ -145,7 +145,7 @@ export function assertJsonValue(
       ancestors.add(current);
       for (const key of Reflect.ownKeys(current)) {
         if (key === "length") continue;
-        if (typeof key !== "string" || !/^(0|[1-9]\\d*)$/.test(key) || Number(key) >= current.length) {
+        if (typeof key !== "string" || !/^(0|[1-9]\d*)$/.test(key) || Number(key) >= current.length) {
           throw new MajikTicketValidationError(`${field} contains a non-index array property.`, field);
         }
         const descriptor = Object.getOwnPropertyDescriptor(current, key);
