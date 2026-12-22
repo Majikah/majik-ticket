@@ -216,7 +216,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Architecture matches actual module boundaries (initial adapter module recorded in PR #18).
 - [ ] Lifecycle matches actual state transitions.
 - [ ] Threat model describes remaining risks and mitigations.
-- [ ] API reference and CLI reference match exported behavior.
+- [x] API reference matches the exported MajikKey signing-provider surface (PR #18); CLI reference remains phase-gated.
 - [ ] Examples use synthetic data and safe key references.
 - [ ] Release notes identify protocol and package versions independently.
 - [ ] No unsupported claims of anti-copy, anti-tamper, global offline single-use, or legal identity verification are published.
