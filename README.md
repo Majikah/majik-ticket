@@ -63,6 +63,7 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 
 - [Master plan](MASTERPLAN.md)
 - [Phase 1 execution plan](docs/PHASE_1_PLAN.md)
+- [Phase 3 execution plan](docs/PHASE_3_PLAN.md)
 - [Roadmap](ROADMAP.md)
 - [Development and security checklist](CHECKLIST.md)
 - [Contributor guide](CONTRIBUTING.md)
