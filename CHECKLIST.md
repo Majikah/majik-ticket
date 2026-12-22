@@ -181,6 +181,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Metadata refresh success, failure fallback, trust-origin, redirect, timeout, and response-size tests.
 - [ ] Strict version-dispatch tests.
 - [ ] Typed error and result tests.
+- [x] MajikKey signer/authority provider integration tests cover public identity resolution, exact hybrid signatures, purpose/role separation, locked-key handling, and identity alias rejection (PR #18).
 - [ ] Commander routing / handler-injection tests.
 - [ ] Redemption ledger atomicity and concurrency tests.
 
