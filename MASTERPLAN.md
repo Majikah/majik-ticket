@@ -16,7 +16,7 @@ The cryptographic foundation is Majik Key plus Majik Signature. A planned MajikE
 ## 2. Product principles
 
 - **Offline-first:** creating, parsing, verifying, and locally redeeming tickets must not require a Majikah cloud service.
-- **Event-root authenticated:** every finalized ticket requires the event's designated MajikEvent key to sign the ticket payload. This is a non-optional protocol invariant.
+- **Authority-root authenticated:** every finalized ticket requires the designated ticket authority to sign the ticket payload. For EventTicket, MajikEvent's dedicated event-owner key fulfills this mandatory role. This is a non-optional protocol invariant.
 - **Issuer authenticated:** every finalized ticket also requires a distinct ticket-issuer signature. The authority proof and issuer proof represent different responsibilities and cannot silently substitute for one another.
 - **Policy-governed team signing:** an event may require selected staff members, all members of a designated signer group, or a threshold of eligible staff. The ticket contains an authenticated policy snapshot or reference sufficient for deterministic verification.
 - **Optional holder acceptance:** a ticket may be a bearer instrument or be bound to a holder. Recipient acceptance is optional by default and can be made mandatory by policy.
@@ -56,14 +56,14 @@ The issuer's public key and role must be authorized by the ticket authority. The
 ### 3.3 Staff co-signers
 
 Staff co-signers are additional authority-authorized actors who approve a ticket issuance. Proposed policy modes include:
-- **Event and issuer only:** no additional staff co-signature.
+- **Authority and issuer only:** no additional staff co-signature.
 - **Explicit signers:** every signer ID in a configured required set must sign.
 - **All in group:** every active signer in a named, versioned group must sign.
 - **Threshold:** at least a defined number of distinct eligible members in a group must sign.
 
 A signature counts for one signer identity and one declared purpose. Duplicate signatures, aliases, or one key used to satisfy multiple distinct signer identities must not inflate a threshold. A staff signature does not replace the authority or issuer signature.
 
-The signer roster must bind stable signer IDs, public-key descriptors, roles, algorithm capabilities, authorization scope, and applicable validity periods. Its authority must ultimately derive from the authority trust anchor.
+The authority signer roster must bind stable signer IDs, public-key descriptors, roles, algorithm capabilities, authorization scope, and applicable validity periods. Its authority must ultimately derive from the authority trust anchor.
 
 ### 3.4 Holder and recipient acceptance
 
@@ -79,7 +79,7 @@ Holder acceptance confirms acceptance of the exact ticket; it does not prove leg
 
 The root domain object is MajikTicket. It represents a portable signed ticket with:
 - Stable ticket ID and protocol / schema version.
-- Event authority and event-policy context.
+- Ticket-authority identity and authority-policy context.
 - Issuer identity and signer-policy snapshot.
 - Ticket profile identifier and profile version.
 - Issuance timestamp and validity interval.
@@ -155,7 +155,7 @@ The following names describe responsibilities, not frozen TypeScript signatures.
 The planned MajikEvent package should be the higher-level event orchestrator and a concrete implementation of MajikTicket's generic authority ports:
 1. Create or load an event-scoped key through Majik Key.
 2. Maintain the event's trusted identity, public manifest, roster, and signing policy.
-3. Build an event-authority context for MajikTicket.
+3. Build a ticket-authority context for MajikTicket.
 4. Coordinate ticket drafts, issuer and staff signatures, holder acceptance, finalization, and distribution.
 5. Configure local verifiers and redemption-ledger implementations.
 
@@ -171,7 +171,7 @@ Every finalized ticket requires:
 5. A Majik Signature envelope seal after all required signatures are collected.
 6. A separate authority-signed finalization attestation over the exact sealed envelope and ticket context.
 
-The authority policy chooses the exact supported algorithm set. The initial proposal uses one exact event-selected set for every required signer, avoiding ambiguity between signers. Every required signer must complete every algorithm in that set. Unsupported or partially satisfied sets fail closed. The exact Majik Signature V2 envelope contract, signer ordering, and algorithm identifiers must be verified against the SDK version targeted by implementation.
+The authority policy chooses the exact supported algorithm set. The initial proposal uses one exact authority-selected set for every required signer, avoiding ambiguity between signers. Every required signer must complete every algorithm in that set. Unsupported or partially satisfied sets fail closed. The exact Majik Signature V2 envelope contract, signer ordering, and algorithm identifiers must be verified against the SDK version targeted by implementation.
 
 The ticket's validity.expiresAt is the authoritative business-expiration rule. Majik Signature's per-signature validUntil is a separate cryptographic-validity bound. The proposed invariant is that every required signature remains cryptographically valid at least through the ticket's business expiry; a longer signature-validity period may be used for audit verification, but it never extends the ticket's redemption window. This mapping must be confirmed against Majik Signature's actual verification semantics before the wire format is frozen.
 
