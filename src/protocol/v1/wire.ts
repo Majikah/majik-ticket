@@ -439,7 +439,7 @@ function signingPolicyToCbor(policy: TicketSigningPolicy): CborMap {
     [3, policy.issuerKeyId],
     [4, policy.roster.version],
     [5, digestToCbor(policy.roster.digest, "signingPolicy.roster.digest")],
-    [6, [...policy.requiredAlgorithms].sort(compareUtf8)],
+    [6, algorithmsToCbor(policy.requiredAlgorithms, "signingPolicy.requiredAlgorithms")],
     [7, staffToCbor(policy.staff)],
   ]);
 }
@@ -752,8 +752,20 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
   return difference === 0;
 }
 
-function algorithmsToCbor(algorithms: readonly KeyId[]): readonly DeterministicCborValue[] {
-  return [...algorithms].sort(compareUtf8);
+function algorithmsToCbor(
+  algorithms: readonly KeyId[],
+  field: string,
+): readonly DeterministicCborValue[] {
+  if (algorithms.length === 0 || algorithms.length > 8) {
+    invalid(field, field + " must contain between 1 and 8 required algorithms.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+  }
+  const sorted = [...algorithms].sort(compareUtf8);
+  for (let index = 1; index < sorted.length; index += 1) {
+    if (sorted[index - 1] === sorted[index]) {
+      invalid(field, field + " must not contain duplicate algorithms.", MAJIK_TICKET_ERROR.INVALID_POLICY);
+    }
+  }
+  return sorted;
 }
 
 function signerProofsToCbor(proofs: readonly TicketSignerProofReference[]): readonly DeterministicCborValue[] {
@@ -763,7 +775,7 @@ function signerProofsToCbor(proofs: readonly TicketSignerProofReference[]): read
     [2, proof.keyFingerprint],
     [3, proof.role],
     [4, proof.purpose],
-    [5, algorithmsToCbor(proof.algorithms)],
+    [5, algorithmsToCbor(proof.algorithms, "proofs.signerProofs.algorithms")],
   ]));
 }
 
@@ -861,7 +873,7 @@ function proofsToCbor(proofs: TicketProofBundle): CborMap {
       [0, proofs.finalizationAttestationSigner.signerId],
       [1, proofs.finalizationAttestationSigner.keyId],
       [2, proofs.finalizationAttestationSigner.keyFingerprint],
-      [3, algorithmsToCbor(proofs.finalizationAttestationSigner.algorithms)],
+      [3, algorithmsToCbor(proofs.finalizationAttestationSigner.algorithms, "proofs.finalizationAttestationSigner.algorithms")],
     ])],
   ]);
 }
