@@ -260,7 +260,7 @@ Thresholds count distinct authorized signer IDs and their distinct key bindings,
 
 The precise signer-allowlist / threshold representation must be aligned with the Majik Signature V2 envelope contract during Phase 1 / Phase 3.
 
-### 7.4 Algorithm agility and issuer-selected requirements
+### 7.4 Algorithm agility and authority-selected requirements
 
 The authority policy selects an exact required algorithm set from algorithms supported by the targeted Majik Signature release. The proposed V1 default is the Majik Signature Hybrid Standard profile (Ed25519 + ML-DSA-87), subject to confirmation against the supported registry at implementation time.
 
@@ -311,7 +311,7 @@ Ticket-authority key rotation must be authenticated by the previously trusted au
 
 Issuer and staff key enrollment, role changes, and removal must be covered by an authority-authenticated roster / manifest version. Old finalized tickets must remain verifiable under their historical signer snapshot, subject to explicit revocation / compromise policy.
 
-The event-manifest and key-transition representation is not finalized in this draft.
+The authority-manifest and key-transition representation is not finalized in this draft.
 
 ### 7.8 Authority-context updates, event rescheduling, and ticket amendments
 
