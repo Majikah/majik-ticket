@@ -382,6 +382,33 @@ export function validateTicketProofBundle(
   validateOpaqueArtifact(value.signatureEnvelope, "proofs.signatureEnvelope");
   validateOpaqueArtifact(value.envelopeSeal, "proofs.envelopeSeal");
   validateOpaqueArtifact(value.finalizationAttestation, "proofs.finalizationAttestation");
+  const attestationSigner = value.finalizationAttestationSigner;
+  if (
+    !isPlainRecord(attestationSigner) ||
+    attestationSigner.signerId !== policy.authoritySignerId ||
+    attestationSigner.keyId !== policy.authorityKeyId ||
+    !Array.isArray(attestationSigner.algorithms)
+  ) {
+    throw new MajikTicketValidationError(
+      "The finalization attestation must be bound to the mandatory authority signer and key.",
+      "proofs.finalizationAttestationSigner",
+      MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION,
+    );
+  }
+  const attestationAlgorithms = attestationSigner.algorithms;
+  if (
+    attestationAlgorithms.length !== policy.requiredAlgorithms.length ||
+    new Set(attestationAlgorithms).size !== attestationAlgorithms.length ||
+    [...attestationAlgorithms].sort().some(
+      (algorithm, index) => algorithm !== expectedAlgorithms[index],
+    )
+  ) {
+    throw new MajikTicketValidationError(
+      "The finalization attestation must use the exact required algorithm set.",
+      "proofs.finalizationAttestationSigner.algorithms",
+      MAJIK_TICKET_ERROR.ALGORITHM_POLICY_MISMATCH,
+    );
+  }
 
   if (!Array.isArray(value.signerProofs) || value.signerProofs.length > 64) {
     throw new MajikTicketValidationError(
@@ -454,10 +481,11 @@ export function validateTicketProofBundle(
       assertNonEmptyString(algorithm, `proofs.signerProofs[${index}].algorithms`, 128);
       actualAlgorithms.push(algorithm);
     }
+    const sortedAlgorithms = [...actualAlgorithms].sort();
     if (
       new Set(actualAlgorithms).size !== actualAlgorithms.length ||
-      actualAlgorithms.sort().length !== expectedAlgorithms.length ||
-      actualAlgorithms.some((algorithm, algorithmIndex) => algorithm !== expectedAlgorithms[algorithmIndex])
+      sortedAlgorithms.length !== expectedAlgorithms.length ||
+      sortedAlgorithms.some((algorithm, algorithmIndex) => algorithm !== expectedAlgorithms[algorithmIndex])
     ) {
       throw new MajikTicketValidationError(
         "Every required signer must satisfy the exact authority-selected algorithm set.",
