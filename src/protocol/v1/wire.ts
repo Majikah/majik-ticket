@@ -52,7 +52,7 @@ import {
   decodeDeterministicCbor,
 } from "../../cbor/deterministic-cbor.js";
 import type { DeterministicCborValue } from "../../cbor/deterministic-cbor.js";
-import { isPlainRecord } from "../../validation/common.js";
+import { assertJsonValue, isPlainRecord } from "../../validation/common.js";
 import { validateTicketDocumentData } from "../../validation/ticket.js";
 import { TICKET_PROFILE_IDS } from "../../domain/profiles.js";
 
@@ -273,6 +273,7 @@ function cborToJson(value: DeterministicCborValue, field: string, depth = 0): un
 }
 
 function profileDataToCbor(profile: TicketProfileDescriptor, data: unknown): StringMap {
+  assertJsonValue(data, "profileData");
   if (!isPlainRecord(data)) invalid("profileData", "profileData must be a plain object.");
   const output: StringMap = new Map();
   for (const key of Object.keys(data)) {
@@ -311,6 +312,7 @@ function profileDataFromCbor(profile: TicketProfileDescriptor, value: unknown): 
 
 function metadataToCbor(metadata: TicketMetadata | undefined): StringMap | undefined {
   if (metadata === undefined) return undefined;
+  assertJsonValue(metadata, "metadata");
   const encoded = jsonToCbor(metadata, "metadata");
   if (!(encoded instanceof Map)) invalid("metadata", "metadata must be a text-keyed map.");
   if (encodeDeterministicCbor(encoded).byteLength > 65_536) {
@@ -453,11 +455,6 @@ function profileFromCbor(value: unknown, field: string): TicketProfileDescriptor
     version: readPositiveInteger(map.get(1), field + ".version"),
     critical: readBoolean(map.get(2), field + ".critical"),
   };
-}
-
-function readBoolean(value: unknown, field: string): boolean {
-  if (typeof value !== "boolean") invalid(field, field + " must be a boolean.", MAJIK_TICKET_ERROR.INVALID_CBOR);
-  return value as boolean;
 }
 
 function validityToCbor(validity: TicketValidity): CborMap {
@@ -653,19 +650,25 @@ function artifactBytes(
   }
   if (kind === "envelope") {
     if (artifact.value instanceof MajikSignatureEnvelopeV2) {
-      return { bytes: artifact.value.toCBOR(), value: artifact.value };
+      const bytes = artifact.value.toCBOR();
+      if (bytes.byteLength > MAX_ENVELOPE_BYTES) invalid(field, field + " exceeds the 2 MiB envelope limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+      return { bytes, value: artifact.value };
     }
     if (artifact.value instanceof Uint8Array) {
       const bytes = Uint8Array.from(artifact.value);
+      if (bytes.byteLength > MAX_ENVELOPE_BYTES) invalid(field, field + " exceeds the 2 MiB envelope limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
       return { bytes, value: MajikSignatureEnvelopeV2.fromCBOR(bytes) };
     }
     invalid(field, field + ".value must be a MajikSignatureEnvelopeV2 instance or its CBOR bytes.");
   }
   if (artifact.value instanceof MajikSignatureRecordV2) {
-    return { bytes: artifact.value.toCBOR(), value: artifact.value };
+    const bytes = artifact.value.toCBOR();
+    if (bytes.byteLength > MAX_ATTESTATION_BYTES) invalid(field, field + " exceeds the 256 KiB attestation limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+    return { bytes, value: artifact.value };
   }
   if (artifact.value instanceof Uint8Array) {
     const bytes = Uint8Array.from(artifact.value);
+    if (bytes.byteLength > MAX_ATTESTATION_BYTES) invalid(field, field + " exceeds the 256 KiB attestation limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
     return { bytes, value: MajikSignatureRecordV2.fromCBOR(bytes) };
   }
   invalid(field, field + ".value must be a MajikSignatureRecordV2 instance or its CBOR bytes.");
@@ -749,7 +752,7 @@ function sealProjectionMatches(projection: unknown, envelope: MajikSignatureEnve
 function proofsToCbor(proofs: TicketProofBundle): CborMap {
   const envelopeArtifact = artifactBytes(proofs.signatureEnvelope, "envelope", "proofs.signatureEnvelope");
   const envelope = envelopeArtifact.value as MajikSignatureEnvelopeV2;
-  if (!envelope.seal) invalid("proofs.signatureEnvelope", "Finalized MJKTIX tickets require a sealed Majik Signature V2 envelope.", MAJIK_TICKET_ERROR.INVALID_SEAL);
+  if (!envelope.seal || !envelope.verifySeal().valid) invalid("proofs.signatureEnvelope", "Finalized MJKTIX tickets require an internally valid Majik Signature V2 envelope seal.", MAJIK_TICKET_ERROR.INVALID_SEAL);
   if (!sealProjectionMatches(proofs.envelopeSeal.value, envelope)) {
     invalid("proofs.envelopeSeal", "The in-memory envelope-seal projection does not match the embedded envelope.", MAJIK_TICKET_ERROR.INVALID_SEAL);
   }
@@ -875,8 +878,12 @@ function concatBytes(prefix: Uint8Array, payload: Uint8Array): Uint8Array {
 }
 
 /** Build the domain-separated V1 canonical payload transcript for signing. */
-export function buildCanonicalTicketPayloadBytes(data: TicketDocumentData): Uint8Array {
-  validateTicketDocumentData(data);
+export function buildCanonicalTicketPayloadBytes(
+  data: TicketDocumentData,
+  profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
+): Uint8Array {
+  if (data.protocolVersion !== PROTOCOL_VERSION) invalid("protocolVersion", "The V1 payload builder only accepts MJKTIX protocol version 1.", MAJIK_TICKET_ERROR.UNSUPPORTED_PROTOCOL_VERSION);
+  validateTicketDocumentData(data, profiles);
   const payload = encodeDeterministicCbor(payloadToCbor(data));
   return concatBytes(PAYLOAD_DOMAIN, payload);
 }
@@ -891,6 +898,7 @@ export function buildCanonicalTicketDocumentDigest(
   data: TicketDocumentData,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
 ): MajikHash {
+  if (data.protocolVersion !== PROTOCOL_VERSION) invalid("protocolVersion", "Cannot digest a document with a different protocol version using the V1 handler.", MAJIK_TICKET_ERROR.UNSUPPORTED_PROTOCOL_VERSION);
   validateTicketDocumentData(data, profiles, true);
   const bytes = encodeDeterministicCbor(outerToCbor(data, false));
   return MajikHash.digest(concatBytes(DOCUMENT_DOMAIN, bytes), HASH_ALGORITHM_ID.SHA3_512);
@@ -901,6 +909,7 @@ export function serializeMajikTicketV1(
   data: TicketDocumentData,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
 ): Uint8Array {
+  if (data.protocolVersion !== PROTOCOL_VERSION) invalid("protocolVersion", "Cannot serialize a document with a different protocol version using the V1 handler.", MAJIK_TICKET_ERROR.UNSUPPORTED_PROTOCOL_VERSION);
   validateTicketDocumentData(data, profiles, true);
   return encodeDeterministicCbor(outerToCbor(data, true));
 }
