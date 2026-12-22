@@ -6,6 +6,9 @@ const MAX_JSON_DEPTH = 16;
 const MAX_JSON_ITEMS = 16_384;
 const MAX_JSON_COLLECTION_ENTRIES = 256;
 const MAX_JSON_STRING_BYTES = 16_384;
+// Base64 is a binary transport representation, not ordinary metadata text.
+// This admits the maximum padded Base64 expansion of the 64 KiB metadata cap.
+const MAX_METADATA_BASE64_STRING_BYTES = 4 * Math.ceil(65_536 / 3);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const encoder = new TextEncoder();
 
@@ -32,9 +35,13 @@ function assertWellFormedString(value: string, field: string): void {
   }
 }
 
-function assertStringBudget(value: string, field: string): void {
+function assertStringBudget(
+  value: string,
+  field: string,
+  maxBytes = MAX_JSON_STRING_BYTES,
+): void {
   assertWellFormedString(value, field);
-  if (encoder.encode(value).byteLength > MAX_JSON_STRING_BYTES) {
+  if (encoder.encode(value).byteLength > maxBytes) {
     fail("JSON string exceeds the MJKTIX V1 text-string limit.", field, MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
   }
 }
@@ -76,16 +83,16 @@ class StrictJsonReader {
     }
   }
 
-  private readValue(depth: number): unknown {
+  private readValue(depth: number, stringBudget = MAX_JSON_STRING_BYTES): unknown {
     if (depth > MAX_JSON_DEPTH) {
       fail("JSON nesting exceeds the MJKTIX V1 limit.", "json", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
     }
     this.countItem();
     this.skipWhitespace();
     const character = this.source[this.offset];
-    if (character === "{") return this.readObject(depth);
-    if (character === "[") return this.readArray(depth);
-    if (character === '"') return this.readString();
+    if (character === "{") return this.readObject(depth, stringBudget);
+    if (character === "[") return this.readArray(depth, stringBudget);
+    if (character === '"') return this.readString(stringBudget);
     if (character === "t" && this.source.slice(this.offset, this.offset + 4) === "true") {
       this.offset += 4;
       return true;
@@ -104,7 +111,7 @@ class StrictJsonReader {
     fail("JSON contains an invalid or unsupported value.");
   }
 
-  private readObject(depth: number): Record<string, unknown> {
+  private readObject(depth: number, stringBudget: number): Record<string, unknown> {
     this.offset += 1;
     this.skipWhitespace();
     const result = Object.create(null) as Record<string, unknown>;
@@ -135,7 +142,10 @@ class StrictJsonReader {
       this.skipWhitespace();
       if (this.source[this.offset] !== ":") fail("JSON object member is missing a colon.", key);
       this.offset += 1;
-      const child = this.readValue(depth + 1);
+      const childStringBudget = depth === 0 && key === "metadata"
+        ? MAX_METADATA_BASE64_STRING_BYTES
+        : stringBudget;
+      const child = this.readValue(depth + 1, childStringBudget);
       Object.defineProperty(result, key, {
         value: child,
         enumerable: true,
@@ -153,7 +163,7 @@ class StrictJsonReader {
     }
   }
 
-  private readArray(depth: number): unknown[] {
+  private readArray(depth: number, stringBudget: number): unknown[] {
     this.offset += 1;
     this.skipWhitespace();
     const result: unknown[] = [];
@@ -165,7 +175,7 @@ class StrictJsonReader {
       if (result.length >= MAX_JSON_COLLECTION_ENTRIES) {
         fail("JSON array exceeds the MJKTIX V1 collection limit.", "json", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
       }
-      result.push(this.readValue(depth + 1));
+      result.push(this.readValue(depth + 1, stringBudget));
       this.skipWhitespace();
       const delimiter = this.source[this.offset];
       if (delimiter === "]") {
@@ -177,7 +187,7 @@ class StrictJsonReader {
     }
   }
 
-  private readString(): string {
+  private readString(maxBytes = MAX_JSON_STRING_BYTES): string {
     const start = this.offset;
     this.offset += 1;
     while (this.offset < this.source.length) {
@@ -191,7 +201,7 @@ class StrictJsonReader {
           fail("JSON string literal is malformed.");
         }
         if (typeof value !== "string") fail("JSON string literal is malformed.");
-        assertStringBudget(value, "json.string");
+        assertStringBudget(value, "json.string", maxBytes);
         return value;
       }
       if (code < 0x20) fail("JSON strings cannot contain unescaped control characters.");
@@ -249,14 +259,19 @@ export function snapshotJsonValue(input: unknown): unknown {
     }
   };
 
-  const clone = (value: unknown, field: string, depth: number): unknown => {
+  const clone = (
+    value: unknown,
+    field: string,
+    depth: number,
+    stringBudget = MAX_JSON_STRING_BYTES,
+  ): unknown => {
     countItem(field);
     if (depth > MAX_JSON_DEPTH) {
       fail("JSON-compatible input exceeds the MJKTIX V1 nesting limit.", field, MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
     }
     if (value === null || typeof value === "boolean") return value;
     if (typeof value === "string") {
-      assertStringBudget(value, field);
+      assertStringBudget(value, field, stringBudget);
       estimatedBytes += encoder.encode(value).byteLength;
       if (estimatedBytes > MAX_JSON_BYTES) {
         fail("JSON-compatible input exceeds the MJKTIX V1 size limit.", field, MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
@@ -303,7 +318,7 @@ export function snapshotJsonValue(input: unknown): unknown {
         if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
           fail("Arrays must be dense and cannot contain accessors.", field);
         }
-        output.push(clone(descriptor.value, field + "[" + index + "]", depth + 1));
+        output.push(clone(descriptor.value, field + "[" + index + "]", depth + 1, stringBudget));
       }
       ancestors.delete(value);
       return output;
@@ -339,7 +354,14 @@ export function snapshotJsonValue(input: unknown): unknown {
         fail("JSON-compatible input exceeds the MJKTIX V1 size limit.", field, MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
       }
       Object.defineProperty(output, key, {
-        value: clone(descriptor.value, field + "." + key, depth + 1),
+        value: clone(
+          descriptor.value,
+          field + "." + key,
+          depth + 1,
+          field === "json" && key === "metadata"
+            ? MAX_METADATA_BASE64_STRING_BYTES
+            : stringBudget,
+        ),
         enumerable: true,
         configurable: true,
         writable: true,
