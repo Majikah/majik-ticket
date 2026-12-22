@@ -7,6 +7,7 @@ import type {
 } from "../domain/metadata.js";
 
 const MAX_METADATA_ENTRIES = 64;
+const MAX_METADATA_COLLECTION_ENTRIES = 256;
 const MAX_METADATA_DEPTH = 12;
 const MAX_METADATA_TEXT = 4096;
 const MAX_METADATA_BYTES = 65_536;
@@ -65,6 +66,7 @@ function isByteArray(value: unknown): value is Uint8Array {
 function decodeBase64(value: string, field: string): Uint8Array {
   if (
     value.length === 0 ||
+    value.length > 4 * Math.ceil(MAX_METADATA_BYTES / 3) ||
     value.length % 4 !== 0 ||
     !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
   ) invalid(field, field + " must be canonical padded Base64.");
@@ -148,6 +150,7 @@ function assertMoney(value: unknown, field: string): asserts value is MajikMoney
     json = value.toJSON();
     if (
       typeof json.amount !== "string" ||
+      json.amount.length > MAX_METADATA_TEXT ||
       !/^-?(?:0|[1-9][0-9]*)$/.test(json.amount) ||
       typeof json.currency !== "string" ||
       !/^[A-Z]{3}$/.test(json.currency)
@@ -294,7 +297,11 @@ function validateGenericValue(
     return;
   }
   if (Array.isArray(value)) {
-    if (Object.getPrototypeOf(value) !== Array.prototype || ancestors.has(value)) {
+    if (
+      value.length > MAX_METADATA_COLLECTION_ENTRIES ||
+      Object.getPrototypeOf(value) !== Array.prototype ||
+      ancestors.has(value)
+    ) {
       invalid(field, field + " must be an ordinary acyclic array.");
     }
     for (const key of Reflect.ownKeys(value)) {
@@ -319,7 +326,10 @@ function validateGenericValue(
     return;
   }
   if (!isPlainRecord(value)) invalid(field, field + " must contain only plain metadata values.");
-  if (RESERVED_METADATA_VALUE_TAGS.has(String(value.__type))) {
+  if (Object.keys(value).length > MAX_METADATA_COLLECTION_ENTRIES) {
+    invalid(field, field + " exceeds the metadata object-entry limit.");
+  }
+  if (RESERVED_METADATA_VALUE_TAGS.has(value.__type as string)) {
     invalid(field, field + " uses a reserved metadata serialization tag.");
   }
   if (ancestors.has(value)) invalid(field, field + " must not contain cycles.");

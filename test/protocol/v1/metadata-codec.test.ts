@@ -154,6 +154,12 @@ describe("MJKTIX V1 typed metadata validation and codecs", () => {
     })).toThrow(/reserved metadata serialization tag/);
   });
 
+  it("requires canonical decimal-text coordinates in JSON and CBOR input", () => {
+    expect(() => parseTicketMetadataJSON({
+      venue: { latitude: 14, longitude: 121 },
+    })).toThrow(/canonical decimal string/);
+  });
+
   it("requires venue coordinates as a pair and bounds their precision", () => {
     expect(() => validateTicketMetadata({
       name: "Event",

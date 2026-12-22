@@ -45,6 +45,6 @@ V1 does not encode floating-point CBOR or JSON numbers. In-memory venue `latitud
 
 ## Bounds and validation
 
-The outer metadata map is limited to 64 KiB of deterministic CBOR, including map keys, image bytes, and all nested values. This PR does not change any other V1 document or CBOR limits. Metadata is limited to 64 top-level entries and bounded nesting/text; floats, cycles, accessors, unsafe object keys, unsupported class instances, and malformed tagged values are rejected.
+The outer metadata map is limited to 64 KiB of deterministic CBOR, including map keys, image bytes, and all nested values. This PR does not change any other V1 document or CBOR limits. Metadata is limited to 64 top-level entries and bounded nested collections, nesting, and text; floats, cycles, accessors, unsafe object keys, unsupported class instances, and malformed tagged values are rejected. The JSON/CBOR parsers require coordinates to arrive as canonical decimal text rather than accepting integer or floating-point alternatives.
 
 `metadataRefreshUrl` remains an unsigned display hint. Parsing, serialization, digest calculation, verification, and redemption do not perform network access or trust this URL.

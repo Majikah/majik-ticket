@@ -42,6 +42,7 @@ function bytesToBase64(bytes: Uint8Array): string {
 function base64ToBytes(value: string, field: string, cbor = false): Uint8Array {
   if (
     value.length === 0 ||
+    value.length > 4 * Math.ceil(MAX_METADATA_BYTES / 3) ||
     value.length % 4 !== 0 ||
     !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value)
   ) invalid(field, field + " must be canonical padded Base64.", cbor);
@@ -70,6 +71,7 @@ function parseMoneyRecord(value: Record<string, unknown>, field: string): MajikM
   if (
     Object.keys(value).some(key => key !== "__type" && key !== "amount" && key !== "currency") ||
     typeof value.amount !== "string" ||
+    value.amount.length > 4096 ||
     !/^-?(?:0|[1-9][0-9]*)$/.test(value.amount) ||
     typeof value.currency !== "string" ||
     !/^[A-Z]{3}$/.test(value.currency)
@@ -111,10 +113,6 @@ function coordinateToText(value: number, field: string): string {
 }
 
 function coordinateFromText(value: unknown, field: string, min: number, max: number): number {
-  if (typeof value === "number" && Number.isSafeInteger(value)) {
-    if (value < min || value > max) invalid(field, field + " is outside its permitted range.", true);
-    return value;
-  }
   if (typeof value !== "string" || !/^-?(?:0|[1-9][0-9]*)(?:\.[0-9]{1,7})?$/.test(value)) {
     invalid(field, field + " must use a canonical decimal string.", true);
   }
