@@ -96,7 +96,7 @@ export function assertCanonicalUtcTimestamp(
  * direct writable domain fields in the Phase 1 ticket claim model.
  */
 export function deepFreeze<T>(value: T): T {
-  if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
+  if (value === null || typeof value !== "object") return value;
   if (value instanceof Uint8Array || value instanceof Date) return value;
 
   if (Array.isArray(value)) {
@@ -104,7 +104,7 @@ export function deepFreeze<T>(value: T): T {
       const descriptor = Object.getOwnPropertyDescriptor(value, String(index));
       if (descriptor && "value" in descriptor) deepFreeze(descriptor.value);
     }
-    return Object.freeze(value);
+    return Object.isFrozen(value) ? value : Object.freeze(value);
   }
 
   if (isPlainRecord(value)) {
@@ -112,7 +112,7 @@ export function deepFreeze<T>(value: T): T {
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (descriptor && "value" in descriptor) deepFreeze(descriptor.value);
     }
-    return Object.freeze(value);
+    return Object.isFrozen(value) ? value : Object.freeze(value);
   }
 
   // External class instances are opaque adapter values. Do not introspect
