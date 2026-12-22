@@ -992,6 +992,15 @@ function proofsFromCbor(value: unknown): TicketProofBundle {
   };
 }
 
+/**
+ * Validate the V1 proof projections and embedded Majik Signature artifacts.
+ * This performs structural/seal consistency checks only; signer authenticity
+ * and authority trust remain the responsibility of the verification phase.
+ */
+export function validateMajikTicketV1ProofBundle(proofs: TicketProofBundle): void {
+  proofsToCbor(proofs);
+}
+
 function outerToCbor(data: TicketDocumentData, includeMetadata: boolean): CborMap {
   if (!data.proofs) {
     invalid("proofs", "Finalized .mjktix serialization requires a complete proof bundle.", MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE);

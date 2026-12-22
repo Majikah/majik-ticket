@@ -99,17 +99,19 @@ describe("MJKTIX V1 wire mapping", () => {
     expect(claims.has("admissionClass")).toBe(false);
   });
 
-  it("rejects cyclic profile claims rather than recursing indefinitely", () => {
+  it("rejects cyclic extension JSON values rather than recursing indefinitely", () => {
     const input = data();
     const cyclic: Record<string, unknown> = {};
     cyclic.self = cyclic;
     expect(() => buildCanonicalTicketPayloadBytes({
       ...input,
-      profileData: {
-        ...input.profileData,
-        custom: cyclic,
-      },
-    } as unknown as TicketDocumentData)).toThrow(/cycles/);
+      extensions: [{
+        namespace: "test",
+        name: "cyclic-value",
+        critical: false,
+        value: cyclic as never,
+      }],
+    })).toThrow(/cycles/);
   });
 
 
