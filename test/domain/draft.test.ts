@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MajikTicketFactory } from "../../src/services/factory.js";
+import { MajikHash } from "@majikah/majik-signature";
 import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseSignerId, UUIDv4Generator, CryptoIdentifierProvider } from "../../src/identity/ids.js";
-import { MajikTicketValidationError } from "../../src/errors/errors.js";
 
 const input = () => ({
   authorityId: parseAuthorityId("authority-1"),
@@ -18,24 +18,12 @@ const input = () => ({
     issuerSignerId: parseSignerId("issuer"),
     authorityKeyId: parseAuthorityKeyId("owner-key"),
     issuerKeyId: parseAuthorityKeyId("issuer-key"),
-    roster: { version: "v1", digest: (awaitlessHash()) },
+    roster: { version: "v1", digest: MajikHash.digest("roster") },
     requiredAlgorithms: ["classic:ed25519", "pq:ml-dsa-87"] as const,
     staff: { mode: "none" as const },
   },
 });
 
-function awaitlessHash() {
-  // A real MajikHash instance is required by the public policy contract.
-  return (globalThis as unknown as { __unused?: never }).__unused ?? createHash();
-}
-function createHash() {
-  return requireMajikHash("roster");
-}
-function requireMajikHash(value: string) {
-  // The constructor is exercised in the dedicated digest integration suite.
-  return MajikHashForTest.digest(value);
-}
-import { MajikHash as MajikHashForTest } from "@majikah/majik-signature";
 
 describe("MajikTicketFactory", () => {
   it("generates the ticket UUID before signing and normalizes defaults", () => {
