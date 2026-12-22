@@ -31,7 +31,7 @@ MajikEvent composes MajikKey and MajikTicket and implements these ports. MajikTi
 
 ## 3. Event rescheduling without ticket reissuance
 
-A postponement or date/time change to the same underlying event should preserve the same permanent `eventId` and event authority identity. The organizer should not create a new MajikEvent merely because the date changed.
+A postponement or date/time change to the same underlying event should preserve the same permanent `eventId`. The event ID is a `MajikHash` fingerprint derived from that event's dedicated genesis identity public-key descriptor; it is not the active operational signing-key fingerprint. Operational keys may rotate through an authenticated transition chain without changing the event ID. The generic `authorityId` remains a separate identifier for the organizer / authority principal. The organizer should not create a new MajikEvent merely because the date changed. See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
 
 MajikEvent should expose a future reschedule/update operation that:
 
@@ -47,11 +47,11 @@ Conceptual record:
 
 ~~~ts
 interface EventScheduleAmendment {
-  eventId: string;
+  eventId: MajikHash; // stable event-genesis identity fingerprint
   authorityId: string;
   scheduleRevision: number;
   previousRevision: number;
-  previousAmendmentDigest: string;
+  previousAmendmentDigest: MajikHash;
   issuedAt: string;
   effectiveAt: string;
   change: {
@@ -65,7 +65,7 @@ interface EventScheduleAmendment {
 }
 ~~~
 
-This is an architectural sketch, not a frozen wire schema. Exact timestamp rules, venue representation, co-signature policy, record digest, and key-rotation behavior are Phase 1–2 decisions. The event authority key must be resolved from independently provisioned trust, not trusted from the amendment itself.
+This is an architectural sketch, not a frozen wire schema. `eventId` and `previousAmendmentDigest` use algorithm-tagged `MajikHash` values; exact timestamp rules, venue representation, co-signature policy, canonical record digest scope, domain-separation framing, and key-rotation behavior are Phase 1–2 decisions. The event authority key must be resolved from independently provisioned trust, not trusted from the amendment itself.
 
 An event-entry ticket should identify the stable `eventId` and `scheduleRevisionAtIssue` in profile-specific claims. Mutable schedule fields such as current start/end time and venue should live in authenticated event context, not be duplicated as independently authoritative claims in every ticket. An issuance-time schedule snapshot retained for display or audit must be identified as historical, not as the current schedule. At verification, the MajikTicket verifier asks the injected authority-context resolver for the current authenticated event context. The resolver validates the amendment chain and exposes current schedule plus freshness / completeness state. MajikTicket does not parse or instantiate a MajikEvent object.
 
