@@ -20,6 +20,7 @@ const EVENT_RESERVED_KEYS = new Set([
 const IMAGE_MEDIA_TYPES = new Set<SupportedEventImageMediaType>([
   "image/jpeg", "image/png", "image/webp", "image/avif",
 ]);
+const RESERVED_METADATA_VALUE_TAGS = new Set(["MajikMoney", "MajikTicketBytes"]);
 
 function invalid(field: string, message: string): never {
   throw new MajikTicketValidationError(message, field);
@@ -46,11 +47,19 @@ function assertBoundedText(value: unknown, field: string, maxLength = MAX_METADA
 }
 
 function isMoney(value: unknown): value is MajikMoney {
-  return value instanceof MajikMoney;
+  try {
+    return value instanceof MajikMoney;
+  } catch {
+    return false;
+  }
 }
 
 function isByteArray(value: unknown): value is Uint8Array {
-  return value instanceof Uint8Array && Object.getPrototypeOf(value) === Uint8Array.prototype;
+  try {
+    return value instanceof Uint8Array && Object.getPrototypeOf(value) === Uint8Array.prototype;
+  } catch {
+    return false;
+  }
 }
 
 function decodeBase64(value: string, field: string): Uint8Array {
@@ -310,6 +319,9 @@ function validateGenericValue(
     return;
   }
   if (!isPlainRecord(value)) invalid(field, field + " must contain only plain metadata values.");
+  if (RESERVED_METADATA_VALUE_TAGS.has(String(value.__type))) {
+    invalid(field, field + " uses a reserved metadata serialization tag.");
+  }
   if (ancestors.has(value)) invalid(field, field + " must not contain cycles.");
   ancestors.add(value);
   for (const key of Object.keys(value)) {
@@ -345,6 +357,7 @@ export function validateTicketMetadata(metadata: unknown): asserts metadata is T
   for (const key of keys) {
     assertBoundedText(key, "metadata key", 128);
     if (key === "__proto__" || key === "constructor" || key === "prototype") invalid("metadata." + key, "Disallowed metadata key.");
+    if (key === "__type") invalid("metadata.__type", "The metadata root cannot use a reserved serialization tag.");
     if (EVENT_RESERVED_KEYS.has(key)) continue;
     validateGenericValue(metadata[key], "metadata." + key, 0, ancestors, !Object.hasOwn(metadata, "name") && !Object.hasOwn(metadata, "startsAt"));
   }

@@ -139,6 +139,21 @@ describe("MJKTIX V1 typed metadata validation and codecs", () => {
     })).toThrow(/canonical Base64 padding bits/);
   });
 
+  it("rejects user objects that collide with reserved serialization tags", () => {
+    expect(() => validateTicketMetadata({
+      __type: "MajikMoney",
+      amount: "100",
+      currency: "PHP",
+    })).toThrow(/metadata root cannot use a reserved/);
+
+    expect(() => validateTicketMetadata({
+      custom: {
+        __type: "MajikTicketBytes",
+        data: "AQID",
+      },
+    })).toThrow(/reserved metadata serialization tag/);
+  });
+
   it("requires venue coordinates as a pair and bounds their precision", () => {
     expect(() => validateTicketMetadata({
       name: "Event",
