@@ -1,6 +1,6 @@
 # MajikTicket Architecture and Design
 
-**Status:** Phase 0-approved architecture baseline. The source tree and API contracts remain provisional until Phase 1 implementation and review.
+**Status:** Phase 1/2 implementation candidate delivered; the initial Phase 3 MajikKey signing-provider adapter is implemented in PR #18. Issuance orchestration, envelope finalization, trust resolution, and cryptographic verification remain phase-gated.
 
 ## 1. Architectural objectives
 
@@ -98,8 +98,8 @@ Reads only the version discriminator fields needed for safe dispatch, bounds the
 
 ### Adapters
 
-- **Majik Key adapter:** key creation / reference resolution and signing provider operations.
-- **Majik Signature adapter:** multi-algorithm signature envelopes, signature verification, envelope sealing, seal verification, signature expiration, and finalization-attestation signing / verification.
+- **Majik Key adapter:** `MajikKeySigningProvider` resolves public signer/authority identities and delegates selected-algorithm signing through the Majik Signature V2 API. The adapter does not export private key bytes (PR #18).
+- **Majik Signature adapter:** owns V2 signature records and multi-algorithm signing. The initial provider adapter binds purpose to the signed V2 `contentType` marker and records an opaque V2 artifact (PR #18). Envelope policy construction, proof collection, sealing, finalization attestation, and verification remain open.
 - **Trust adapter:** local authority trust anchors, authority manifests / roster snapshots, delegation, and cached status data.
 - **Authority-context resolver:** supplies authenticated, versioned profile context (for example, the latest event schedule amendment) and reports freshness / completeness. MajikEvent implements the event-specific resolver.
 - **Storage adapter:** atomic redemption store, receipt storage, and optional ledger export / synchronization.
