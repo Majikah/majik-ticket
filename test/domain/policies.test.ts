@@ -31,6 +31,14 @@ describe("ticket signing and holder policies", () => {
     expect(() => validateTicketSigningPolicy({ ...value, issuerKeyId: value.authorityKeyId })).toThrow(/distinct key entries/);
   });
 
+  it("rejects digests that do not use the selected MajikHash profile", () => {
+    const value = policy();
+    expect(() => validateTicketSigningPolicy({
+      ...value,
+      roster: { version: "roster-v1", digest: MajikHash.digest("roster", HASH_ALGORITHM_ID.SHA_256) },
+    })).toThrow(/must use hash:sha3-512/);
+  });
+
   it("rejects duplicate or unsupported algorithms rather than falling back", () => {
     const value = policy();
     expect(() => validateTicketSigningPolicy({ ...value, requiredAlgorithms: ["classic:ed25519", "classic:ed25519"] as const })).toThrow();
@@ -57,7 +65,7 @@ describe("ticket signing and holder policies", () => {
       staff: { mode: "threshold", groupId: "gate-staff", rosterVersion: "v1", requiredCount: 0 },
     })).toThrow();
     expect(() => validateTicketHolderPolicy({ mode: "bearer", acceptance: "none" })).not.toThrow();
-    expect(() => validateTicketHolderPolicy({ mode: "bound", holderRef: "holder-1", publicKeyFingerprint: MajikHash.digest("holder"), acceptance: "required" })).not.toThrow();
+    expect(() => validateTicketHolderPolicy({ mode: "bound", holderRef: "holder-1", publicKeyFingerprint: MajikHash.digest("holder", HASH_ALGORITHM_ID.SHA3_512), acceptance: "required" })).not.toThrow();
     expect(() => validateTicketHolderPolicy({ mode: "bearer", acceptance: "required" } as never)).toThrow();
   });
 });
