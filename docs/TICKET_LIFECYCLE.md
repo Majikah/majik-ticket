@@ -26,7 +26,7 @@ Create / configure ticket authority
      Revalidate every required proof
               |
               v
-    Seal envelope + event attestation
+    Seal envelope + authority attestation
               |
               v
          Finalized .mjktix
@@ -99,7 +99,7 @@ Holder acceptance is optional by default. A bearer ticket may be distributed and
 
 When acceptance is required:
 - The recipient's signing identity must be known or enrolled under the issuer's policy.
-- The acceptance statement is bound to the exact ticket ID, canonical payload digest, event, and acceptance purpose.
+- The acceptance statement is bound to the exact ticket ID, canonical payload digest, authority context, and acceptance purpose.
 - The recipient signs locally through a key provider; private key material is not exported.
 - The issuer revalidates the acceptance proof before finalization.
 
@@ -109,7 +109,7 @@ Acceptance does not prove legal identity, prevent copying, or alter ticket claim
 
 Before finalization, the issuer must:
 1. Re-parse and revalidate the ticket payload.
-2. Resolve the authority key and authenticated event signer roster.
+2. Resolve the authority key and authority-authenticated signer roster.
 3. Verify the mandatory authority and issuer signatures.
 4. Verify all required staff signatures and any required holder acceptance.
 5. Verify that every required signer completed every algorithm in the exact policy set.
