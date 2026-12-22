@@ -1,6 +1,7 @@
 import type { TicketDraftSnapshot, TicketProfileId } from "./types.js";
 import { deepFreeze } from "../validation/common.js";
 import { validateTicketDraftSnapshot } from "../validation/ticket.js";
+import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "../profiles/registry.js";
 
 /**
  * Validated unsigned issuance request. It has no proof bundle and cannot be
@@ -9,8 +10,8 @@ import { validateTicketDraftSnapshot } from "../validation/ticket.js";
 export class MajikTicketDraft<P extends TicketProfileId = TicketProfileId> {
   readonly #snapshot: TicketDraftSnapshot<P>;
 
-  private constructor(snapshot: TicketDraftSnapshot<P>) {
-    validateTicketDraftSnapshot(snapshot);
+  private constructor(snapshot: TicketDraftSnapshot<P>, profiles: TicketProfileRegistry) {
+    validateTicketDraftSnapshot(snapshot, profiles);
     this.#snapshot = deepFreeze(snapshot) as TicketDraftSnapshot<P>;
     Object.freeze(this);
   }
@@ -18,8 +19,9 @@ export class MajikTicketDraft<P extends TicketProfileId = TicketProfileId> {
   /** Create a validated draft snapshot. Prefer MajikTicketFactory.createDraft(). */
   static create<P extends TicketProfileId>(
     snapshot: TicketDraftSnapshot<P>,
+    profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
   ): MajikTicketDraft<P> {
-    return new MajikTicketDraft(snapshot);
+    return new MajikTicketDraft(snapshot, profiles);
   }
 
   get ticketId() { return this.#snapshot.ticketId; }
@@ -34,6 +36,9 @@ export class MajikTicketDraft<P extends TicketProfileId = TicketProfileId> {
   get holderPolicy() { return this.#snapshot.holderPolicy; }
   get extensions() { return this.#snapshot.extensions; }
   get metadata() { return this.#snapshot.metadata; }
+  get transferPolicy() { return this.#snapshot.transferPolicy; }
+  get authorityContext() { return this.#snapshot.authorityContext; }
+  get supersedes() { return this.#snapshot.supersedes; }
 
   /** Return the immutable normalized snapshot used by issuance services. */
   toSnapshot(): TicketDraftSnapshot<P> {
