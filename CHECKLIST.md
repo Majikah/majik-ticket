@@ -203,7 +203,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Exercise canonical CBOR and JSON-text round trips while preserving ticket identity and unverified parse state.
 - [x] Exercise verifier façade delegation and explicit failure when no verifier implementation is configured.
 - [x] Exercise redemption-store request mapping, same-ticket verification gating, duplicate/exhausted outcomes, and persistence-error mapping.
-- [x] Implement and test consumer-side V1 proof verification, not-before / expiry eligibility, cached revocation status, and authority-context / caller eligibility outcomes (Phase 4 review PR).
+- [x] Implement and test consumer-side V1 proof verification, not-before / expiry eligibility, cached revocation status, and authority-context / caller eligibility outcomes (merged PR #22).
 - [ ] Implement and test durable atomic redemption, concurrent presentation, replay coordination, and crash recovery (Phase 5).
 - [ ] Implement and test authenticated root trust, roster signature verification, key transition, delegation, retirement, compromise, and revocation lifecycle (Phase 6).
 - [ ] Implement and test event-context amendments, ticket replacement, and metadata refresh lifecycle.
@@ -234,11 +234,11 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Documentation and release
 
-- [x] README reflects Phases 0–3 and identifies Phase 4 as implemented in review, awaiting maintainer validation.
+- [x] README reflects Phases 0–4 as delivered and identifies Phase 5 durable redemption as the next implementation phase.
 - [x] MJKTIX V1 verification and offline eligibility requirements are cross-referenced with the verifier; trust, status, and amendment formats remain deferred.
-- [x] Architecture matches actual verifier, resolver, and issuance module boundaries (Phase 4 review PR).
-- [x] Lifecycle documents the Phase 4 verification pipeline and preserves the separate redemption boundary (Phase 4 review PR).
-- [x] Threat model includes the host-trust-adapter boundary, offline-cache freshness, and local-clock assumptions (Phase 4 review PR).
+- [x] Architecture matches actual verifier, resolver, and issuance module boundaries (merged PR #22).
+- [x] Lifecycle documents the Phase 4 verification pipeline and preserves the separate redemption boundary (merged PR #22).
+- [x] Threat model includes the host-trust-adapter boundary, offline-cache freshness, and local-clock assumptions (merged PR #22).
 - [x] API reference documents the Phase 4 verification service, result types, and trust-bearing adapters; CLI remains phase-gated.
 - [ ] Examples use synthetic data and safe key references.
 - [ ] Release notes identify protocol and package versions independently.

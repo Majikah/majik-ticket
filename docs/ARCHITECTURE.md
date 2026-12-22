@@ -1,6 +1,6 @@
 # MajikTicket Architecture and Design
 
-**Status:** Phase 1/2 implementation candidate delivered. Phase 3 includes the Majik Key signing provider (PR #18), immutable issuance snapshot/transcripts (PR #19), and the V1 multi-party issuance coordinator (PR #20). Consumer-side cryptographic authenticity verification, the concrete authority trust store / manifest verifier, and durable redemption remain separate phases.
+**Status:** Phase 1/2 implementation candidate delivered. Phase 3 includes the Majik Key signing provider (PR #18), immutable issuance snapshot/transcripts (PR #19), and the V1 multi-party issuance coordinator (PR #20). The Phase 4 consumer-side cryptographic authenticity verifier and eligibility evaluator were delivered in merged PR #22. The concrete authority trust store / manifest verifier remains Phase 6 work; durable redemption is Phase 5.
 
 ## 1. Architectural objectives
 

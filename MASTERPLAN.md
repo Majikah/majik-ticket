@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phases 0–3 delivered; Phase 2 V1 implementation candidate maintainer-validated on Node.js >=22.12.0; Phase 3 issuance coordinator delivered through PR #20; Phase 4 offline verifier and eligibility evaluation implemented in the current review PR pending maintainer validation. Phase 5 durable redemption, Phase 6 concrete authority trust/key lifecycle, and Phase 7 CLI/security hardening remain open  
+**Status:** Phases 0–4 delivered; Phase 2 V1 implementation candidate maintainer-validated on Node.js >=22.12.0; Phase 3 issuance coordinator delivered through PRs #18–#20; Phase 4 offline verifier and eligibility evaluation merged in PR #22, with the full test suite confirmed passing by the maintainer. Phase 5 durable redemption is now planned; Phase 6 concrete authority trust/key lifecycle and Phase 7 CLI/security hardening remain open  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix

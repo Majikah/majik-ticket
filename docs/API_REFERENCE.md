@@ -1,6 +1,6 @@
 # MajikTicket API Reference — V1 Issuance and Phase 4 Verification
 
-**Status:** The V1 document / issuance surface and the Phase 4 consumer-side verifier are implemented. The verifier is offline-capable when its injected trust, roster, status, context, and eligibility adapters use locally provisioned data. This reference does not claim a concrete authority root-trust store, manifest-signature lifecycle, durable redemption database, or operational CLI handlers.
+**Status:** The V1 document / issuance surface and Phase 4 consumer-side verifier are implemented; Phase 4 was merged in PR #22. The verifier is offline-capable when its injected trust, roster, status, context, and eligibility adapters use locally provisioned data. This reference does not claim a concrete authority root-trust store, manifest-signature lifecycle, durable redemption database, or operational CLI handlers.
 
 ## Public entry point
 
