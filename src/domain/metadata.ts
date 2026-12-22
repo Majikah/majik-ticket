@@ -9,6 +9,9 @@ export type TicketJsonValue =
   | readonly TicketJsonValue[]
   | { readonly [key: string]: TicketJsonValue };
 
+/** Portable JSON inspection shape for the unsigned outer metadata object. */
+export type TicketMetadataJSON = Readonly<Record<string, TicketJsonValue>>;
+
 /** Values supported by the in-memory display-metadata model. */
 export type TicketMetadataValue =
   | TicketJsonValue

@@ -28,6 +28,7 @@ import {
   isPlainRecord,
 } from "./common.js";
 import { validateTicketHolderPolicy, validateTicketSigningPolicy } from "./policy.js";
+import { encodeTicketMetadataCbor } from "../protocol/v1/metadata-codec.js";
 import {
   createDefaultTicketProfileRegistry,
   type TicketProfileRegistry,
@@ -105,21 +106,7 @@ function validateExtensions(extensions: readonly TicketExtension[]): void {
 
 function validateMetadata(metadata: unknown): void {
   if (metadata === undefined) return;
-  if (!isPlainRecord(metadata)) {
-    throw new MajikTicketValidationError("metadata must be a plain object.", "metadata");
-  }
-  const keys = Object.keys(metadata);
-  if (keys.length > DEFAULT_TICKET_VALIDATION_LIMITS.maxMetadataEntries) {
-    throw new MajikTicketValidationError(
-      "metadata contains too many entries.",
-      "metadata",
-      MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED,
-    );
-  }
-  for (const key of keys) {
-    assertNonEmptyString(key, "metadata key", DEFAULT_TICKET_VALIDATION_LIMITS.maxTextLength);
-    assertJsonValue(metadata[key], `metadata.${key}`, DEFAULT_TICKET_VALIDATION_LIMITS.maxJsonDepth);
-  }
+  encodeTicketMetadataCbor(metadata as TicketMetadata);
 }
 
 /** Validate the profile-independent transfer policy. */

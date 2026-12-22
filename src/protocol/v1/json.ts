@@ -27,7 +27,7 @@ import type {
   AuthorityContextReference,
   TicketDocumentData,
   TicketExtension,
-  TicketMetadata,
+  TicketMetadataJSON,
   TicketSupersessionReference,
 } from "../../domain/types.js";
 import type {
@@ -56,6 +56,10 @@ import {
   buildCanonicalTicketPayloadBytes,
   validateMajikTicketV1ProofBundle,
 } from "./wire.js";
+import {
+  parseTicketMetadataJSON,
+  serializeTicketMetadataJSON,
+} from "./metadata-codec.js";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -104,7 +108,7 @@ export interface MajikTicketV1JSON {
   readonly containerVersion: 1;
   readonly payload: TicketPayloadV1JSON;
   readonly proofs?: TicketProofBundleV1JSON;
-  readonly metadata?: TicketMetadata;
+  readonly metadata?: TicketMetadataJSON;
 }
 
 function invalid(field: string, message: string, cause?: unknown): never {
@@ -516,7 +520,7 @@ export function parseMajikTicketV1JSON(
   const payload = parsePayload(outer.payload);
   const proofs = outer.proofs !== undefined ? parseProofs(outer.proofs) : undefined;
   const metadata = outer.metadata !== undefined
-    ? record(outer.metadata, "metadata") as TicketMetadata
+    ? parseTicketMetadataJSON(record(outer.metadata, "metadata"))
     : undefined;
   const data: TicketDocumentData = {
     format: "MJKTIX",
@@ -630,7 +634,9 @@ export function serializeMajikTicketV1JSON(
     containerVersion: 1 as const,
     payload,
     ...(proofs !== undefined ? { proofs } : {}),
-    ...(data.metadata !== undefined ? { metadata: data.metadata } : {}),
+    ...(data.metadata !== undefined
+      ? { metadata: serializeTicketMetadataJSON(data.metadata) }
+      : {}),
   };
   let json: string | undefined;
   try {
