@@ -5,7 +5,17 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
   if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
   try {
     const prototype = Object.getPrototypeOf(value);
-    return prototype === Object.prototype || prototype === null;
+    if (prototype !== Object.prototype && prototype !== null) return false;
+    // Ticket/domain inputs are JSON-like data. Reject accessors, symbols, and
+    // non-enumerable custom properties rather than executing caller code.
+    for (const key of Reflect.ownKeys(value)) {
+      if (typeof key !== "string") return false;
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
+        return false;
+      }
+    }
+    return true;
   } catch {
     return false;
   }
