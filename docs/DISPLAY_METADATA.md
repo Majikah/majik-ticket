@@ -1,6 +1,6 @@
 # Display Metadata and EventMetadata
 
-**Status:** Typed display metadata, validation, JSON/CBOR serialization, and immutable metadata replacement are delivered through PRs #14–#16. Phase 6 provides authenticated refresh-origin authorization in authority manifests. The opt-in network refresh provider and its SSRF/network safeguards remain Phase 7 work.
+**Status:** Typed display metadata, validation, JSON/CBOR serialization, and immutable metadata replacement are delivered through PRs #14–#16. Phase 6 provides authenticated refresh-origin authorization in authority manifests. The opt-in network refresh provider and its SSRF/network safeguards remain Phase 7 work. For the exact V1 byte/text mappings and parser limits, see [V1 display metadata encoding](V1_DISPLAY_METADATA.md).
 
 ## Implementation status
 
@@ -14,7 +14,7 @@
 
 MajikTicket already has an optional `metadata` field in the outer MJKTIX document. It is display-only and outside the authenticated payload. The canonical payload digest and full-document digest intentionally exclude it.
 
-The feature will make this area useful to ticket displays without turning it into an authority or verification input:
+The metadata contract supports rich ticket displays without turning display content into an authority or verification input:
 
 - Metadata may be replaced without re-issuing or re-signing the ticket.
 - Metadata is never copied into `profileData`, signed claims, the signature envelope, or the finalization attestation.
@@ -26,7 +26,7 @@ The serialized outer document may change when its unsigned metadata changes. Thi
 
 ## 2. TypeScript contract (implemented in PR #14)
 
-The public model should have a generic metadata parameter threaded through draft input, draft snapshot, document data, immutable draft/document/finalized classes, and profile projections. The default must preserve source compatibility for callers that do not supply a custom metadata type.
+The public model uses a generic metadata parameter threaded through draft input, draft snapshot, document data, immutable draft/document/finalized classes, and profile projections. The default preserves source compatibility for callers that do not supply a custom metadata type.
 
 The implemented event specialization is:
 
@@ -171,7 +171,7 @@ Refresh results are display data only. They cannot change signed ticket claims, 
 - [x] Custom metadata types propagate through document APIs; reserved metadata markers and event fields are validated.
 - [x] MajikMoney round-trips without loss of minor units or currency.
 - [x] URL, Base64, and binary images round-trip with type and media type preserved within V1 limits.
-- [ ] Metadata replacement creates a new snapshot and leaves the original document untouched (current PR).
+- [x] Metadata replacement creates a new snapshot and leaves the original document untouched (PR #16).
 - [x] Caller-owned and returned Uint8Array values cannot mutate a document's stored metadata (PR #16).
 - [x] Metadata-only replacement leaves canonical payload bytes, payload digest, document digest, signature envelope bytes, and finalization-attestation bytes unchanged (PR #16).
 - [x] Metadata refresh is never implicit and is not trusted by the parser/serializer path.
