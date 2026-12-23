@@ -43,6 +43,66 @@ if (result.status === "valid") {
 
 `MajikTicketVerifier` remains a small `TicketVerifierPort` façade. When no implementation is supplied it rejects with `OperationNotImplementedError`; it never fabricates a result. `MajikTicketVerificationService` is the concrete MJKTIX V1 implementation.
 
+## Quick profile creation and issuance
+
+The `MajikTicket` root façade includes flat helpers for the six built-in ticket profiles. Each helper accepts `TicketProfileDraftInput<P, TMetadata>`, which omits the profile descriptor; the façade supplies the registered built-in ID and version `1`. The existing generic `createDraft()` remains available for custom profiles and for callers who want to supply a descriptor directly.
+
+| Profile | Draft helper | Issuance helper |
+| --- | --- | --- |
+| Event entry | `createEventDraft(input)` | `issueEvent(input)` |
+| Queue | `createQueueDraft(input)` | `issueQueue(input)` |
+| Boarding pass | `createBoardingPassDraft(input)` | `issueBoardingPass(input)` |
+| Reservation | `createReservationDraft(input)` | `issueReservation(input)` |
+| Claim | `createClaimDraft(input)` | `issueClaim(input)` |
+| Access pass | `createAccessPassDraft(input)` | `issueAccessPass(input)` |
+
+For event-entry tickets with complete entitlements, use `EventAttendanceDraftInput<TMetadata>`. It omits `attendanceMode`; the attendance-specific helper injects the corresponding signed value:
+
+| Attendance | Draft helper | Issuance helper |
+| --- | --- | --- |
+| In-person | `createInPersonEventDraft(input)` | `issueInPersonEvent(input)` |
+| Online | `createOnlineEventDraft(input)` | `issueOnlineEvent(input)` |
+| Hybrid | `createHybridEventDraft(input)` | `issueHybridEvent(input)` |
+
+Example:
+
+```ts
+const draft = sdk.createOnlineEventDraft({
+  authorityId,
+  issuerId,
+  validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
+  usage: { mode: "single" },
+  signingPolicy,
+  profileData: {
+    eventId,
+    scheduleRevisionAtIssue: 1,
+    access: {
+      mode: "dates",
+      timeZone: "Asia/Manila",
+      dates: ["2027-04-01"],
+    },
+    partySize: 2,
+  },
+});
+
+// The helper begins issuance and returns PendingTicket.
+const pending = await sdk.issueQueue({
+  authorityId,
+  issuerId,
+  validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
+  usage: { mode: "single" },
+  signingPolicy,
+  profileData: { queueId, serviceId },
+});
+
+// The caller still controls the remaining issuance lifecycle.
+const finalized = await sdk.issuer.finalize(pending);
+```
+
+Every draft helper uses the orchestrator's configured factory and profile registry. Every issuance helper delegates to `sdk.issuer.issue()` and returns `Promise<PendingTicket>`; it does not collect additional signatures, finalize, serialize, verify, or redeem. An unconfigured issuer continues to fail through the existing `OperationNotImplementedError` path.
+
+Attendance mode is a signed claim, independent of the unsigned `metadata.venue` field. The helpers do not infer attendance from venue metadata or add meeting credentials. MajikEvent remains responsible for event categories, scheduling, seat inventory, catalogue, order/payment settlement, and online join authorization.
+
 ## Verification pipeline
 
 The Phase 4 service performs these checks without performing network I/O itself:

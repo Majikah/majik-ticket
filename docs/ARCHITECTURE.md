@@ -78,6 +78,8 @@ Defines immutable ticket drafts and finalized ticket values, authority and issue
 
 Provides one validated path for creating drafts and parsing supported representations. It delegates version selection and wire decoding to protocol handlers. JSON parsing, CBOR parsing, and generic file parsing must converge on the same normalized domain validation.
 
+The root `MajikTicket` façade exposes profile-specific draft helpers for each built-in profile and corresponding issuance shortcuts. These methods supply the built-in descriptor, then delegate to the configured factory/profile registry and issuer. Event-format helpers supply the signed `in-person`, `online`, or `hybrid` attendance claim; they do not interpret event categories or own scheduling, inventory, payment, or join authorization, which remain in MajikEvent.
+
 ### Issuer
 
 Coordinates the V1 issuance lifecycle through `MajikTicketIssuanceCoordinator` (PR #20), which implements `TicketIssuerPort`. It freezes the canonical claims, resolves an authenticated signer-roster result and independently trusted authority/signer descriptors, collects mandatory authority and issuer signatures, and applies explicit, all-of, K-of-N staff and optional/required bound-holder requirements. Every role signs a purpose-specific transcript over the same canonical payload. Before finalization it re-resolves authorization, verifies every V2 record, applies and verifies the issuer envelope policy and seal, then creates a separate authority-signed finalization attestation. A finalized ticket remains `unverified` to consumers until Phase 4 verification. The concrete trust store and roster-signature/key-transition verifier are host-injected integrations, not embedded in this service.

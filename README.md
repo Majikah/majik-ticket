@@ -9,6 +9,7 @@ MajikTicket defines a portable ticket document and the lifecycle services for is
 ## What the SDK provides
 
 - A typed ticket domain model with separate authority, issuer, staff signer, holder, verifier, and redeemer responsibilities.
+- Flat root-orchestrator shortcuts for creating and beginning issuance of event, queue, boarding-pass, reservation, claim, and access-pass tickets, including in-person, online, and hybrid event attendance.
 - Event-entry@1 signed attendance modes, multi-day/session access, party size, seat assignments, and unified included/giveaway/paid-add-on entitlements. Scoped redemption is a separate follow-on.
 - MJKTIX V1 documents using canonical deterministic CBOR, strict version dispatch, bounded parsing, and an authenticated payload separated from replaceable display metadata.
 - Multi-party issuance with mandatory authority and issuer proofs, policy-controlled staff signatures, optional or required holder acceptance, envelope sealing, and a separate authority finalization attestation.
@@ -17,6 +18,47 @@ MajikTicket defines a portable ticket document and the lifecycle services for is
 - Phase 6 authority manifests, key transitions, issuer delegation, signed status/context chains, portable trust bundles, and transport-neutral receipt reconciliation.
 - A Node.js CLI that delegates supported operations to the same public services as TypeScript applications.
 - An explicit, opt-in metadata refresh service plus a Node-only GET transport with DNS pinning and bounded HTTPS response handling; the original local ticket snapshot is preserved when refresh fails.
+
+## Quick profile creation
+
+The root `MajikTicket` façade exposes profile-specific helpers so applications do not need to repeat a built-in profile descriptor:
+
+```ts
+const eventDraft = sdk.createOnlineEventDraft({
+  authorityId,
+  issuerId,
+  validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
+  usage: { mode: "single" },
+  signingPolicy,
+  profileData: {
+    eventId,
+    scheduleRevisionAtIssue: 1,
+    access: {
+      mode: "dates",
+      timeZone: "Asia/Manila",
+      dates: ["2027-04-01"],
+    },
+    partySize: 1,
+  },
+});
+
+// This starts issuance and returns a PendingTicket, not a finalized document.
+const pending = await sdk.issueQueue({
+  authorityId,
+  issuerId,
+  validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
+  usage: { mode: "single" },
+  signingPolicy,
+  profileData: { queueId, serviceId },
+});
+
+// Collect any outstanding required signatures, then finalize explicitly.
+const finalized = await sdk.issuer.finalize(pending);
+```
+
+Available draft/issuance pairs are `createEventDraft()/issueEvent()`, `createQueueDraft()/issueQueue()`, `createBoardingPassDraft()/issueBoardingPass()`, `createReservationDraft()/issueReservation()`, `createClaimDraft()/issueClaim()`, and `createAccessPassDraft()/issueAccessPass()`. Event attendance shortcuts are `createInPersonEventDraft()/issueInPersonEvent()`, `createOnlineEventDraft()/issueOnlineEvent()`, and `createHybridEventDraft()/issueHybridEvent()`.
+
+The attendance-format helpers require complete signed event entitlements and set `profileData.attendanceMode` themselves. They do not infer it from `metadata.venue` or insert a venue value. Online attendance does not include a meeting URL or join credential. Event categories, scheduling, inventory, payment settlement, and join authorization remain MajikEvent responsibilities.
 
 ## Important security boundaries
 
