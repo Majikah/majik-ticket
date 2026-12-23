@@ -127,7 +127,8 @@ describe("NodeMetadataRefreshProvider", () => {
     const response = await provider.fetchOne(
       new URL("https://metadata.example.test/events/one"),
       {
-        redirect: "manual",
+        method: "GET",
+      redirect: "manual",
         timeoutMs: 5_000,
         maxResponseBytes: 65_536,
         signal: new AbortController().signal,
@@ -178,7 +179,8 @@ describe("NodeMetadataRefreshProvider", () => {
     await expect(provider.fetchOne(
       new URL("https://metadata.example.test/events/one"),
       {
-        redirect: "manual",
+        method: "GET",
+      redirect: "manual",
         timeoutMs: 5_000,
         maxResponseBytes: 65_536,
         signal: new AbortController().signal,
@@ -254,7 +256,8 @@ describe("NodeMetadataRefreshProvider", () => {
     await expect(provider.fetchOne(
       new URL("https://metadata.example.test/events/one"),
       {
-        redirect: "manual",
+        method: "GET",
+      redirect: "manual",
         timeoutMs: 5_000,
         maxResponseBytes: 65_536,
         signal: new AbortController().signal,
@@ -273,7 +276,8 @@ describe("NodeMetadataRefreshProvider", () => {
     const response = await provider.fetchOne(
       new URL("https://metadata.example.test/events/one"),
       {
-        redirect: "manual",
+        method: "GET",
+      redirect: "manual",
         timeoutMs: 5_000,
         maxResponseBytes: 65_536,
         signal: new AbortController().signal,
