@@ -5,7 +5,7 @@ import type {
   BoardingPassProfileData,
   ClaimTicketProfileData,
   EventTicketProfileData,
-  EventTicketProfileDataV2,
+  EventTicketEntitlementProfileData,
   QueueTicketProfileData,
   ReservationTicketProfileData,
 } from "../domain/profiles.js";
@@ -40,10 +40,20 @@ function assertExactKeys(
   }
 }
 
-/** Validate event-entry claims without importing MajikEvent domain models. */
+/** Validate event-entry@1 claims, including optional explicit entitlements. */
 export function validateEventTicketProfileData(value: unknown): asserts value is EventTicketProfileData {
   const data = record(value, "profileData");
-  assertExactKeys(data, ["eventId", "scheduleRevisionAtIssue", "admissionClass", "section", "seat", "gateId"], "profileData");
+  const entitlementKeys = ["attendanceMode", "access", "partySize", "seatAssignments", "inclusions"];
+  if (entitlementKeys.some((key) => data[key] !== undefined)) {
+    validateEventTicketEntitlementProfileData(value);
+    return;
+  }
+
+  assertExactKeys(
+    data,
+    ["eventId", "scheduleRevisionAtIssue", "admissionClass", "section", "seat", "gateId", ...entitlementKeys],
+    "profileData",
+  );
   parseEventId(data.eventId);
   assertPositiveInteger(data.scheduleRevisionAtIssue, "profileData.scheduleRevisionAtIssue");
   for (const key of ["admissionClass", "section", "seat", "gateId"] as const) {
@@ -234,8 +244,8 @@ function validateEventInclusions(
   }
 }
 
-/** Validate signed event-entry@2 admission and inclusion claims. */
-export function validateEventTicketProfileDataV2(value: unknown): asserts value is EventTicketProfileDataV2 {
+/** Validate the complete optional admission and inclusion entitlement shape. */
+export function validateEventTicketEntitlementProfileData(value: unknown): asserts value is EventTicketEntitlementProfileData {
   const data = record(value, "profileData");
   assertExactKeys(
     data,
