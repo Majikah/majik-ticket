@@ -11,7 +11,7 @@ import type {
 } from "../../src/domain/authority-records.js";
 import { createAuthoritySignerRosterDigest } from "../../src/ports/authority-manifest.js";
 import { AuthorityTrustService } from "../../src/services/authority-trust-service.js";
-import { digestSignedAuthorityManifest } from "../../src/protocol/v1/authority-records.js";
+import { digestSignedAuthorityContextUpdate, digestSignedAuthorityManifest } from "../../src/protocol/v1/authority-records.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
@@ -137,6 +137,28 @@ const bundle: AuthorityTrustBundle = {
   statusUpdates: [status],
   contextUpdates: [context],
 };
+
+function createContextRevision(
+  revision: number,
+  previousDigest: ReturnType<typeof digestSignedAuthorityContextUpdate>,
+  eventState: string,
+): SignedAuthorityContextUpdate {
+  const issuedAt = revision === 2
+    ? "2026-12-02T01:00:00.000Z"
+    : "2026-12-02T02:00:00.000Z";
+  const payload: SignedAuthorityContextUpdate["payload"] = Object.freeze({
+    ...context.payload,
+    revision,
+    previousDigest,
+    issuedAt,
+    effectiveAt: issuedAt,
+    payload: { eventState, scheduleRevision: revision },
+  });
+  return Object.freeze({
+    payload,
+    signature: Object.freeze({ ...signature, value: Uint8Array.of(revision) }),
+  });
+}
 const anchor: AuthorityTrustAnchor = {
   schema: "MJKTIX-AUTHORITY-TRUST-ANCHOR",
   version: 1,
@@ -202,6 +224,168 @@ describe("AuthorityTrustService", () => {
     expect(allowed).toMatchObject({ status: "trusted" });
     expect(outsideWindow).toMatchObject({ status: "unauthorized" });
   });
+
+  it("authenticates multiple signed context revisions through exact predecessor digests", async () => {
+    const revision1Digest = digestSignedAuthorityContextUpdate(context);
+    const revision2 = createContextRevision(2, revision1Digest, "rescheduled");
+    const revision2Digest = digestSignedAuthorityContextUpdate(revision2);
+    const revision3 = createContextRevision(3, revision2Digest, "rescheduled");
+    const revision3Digest = digestSignedAuthorityContextUpdate(revision3);
+    const service = new AuthorityTrustService({
+      anchor,
+      bundle: { ...bundle, contextUpdates: [context, revision2, revision3] },
+      signatureVerifier,
+      clock: { now: () => new Date("2026-12-04T12:00:00.000Z") },
+    });
+
+    expect(revision2.payload.previousDigest?.equals(revision1Digest)).toBe(true);
+    expect(revision3.payload.previousDigest?.equals(revision2Digest)).toBe(true);
+    expect((await service.verifyBundle()).status).toBe("authenticated");
+
+    const resolved = await service.resolve({
+      authorityId,
+      profile: { id: "event-entry", version: 1 },
+      revision: 1,
+      digest: revision1Digest,
+    });
+
+    expect(resolved).toMatchObject({
+      status: "current",
+      snapshot: {
+        reference: { revision: 3, digest: revision3Digest },
+        payload: {
+          state: "active",
+          value: { eventState: "rescheduled", scheduleRevision: 3 },
+        },
+      },
+    });
+  });
+
+  it("rejects a successor that names the wrong predecessor digest", async () => {
+    const unrelatedPredecessor: SignedAuthorityContextUpdate = {
+      payload: { ...context.payload, payload: { eventState: "unrelated-predecessor" } },
+      signature,
+    };
+    const successor = createContextRevision(
+      2,
+      digestSignedAuthorityContextUpdate(unrelatedPredecessor),
+      "rescheduled",
+    );
+    const service = new AuthorityTrustService({
+      anchor,
+      bundle: { ...bundle, contextUpdates: [context, successor] },
+      signatureVerifier,
+      clock,
+    });
+
+    const verification = await service.verifyBundle();
+    expect(verification.status).toBe("invalid");
+    if (verification.status === "invalid") {
+      expect(verification.reason).toContain("contiguous predecessor-linked chain");
+    }
+  });
+
+  it("rejects an authority-context update with an invalid signature", async () => {
+    const service = new AuthorityTrustService({
+      anchor,
+      bundle,
+      signatureVerifier: {
+        verify: async (request) => request.purpose !== "authority-context-update-v1",
+      },
+      clock,
+    });
+
+    const verification = await service.verifyBundle();
+    expect(verification.status).toBe("invalid");
+    if (verification.status === "invalid") {
+      expect(verification.reason).toContain("signature failed verification");
+    }
+  });
+
+  it("rejects authority-context revision gaps", async () => {
+    const revision3 = createContextRevision(
+      3,
+      digestSignedAuthorityContextUpdate(context),
+      "rescheduled-with-gap",
+    );
+    const service = new AuthorityTrustService({
+      anchor,
+      bundle: { ...bundle, contextUpdates: [context, revision3] },
+      signatureVerifier,
+      clock,
+    });
+
+    const verification = await service.verifyBundle();
+    expect(verification.status).toBe("invalid");
+    if (verification.status === "invalid") {
+      expect(verification.reason).toContain("contiguous predecessor-linked chain");
+    }
+  });
+
+  it("rejects authority-context revision rollback within a supplied chain", async () => {
+    const revision2 = createContextRevision(
+      2,
+      digestSignedAuthorityContextUpdate(context),
+      "rescheduled",
+    );
+    const service = new AuthorityTrustService({
+      anchor,
+      bundle: { ...bundle, contextUpdates: [context, revision2, context] },
+      signatureVerifier,
+      clock,
+    });
+
+    const verification = await service.verifyBundle();
+    expect(verification.status).toBe("invalid");
+    if (verification.status === "invalid") {
+      expect(verification.reason).toContain("contiguous predecessor-linked chain");
+    }
+  });
+
+  it("rejects competing successors that fork the same authority-context revision", async () => {
+    const predecessorDigest = digestSignedAuthorityContextUpdate(context);
+    const firstSuccessor = createContextRevision(2, predecessorDigest, "rescheduled-a");
+    const competingSuccessor = createContextRevision(2, predecessorDigest, "rescheduled-b");
+    const service = new AuthorityTrustService({
+      anchor,
+      bundle: { ...bundle, contextUpdates: [context, firstSuccessor, competingSuccessor] },
+      signatureVerifier,
+      clock,
+    });
+
+    const verification = await service.verifyBundle();
+    expect(verification.status).toBe("invalid");
+    if (verification.status === "invalid") {
+      expect(verification.reason).toContain("contiguous predecessor-linked chain");
+    }
+  });
+
+  it("blocks a context-chain rollback below the revision pinned by a ticket", async () => {
+    const revision2 = createContextRevision(
+      2,
+      digestSignedAuthorityContextUpdate(context),
+      "rescheduled",
+    );
+    const service = new AuthorityTrustService({
+      anchor,
+      bundle: { ...bundle, contextUpdates: [context] },
+      signatureVerifier,
+      clock,
+    });
+
+    const resolved = await service.resolve({
+      authorityId,
+      profile: { id: "event-entry", version: 1 },
+      revision: 2,
+      digest: digestSignedAuthorityContextUpdate(revision2),
+    });
+
+    expect(resolved).toMatchObject({
+      status: "incomplete",
+      missingRevisions: [2],
+    });
+  });
+
   it("returns authenticated revocation and current profile context", async () => {
     const service = new AuthorityTrustService({ anchor, bundle, signatureVerifier, clock });
     const ticketId = status.payload.revokedTickets[0]!.ticketId;

@@ -54,17 +54,20 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 **Metadata refresh — merged in PR #31:** Adds an explicit caller-invoked `MajikTicketMetadataRefreshService` and the Node-only `NodeMetadataRefreshProvider`. The bundled transport is fixed to GET over direct HTTPS/443, validates all DNS answers, pins the selected address, checks the TLS peer, disables environment proxies, refuses compression/query strings, and bounds streamed responses. Service and mocked-transport tests are included; live HTTPS/DNS-rebinding integration tests remain open.
 
-**Consolidated implementation on this branch:** Adds JSON-safe pending-session export/restore with current trust re-resolution and per-record signature re-verification; operational `issue --pending-file`, `cosign`, and `finalize`; same-host session locking and atomic replacement; built-in local ledger inspect/export; structural authority-bundle inspection that explicitly reports unverified trust; all-six-profile issue/finalize/CBOR round-trip coverage; and a bounded deterministic malformed-CBOR mutation corpus.
+**Consolidated implementation — merged in PR #33:** Adds JSON-safe pending-session export/restore with current trust re-resolution and per-record signature re-verification; operational `issue --pending-file`, `cosign`, and `finalize`; same-host session locking and atomic replacement; built-in local ledger inspect/export; structural authority-bundle inspection that explicitly reports unverified trust; all-six-profile issue/finalize/CBOR round-trip coverage; and a bounded deterministic malformed-CBOR mutation corpus.
+
+**Authority-context and replacement lifecycle validation — PR #34:** Adds signed multi-revision context-chain tests for predecessor-digest linkage, invalid signatures, gaps, rollback below a ticket-pinned revision, revision regression, and forks. End-to-end coverage verifies that a newer authenticated schedule applies without mutating signed claims or `eventId`, cannot extend the original `expiresAt`, and that replacement tickets use a new ID while binding the exact predecessor and leaving it immutable.
 
 **Remaining work:**
 
 - Provide and validate production host-provider modules for actual deployments, including local key resolution, independent root/checkpoint provisioning, authenticated scanner/event/holder context, durable redemption store, receipt signing, and scanner identity.
+- Provide an independently retained monotonic checkpoint for authority-context chains; a ticket-pinned missing successor is detected as incomplete, but rollback of an unpinned latest context cannot be detected from a self-contained older bundle alone.
 - Implement authority-trust import/export and checkpoint advancement against deployment-owned roots. Structural bundle inspection is implemented but does not authenticate trust.
 - Add live HTTPS integration tests for DNS pinning/rebinding, TLS hostname and peer validation, environment-proxy bypass, cancellation, redirect boundaries, and streamed response limits; retain equivalent requirements for any custom non-Node provider.
 - Keep metadata allowlisted origins dedicated to safe read-only JSON resources; the current manifest model is origin-scoped rather than path-scoped.
-- Expand seeded fuzzing for strict JSON, hostile objects, issuance sessions, and signed authority-record chains; add remaining signer-substitution, downgrade, manipulated-clock, replay, stale-revocation, and fork/rollback cases.
+- Expand seeded fuzzing for strict JSON, hostile objects, issuance sessions, and signed authority-record chains; add dedicated unknown-critical-extension downgrade and reusable-secret serialization cases.
 - Extend profile-specific adversarial and application-eligibility tests beyond the common all-profile issue/finalize/serialization round trips.
-- Run typecheck, the full Vitest suite, build, and package-export smoke tests on Node.js 22.12.0; review package contents, dependencies, and any additional claimed runtime compatibility.
+- Run typecheck, the full Vitest suite, build, and package-export smoke tests on Node.js 22.12.0; review package contents, dependencies, and any additional claimed runtime compatibility. These are maintainer-run checks; no CI workflow is planned.
 - Complete deployment operational guidance, root/key recovery and retention reviews, independent security/interoperability review, and release hardening.
 
 See [Phase 7 plan](docs/PHASE_7_PLAN.md), [CLI guide](docs/CLI.md), and the [automated regression coverage map](CHECKLIST.md#automated-regression-coverage-map). Implemented command routing and regression tests do not by themselves establish an independent security audit or full protocol conformance.

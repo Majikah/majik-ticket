@@ -56,12 +56,25 @@ The consolidated implementation adds a JSON-safe issuance-session boundary to th
 - The CLI now includes built-in `ledger inspect` / `ledger export` and structural `authority trust inspect`. Trust inspection is explicitly unverified; trust import and checkpoint advancement still need a deployment-owned root-provisioning policy.
 - The regression suite now exercises issue/finalize/CBOR round trips for all six built-in profiles and a deterministic malformed-CBOR mutation corpus.
 
-## 5. Remaining Phase 7 work
+## 6. Batch 5 — signed context amendments and replacement lifecycle
+
+PR #34 adds regression coverage around the existing Phase 6 authority-context chain and the existing ticket supersession reference. It does not introduce a mutable ticket-amendment API or change MajikEvent schedule-management behavior.
+
+- `AuthorityTrustService` authenticates multiple context revisions and their exact predecessor digests, then resolves the newest effective revision for a ticket pinned to an earlier valid revision.
+- Invalid authority-context signatures, revision gaps, revision regression, and competing successors are rejected. A bundle missing the revision/digest pinned by a ticket returns an incomplete resolution rather than silently falling back. The context-chain service does not own an external monotonic checkpoint: rollback to an older but still-fresh bundle cannot be detected when no ticket pins the missing successor. The owning integration must retain and enforce a context checkpoint independently.
+- End-to-end verification consumes a newer authenticated event schedule while preserving the ticket's original signed profile claims, `eventId`, authority-context reference, and canonical payload digest.
+- A rescheduled event whose new start is beyond the ticket's signed `expiresAt` remains subject to the original exact expiry boundary.
+- Replacement issuance produces a distinct ticket ID, signs the exact predecessor ticket ID and canonical payload digest, rejects predecessor ID/digest substitution, and leaves the original ticket snapshot verifiable and unchanged.
+
+The test ownership remains split at the MajikTicket integration boundary: authority-record chain validation lives in `test/services/authority-trust-service.test.ts`; schedule application, expiry, and replacement behavior live in `test/e2e/ticket-lifecycle.test.ts`. MajikEvent continues to own event creation and schedule management.
+
+## 7. Remaining Phase 7 work
 
 ### Deployment provider and remaining CLI operations
 
 - Supply and review production host-provider modules for local key resolution, trust/root provisioning, status/context resolvers, authenticated event and holder presentation context, receipt signing, durable store, and scanner identity.
 - Implement deployment-owned authority-trust import/export and checkpoint advancement against independently provisioned roots. Ledger inspection/export and structural trust-bundle inspection are implemented; structural inspection must never be treated as authentication.
+- Persist and enforce an independently provisioned monotonic authority-context checkpoint to detect rollback even when the currently presented ticket does not pin the missing successor.
 
 ### Metadata refresh
 
@@ -71,13 +84,22 @@ The consolidated implementation adds a JSON-safe issuance-session boundary to th
 
 ### Security and integration hardening
 
-- Extend the deterministic CBOR mutation corpus into longer-running seeded CBOR, strict-JSON, hostile-object, session-checkpoint, and authority-record fuzz campaigns with bounded resource use.
-- The lifecycle suite now rejects authority-key substitution, missing authority proofs, issuer-only acceptance, same-key signer reuse, hybrid-algorithm downgrade/policy mutation, foreign-ticket finalization-attestation substitution, local-clock rollback beyond skew, and replacement-predecessor substitution. Existing redemption/verifier suites cover exact replay, stale/missing status, and authority-context fork outcomes. Remaining dedicated adversarial gaps include unknown-critical-extension handling and downstream unsigned-metadata UI semantics.
+- Complete maintainer-run typecheck, full test suite, build, and package checks on Node.js 22.12.0. No CI workflows are included in this Phase 7 workstream.
+- The lifecycle suite rejects authority-key substitution, missing authority proofs, issuer-only acceptance, same-key signer reuse, hybrid-algorithm downgrade/policy mutation, foreign-ticket finalization-attestation substitution, local-clock rollback beyond skew, and replacement-predecessor substitution. PR #34 adds authority-context signature, predecessor-link, gap, rollback, and fork coverage plus immutable replacement lifecycle checks. Existing redemption/verifier suites cover exact replay and stale/missing status. Remaining dedicated adversarial gaps include unknown-critical-extension handling, reusable-secret serialization, and downstream unsigned-metadata UI semantics.
 - The current regression suite issues, finalizes, and CBOR-round-trips all six built-in profiles. Continue with profile-specific adversarial and application-eligibility cases, not just common issuance flows.
 - Review dependency health, package contents, exports, the declared runtime minimum, and any additional runtime compatibility claims.
 - Publish operational guidance for root provisioning, key backup/recovery, checkpoint protection, authenticated transport, and retention.
 
-## 6. Security invariants
+### Next batches after PR #34
+
+1. **Adversarial serialization:** test unknown-critical-extension downgrade attempts and attempts to inject private keys, seeds, mnemonics, passphrases, or other reusable secrets into serialized documents.
+2. **Fuzzing:** expand the deterministic CBOR corpus into bounded seeded campaigns for strict JSON, hostile objects, issuance-session checkpoints, and authority records.
+3. **Network integration:** add live local HTTPS tests for DNS pinning/rebinding, TLS hostname and peer verification, proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+4. **Release validation:** run typecheck, the complete test suite, build, and package checks on Node.js 22.12.0.
+
+These are maintainer-run validation tasks. No CI workflows will be added.
+
+## 8. Security invariants
 
 - A signed `eventId` does not identify the event a scanner is currently serving. The scanner supplies an expected event from trusted configuration.
 - Required but unavailable event, holder, trust, status, or authority-context evidence is indeterminate and blocks admission.
@@ -86,7 +108,7 @@ The consolidated implementation adds a JSON-safe issuance-session boundary to th
 - `expiresAt` is immutable signed business validity. An authority-context update cannot extend it; V1 uses replacement tickets when a longer entitlement is required.
 - No ticket-embedded public key, unsigned metadata URL, or caller-controlled context may establish its own trust.
 
-## 7. Exit criteria
+## 9. Exit criteria
 
 Phase 7 is complete when production provider integrations and required CLI operations are implemented, metadata refresh has the required network safeguards, adversarial and profile coverage is complete, packaging/runtime behavior is reviewed, operational guidance is published, and all maintainer validation gates pass.
 
