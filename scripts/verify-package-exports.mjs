@@ -31,7 +31,17 @@ if (!Array.isArray(packageJson.files) || !packageJson.files.includes("dist")) {
   throw new Error("The package allow-list must include dist/.");
 }
 
-const expectedExports = [".", "./cli", "./cbor", "./node"];
+const expectedExports = [".", "./cli", "./cbor", "./node", "./utils"];
+const expectedUtilsTargets = {
+  types: "./dist/core/utils/index.d.ts",
+  import: "./dist/core/utils/index.js",
+  default: "./dist/core/utils/index.js",
+};
+for (const [kind, target] of Object.entries(expectedUtilsTargets)) {
+  if (packageJson.exports?.["./utils"]?.[kind] !== target) {
+    throw new Error(`Export ./utils ${kind} must target ${target}.`);
+  }
+}
 for (const subpath of expectedExports) {
   const entry = packageJson.exports?.[subpath];
   if (!entry || typeof entry !== "object" || !entry.types || !entry.import || !entry.default) {

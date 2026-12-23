@@ -16,3 +16,17 @@ export * from "./ports/index.js";
 export * from "./profiles/index.js";
 export * from "./protocol/index.js";
 export * from "./services/index.js";
+export {
+  createTicketDraft,
+  detectTicketProtocol,
+  parseTicket,
+  parseTicketJSON,
+  parseTicketJSONText,
+  serializeTicket,
+  serializeTicketJSON,
+  inspectTicket,
+  inspectTicketBytes,
+} from "./utils/index.js";
+export type { TicketInspection } from "./utils/index.js";
+// Canonical payload helpers remain available through the V1 protocol barrel
+// and are also re-exported from the dedicated majik-ticket/utils subpath.
