@@ -936,13 +936,21 @@ describe("MajikTicket lifecycle E2E", () => {
       }),
     };
     const evaluator: TicketEligibilityEvaluator = {
-      evaluate: async (ticket, context): Promise<TicketAuthorizationResult> => ({
-        status: context.callerContext === "wrong-gate" ? "denied" : "authorized",
-        ticketId: ticket.ticketId,
-        ...(context.callerContext === "wrong-gate"
-          ? { reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE, reasons: ["Ticket is not valid for this gate."] }
-          : { reasons: ["Profile and gate constraints are satisfied."] }),
-      }),
+      evaluate: async (ticket, context): Promise<TicketAuthorizationResult> => {
+        if (context.callerContext === "wrong-gate") {
+          return {
+            status: "denied",
+            ticketId: ticket.ticketId,
+            reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE,
+            reasons: ["Ticket is not valid for this gate."],
+          };
+        }
+        return {
+          status: "authorized",
+          ticketId: ticket.ticketId,
+          reasons: ["Profile and gate constraints are satisfied."],
+        };
+      },
     };
     const verifier = createOfflineVerifier(harness, { authorityContextResolver, eligibilityEvaluator: evaluator });
 
@@ -1082,7 +1090,7 @@ describe("MajikTicket lifecycle E2E", () => {
           status: "expired",
           eligible: false,
           ticketId: document.ticketId,
-          verifiedAt: (context?.now ?? new Date(INITIAL_NOW)).toISOString(),
+          verifiedAt: INITIAL_NOW,
           reasonCode: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
           message: "The injected E2E verifier reports that the ticket has expired.",
         };
@@ -1090,7 +1098,7 @@ describe("MajikTicket lifecycle E2E", () => {
       }),
     };
     const sdk = new MajikTicket({ verifier: new MajikTicketVerifier(verifier) });
-    const context = { now: new Date(EXPIRES_AT) };
+    const context = { verifierId: "e2e-verifier" };
     const result = await sdk.verifier.verify(ticket, context);
 
     expect(result.status).toBe("expired");
@@ -1109,7 +1117,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       consume: vi.fn(async (request: RedemptionConsumeRequest, createReceipt: RedemptionReceiptFactory) => {
         requests.push(request);
         const receipt = await createReceipt({ ordinal: 1, remainingUses: 2 });
-        return { status: "redeemed", ordinal: 1, remainingUses: 2, replayed: false, receipt };
+        return { status: "redeemed" as const, ordinal: 1, remainingUses: 2, replayed: false, receipt };
       }),
     };
     const identifiers: IdentifierProvider = {
