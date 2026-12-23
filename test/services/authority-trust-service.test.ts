@@ -152,7 +152,7 @@ function createContextRevision(
     previousDigest,
     issuedAt,
     effectiveAt: issuedAt,
-    payload: { eventState },
+    payload: { eventState, scheduleRevision: revision },
   });
   return Object.freeze({
     payload,
@@ -225,38 +225,40 @@ describe("AuthorityTrustService", () => {
     expect(outsideWindow).toMatchObject({ status: "unauthorized" });
   });
 
-  it("authenticates multiple signed context revisions and resolves the latest effective successor", async () => {
-    const revision2 = createContextRevision(
-      2,
-      digestSignedAuthorityContextUpdate(context),
-      "rescheduled",
-    );
+  it("authenticates multiple signed context revisions through exact predecessor digests", async () => {
+    const revision1Digest = digestSignedAuthorityContextUpdate(context);
+    const revision2 = createContextRevision(2, revision1Digest, "rescheduled");
+    const revision2Digest = digestSignedAuthorityContextUpdate(revision2);
+    const revision3 = createContextRevision(3, revision2Digest, "rescheduled");
+    const revision3Digest = digestSignedAuthorityContextUpdate(revision3);
     const service = new AuthorityTrustService({
       anchor,
-      bundle: { ...bundle, contextUpdates: [context, revision2] },
+      bundle: { ...bundle, contextUpdates: [context, revision2, revision3] },
       signatureVerifier,
-      clock,
+      clock: { now: () => new Date("2026-12-04T12:00:00.000Z") },
     });
+
+    expect(revision2.payload.previousDigest?.equals(revision1Digest)).toBe(true);
+    expect(revision3.payload.previousDigest?.equals(revision2Digest)).toBe(true);
+    expect((await service.verifyBundle()).status).toBe("authenticated");
 
     const resolved = await service.resolve({
       authorityId,
       profile: { id: "event-entry", version: 1 },
       revision: 1,
-      digest: digestSignedAuthorityContextUpdate(context),
+      digest: revision1Digest,
     });
 
     expect(resolved).toMatchObject({
       status: "current",
       snapshot: {
-        reference: { revision: 2 },
-        payload: { state: "active", value: { eventState: "rescheduled" } },
+        reference: { revision: 3, digest: revision3Digest },
+        payload: {
+          state: "active",
+          value: { eventState: "rescheduled", scheduleRevision: 3 },
+        },
       },
     });
-    if (resolved.status === "current") {
-      expect(resolved.snapshot.reference.digest?.equals(
-        digestSignedAuthorityContextUpdate(revision2),
-      )).toBe(true);
-    }
   });
 
   it("rejects a successor that names the wrong predecessor digest", async () => {
