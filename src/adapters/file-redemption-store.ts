@@ -143,7 +143,7 @@ export class FileRedemptionStore implements RedemptionStore {
     createReceipt: RedemptionReceiptFactory,
   ): Promise<RedemptionStoreResult> {
     const normalized = normalizeRequest(request);
-    return this.#withLock(async (state) => {
+    return this.#withLock<RedemptionStoreResult>(async (state) => {
       const existing = state.records.find((record) => record.request.redemptionId === normalized.redemptionId);
       if (existing) {
         if (canonicalJson(stableRequest(existing.request)) !== canonicalJson(stableRequest(normalized))) {
@@ -261,7 +261,7 @@ export class FileRedemptionStore implements RedemptionStore {
       checkedAt: payload.redeemedAt,
     };
 
-    return this.#withLock(async (state) => {
+    return this.#withLock<RedemptionReceiptImportResult>(async (state) => {
       const existing = state.records.find((record) => record.request.redemptionId === payload.redemptionId);
       if (existing) {
         if (existing.receipt === Buffer.from(receiptBytes).toString("base64")) {
@@ -834,7 +834,7 @@ function decodeLedgerSnapshot(input: Uint8Array | ArrayBuffer): LedgerState {
   for (let index = 0; index < parsed.records.length; index += 1) {
     const raw = parsed.records[index];
     if (!isPlainRecord(raw)) throw storageError("Redemption record must be a plain object.");
-    const body = raw as unknown as StoredRecordBody;
+    const body = raw as unknown as StoredRecord;
     if (
       body.sequence !== index + 1 ||
       body.previousHash !== previousHash ||

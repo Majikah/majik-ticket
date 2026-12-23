@@ -16,6 +16,13 @@ import { TicketRedemptionError, MAJIK_TICKET_ERROR } from "../../src/errors/erro
 import { buildCanonicalTicketPayloadDigest } from "../../src/protocol/v1/wire.js";
 import type { RedemptionConsumeRequest, RedemptionReceiptFactory } from "../../src/ports/redemption-store.js";
 
+const authorityFingerprint = parseMajikKeyFingerprint(
+  btoa(String.fromCharCode(...new Uint8Array(32).fill(1))),
+);
+const issuerFingerprint = parseMajikKeyFingerprint(
+  btoa(String.fromCharCode(...new Uint8Array(32).fill(2))),
+);
+
 const receiptSigner = {
   identity: {
     signerId: parseSignerId("receipt-operator"),
@@ -29,13 +36,6 @@ const receiptSigner = {
     value: Uint8Array.of(1),
   }),
 };
-
-const authorityFingerprint = parseMajikKeyFingerprint(
-  btoa(String.fromCharCode(...new Uint8Array(32).fill(1))),
-);
-const issuerFingerprint = parseMajikKeyFingerprint(
-  btoa(String.fromCharCode(...new Uint8Array(32).fill(2))),
-);
 
 const makeTicket = () => {
   const artifact = { provider: "@majikah/majik-signature" as const, version: 2, value: {} };
@@ -89,7 +89,8 @@ describe("MajikTicketRedeemer", () => {
       replayed: false,
       receipt: await createReceipt({ ordinal: 1, remainingUses: 0 }),
     }));
-    const redeemer = new MajikTicketRedeemer({\n      receiptSigner,
+    const redeemer = new MajikTicketRedeemer({
+      receiptSigner,
       store: { consume },
       clock: { now: () => new Date("2027-04-01T09:00:00.000Z") },
       identifiers: { createEventId: () => "" as never, createTicketId: () => "" as never, createRedemptionId: () => "123e4567-e89b-42d3-a456-426614174001" as never },
@@ -107,7 +108,8 @@ describe("MajikTicketRedeemer", () => {
   });
 
   it("maps atomic store outcomes without claiming cross-device uniqueness", async () => {
-    const redeemer = new MajikTicketRedeemer({\n      receiptSigner,
+    const redeemer = new MajikTicketRedeemer({
+      receiptSigner,
       store: {
         consume: async (_request: RedemptionConsumeRequest, createReceipt: RedemptionReceiptFactory) => ({
           status: "redeemed",
@@ -145,7 +147,8 @@ describe("MajikTicketRedeemer", () => {
       replayed: false,
       receipt: await createReceipt({ ordinal: 1, remainingUses: 0 }),
     }));
-    const redeemer = new MajikTicketRedeemer({\n      receiptSigner,
+    const redeemer = new MajikTicketRedeemer({
+      receiptSigner,
       store: { consume },
       clock: { now: () => new Date("2027-04-01T09:00:00.000Z") },
       identifiers: {
@@ -168,7 +171,8 @@ describe("MajikTicketRedeemer", () => {
 
   it("supports exact retries through a persisted redemption attempt", async () => {
     const requests: import("../../src/ports/redemption-store.js").RedemptionConsumeRequest[] = [];
-    const redeemer = new MajikTicketRedeemer({\n      receiptSigner,
+    const redeemer = new MajikTicketRedeemer({
+      receiptSigner,
       store: {
         consume: async (request: RedemptionConsumeRequest, createReceipt: RedemptionReceiptFactory) => {
           requests.push(request);
@@ -207,7 +211,8 @@ describe("MajikTicketRedeemer", () => {
       throw new TicketRedemptionError("Ticket expired at consume time.", MAJIK_TICKET_ERROR.TICKET_EXPIRED);
     });
     const ticket = makeTicket();
-    const redeemer = new MajikTicketRedeemer({\n      receiptSigner,
+    const redeemer = new MajikTicketRedeemer({
+      receiptSigner,
       store: { consume },
       clock: { now: () => new Date("2027-04-01T18:00:00.000Z") },
       identifiers: {
@@ -232,7 +237,8 @@ describe("MajikTicketRedeemer", () => {
   });
 
   it("surfaces redemption-ID reuse with different request content as a conflict", async () => {
-    const redeemer = new MajikTicketRedeemer({\n      receiptSigner,
+    const redeemer = new MajikTicketRedeemer({
+      receiptSigner,
       store: {
         consume: async () => ({ status: "conflict", reason: "The redemption ID is already bound to a different request." }),
       },
@@ -266,7 +272,8 @@ describe("MajikTicketRedeemer", () => {
       receipt: await createReceipt({ ordinal: 1, remainingUses: 0 }),
     }));
     const ticket = makeTicket();
-    const redeemer = new MajikTicketRedeemer({\n      receiptSigner,
+    const redeemer = new MajikTicketRedeemer({
+      receiptSigner,
       store: { consume },
       clock: { now: () => new Date("2027-04-01T18:01:00.000Z") },
       identifiers: {
