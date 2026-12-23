@@ -209,6 +209,7 @@ describe("NodeMetadataRefreshProvider", () => {
   it("rejects unsafe URL ports, schemes, credentials, and fragments before DNS", async () => {
     const provider = new NodeMetadataRefreshProvider();
     const options = {
+      method: "GET" as const,
       redirect: "manual" as const,
       timeoutMs: 5_000,
       maxResponseBytes: 65_536,
@@ -231,6 +232,7 @@ describe("NodeMetadataRefreshProvider", () => {
   it("rejects compressed and oversized responses before returning a body", async () => {
     const provider = new NodeMetadataRefreshProvider();
     const options = {
+      method: "GET" as const,
       redirect: "manual" as const,
       timeoutMs: 5_000,
       maxResponseBytes: 65_536,
