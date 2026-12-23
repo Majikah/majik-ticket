@@ -12,7 +12,10 @@ This matrix records the completed lifecycle coverage in test/e2e/ticket-lifecycl
 | Finalization | Exact algorithm set; Majik Signature V2 policy integrity; envelope seal; shared authority finalization-attestation transcript | Incomplete signature set and invalid finalization state |
 | Serialization | Canonical V1 CBOR and JSON-text round trips while preserving claims and unverified parse state | Malformed, duplicate-key, trailing, non-deterministic, and unsupported-version inputs in focused suites |
 | Cryptographic verification | Rebuild canonical payload digest; verify authority, issuer, staff, and holder records; verify envelope seal and authority attestation; exact role / algorithm policy | Signed claim mutation with original proofs, invalid / missing proof structure, untrusted resolver states |
-| Time eligibility | Injected-clock not-before and exact expiry boundaries; bounded clock-skew policy | Ticket issued in future, before not-before, at / after expiry, and future-dated proof beyond tolerance |
+| Time eligibility | Injected-clock not-before and exact expiry boundaries; bounded clock-skew policy | Ticket issued in future, before not-before, at / after expiry, future-dated proof beyond tolerance, and attempted signed-expiry extension |
+| Event isolation | Signed `eventId` is compared with the independently supplied target event by the host eligibility evaluator | A ticket for event A is rejected at event B, including when both events share an authority |
+| Cross-owner payload substitution | Two tickets are issued under distinct authority identities and distinct authority / issuer keys | Valid event claims from one organizer are injected into another organizer's ticket while retaining the target ticket's proofs; signature verification rejects the result |
+| Holder theft and bearer-copy boundary | Bound-holder acceptance plus independently authenticated presenter fingerprint | Wrong presenter is rejected; bearer copies remain copyable and are explicitly not claimed to be device-bound |
 | Offline status | Current active status accepted | Revoked, stale, missing, invalid, or unavailable status fails closed |
 | Authority context / profile | Current authority-context snapshot and authorized caller profile context | Missing / incomplete / stale / invalid / forked context; denied gate / profile eligibility |
 | Redemption | Valid same-ticket verification reaches the store; signed Majik Signature V2 receipt binds ticket digest, policy, validity, ordinal, verifier, and redemption identity | Expired or mismatched verification is blocked; duplicate, exhausted, collision, and store-error outcomes remain failures |
@@ -31,10 +34,10 @@ This matrix records the completed lifecycle coverage in test/e2e/ticket-lifecycl
 
 ## Explicit implementation boundaries — not claimed as completed by these tests
 
-1. **Authority root and key lifecycle (Phase 6).** The E2E roster and trust resolver are deterministic fixtures. A production host must implement root trust, authenticate roster / manifest signatures and transitions, and define delegation, retirement, compromise, and key revocation policy. The SDK treats an authenticated roster result as a host assertion and recomputes its normalized digest.
-2. **Status authentication and distribution.** The verifier enforces status freshness and result mapping. Production hosts must authenticate status / revocation records and provision updates; the SDK does not define a signed status-feed format or network synchronization protocol.
-3. **Cross-host redemption (Phase 6).** Phase 5 includes a Node.js same-host local filesystem adapter with atomic usage accounting and signed receipts. It does not provide multi-host locking, network-share guarantees, offline global single-use, pre-allocated quotas, or multi-ledger merge. Those remain Phase 6.
-4. **Authority-context and application adapters.** The test fixture covers resolver result mapping and eligibility outcomes. Production hosts must authenticate revision chains and implement event / gate / venue / route semantics.
+1. **Authority root and key lifecycle (Phase 6).** The core authority-record and trust lifecycle implementation was delivered in merged PR #26. Deployments must still provision root anchors and checkpoints independently, protect key backup, and use authenticated adapters; the E2E fixture remains deterministic and is not a production key-management service.
+2. **Status authentication and distribution.** Phase 6 defines signed status records and local trust-bundle validation. Production hosts still provision updates and choose a trusted distribution mechanism; this package does not add a built-in network service.
+3. **Cross-host redemption.** Phase 5 provides same-host atomic storage; Phase 6 provides receipt reconciliation and a transport-neutral synchronization service. Neither creates a global single-use guarantee across disconnected scanners or supplies a concrete authenticated LAN/cloud transport.
+4. **Authority-context and application adapters.** Phase 6 validates signed authority-context revision chains. Production hosts must implement profile semantics; in particular, event-entry verifiers must compare signed `eventId` with the independently selected event in `TicketEligibilityEvaluator`.
 5. **CLI and app-specific adapters (Phase 7).** Operational CLI handlers, external storage, scanner hardware, synchronization services, and application workflows remain their own integration suites.
 
 ## Running the suite
@@ -44,4 +47,4 @@ This matrix records the completed lifecycle coverage in test/e2e/ticket-lifecycl
     npm test
     npm run build
 
-The E2E tests use generated in-memory MajikKey fixtures and never serialize mnemonic or private-key material into ticket documents. Maintainers should run the commands above in the declared Node.js runtime before merge.
+The E2E tests use generated in-memory MajikKey fixtures and never serialize mnemonic or private-key material into ticket documents. Event-specific matching is intentionally supplied by a host `TicketEligibilityEvaluator`; MajikTicket signs the event ID but does not infer which event a scanner is currently serving. Maintainers should run the commands above in the declared Node.js runtime before merge.
