@@ -7,16 +7,18 @@ import {
   resolveSignatureAlgorithms,
   bytesToBase64,
 } from "@majikah/majik-signature";
+import type { MultiSigEnvelopeV2JSON } from "@majikah/majik-signature";
 import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { KeyId } from "@majikah/majik-key";
 import type { AuthorityKeyFingerprint } from "../identity/digests.js";
-import { createTicketDigest } from "../identity/digests.js";
+import { createTicketDigest, parseTicketDigest } from "../identity/digests.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
   parseIssuerId,
   parseMajikKeyFingerprint,
   parseSignerId,
+  parseTicketId,
 } from "../identity/ids.js";
 import type { AuthorityId, SignerId } from "../identity/ids.js";
 import { MajikTicketDraft } from "../domain/draft.js";
@@ -24,6 +26,7 @@ import type {
   FinalizedTicketData,
   TicketSignatureRequest,
   TicketSignerIdentity,
+  TicketDraftSnapshot,
 } from "../domain/types.js";
 import type {
   TicketSignaturePurpose,
@@ -55,7 +58,8 @@ import { createAuthoritySignerRosterDigest } from "../ports/authority-manifest.j
 import type { HolderSignerResolver } from "../ports/holder-signer.js";
 import type { TicketAuthorityIdentity } from "../domain/types.js";
 import type { TicketProfileRegistry } from "../profiles/registry.js";
-import type { TicketIssuerPort } from "./issuer.js";
+import type { TicketIssuerPort, TicketIssuanceSession } from "./issuer.js";
+import { parseTicketMetadataJSON, serializeTicketMetadataJSON } from "../protocol/v1/metadata-codec.js";
 import { createDefaultTicketProfileRegistry } from "../profiles/registry.js";
 import {
   MajikTicketIssuanceSnapshotFactory,
@@ -540,6 +544,154 @@ export class MajikTicketIssuanceCoordinator implements TicketIssuerPort {
       state.inFlight = false;
       throw error;
     }
+  }
+
+  /**
+   * Export a pending workflow as a bounded, JSON-safe checkpoint.
+   *
+   * The checkpoint contains ticket claims, public signer references, and
+   * already-produced Majik Signature records only. It never contains a
+   * MajikKey, private key, seed, mnemonic, passphrase, or provider handle.
+   */
+  exportPending(pending: PendingTicket): TicketIssuanceSession {
+    const state = this.#requireActive(pending);
+    if (state.inFlight) {
+      invalid("A pending issuance cannot be exported while an operation is in flight.", "pending", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
+    }
+    return Object.freeze({
+      schema: "MJKTIX-ISSUANCE-SESSION",
+      version: 1,
+      issuedAt: state.snapshot.issuedAt,
+      draft: serializeDraftSnapshot(state.draft.toSnapshot()),
+      signatureEnvelope: state.envelope.toJSON() as unknown as Readonly<Record<string, unknown>>,
+      signerProofs: Object.freeze(
+        [...state.proofReferences.values()]
+          .sort((left, right) => compareText(left.signerId, right.signerId))
+          .map((reference) => Object.freeze({
+            signerId: reference.signerId,
+            keyId: reference.keyId,
+            keyFingerprint: reference.keyFingerprint,
+            role: reference.role,
+            purpose: reference.purpose,
+            algorithms: Object.freeze([...reference.algorithms]),
+          })),
+      ),
+    });
+  }
+
+  /**
+   * Restore a pending workflow from an untrusted JSON value.
+   *
+   * Restoration revalidates the frozen draft, rebuilds the exact original
+   * issuedAt snapshot, resolves the exact authority-pinned roster again, and
+   * cryptographically verifies every stored signer record before creating a
+   * new one-use PendingTicket handle.
+   */
+  async restorePending(input: unknown): Promise<PendingTicket> {
+    if (!isPlainRecord(input)) {
+      invalid("Issuance session must be a plain JSON object.", "session");
+    }
+    const allowed = ["schema", "version", "issuedAt", "draft", "signatureEnvelope", "signerProofs"];
+    if (
+      Object.keys(input).length !== allowed.length ||
+      allowed.some((key) => !Object.prototype.hasOwnProperty.call(input, key))
+    ) {
+      invalid("Issuance session contains missing or unexpected fields.", "session");
+    }
+    if (input.schema !== "MJKTIX-ISSUANCE-SESSION" || input.version !== 1) {
+      invalid("Unsupported issuance session schema or version.", "session.version");
+    }
+    assertCanonicalUtcTimestamp(input.issuedAt, "session.issuedAt");
+    const draft = restoreDraftSnapshot(input.draft, this.#profiles);
+    const snapshotFactory = new MajikTicketIssuanceSnapshotFactory({
+      clock: { now: () => new Date(input.issuedAt as string) },
+      profiles: this.#profiles,
+    });
+    const snapshot = snapshotFactory.create(draft);
+    this.#currentTimestamp(snapshot);
+
+    if (!isPlainRecord(input.signatureEnvelope)) {
+      invalid("Issuance session signatureEnvelope must be a JSON object.", "session.signatureEnvelope");
+    }
+    let envelope: MajikSignatureEnvelopeV2;
+    try {
+      envelope = MajikSignatureEnvelopeV2.fromJSON(input.signatureEnvelope as unknown as MultiSigEnvelopeV2JSON);
+    } catch (cause) {
+      throw new MajikTicketValidationError(
+        "Issuance session contains an invalid Majik Signature V2 envelope.",
+        "session.signatureEnvelope",
+        MAJIK_TICKET_ERROR.INVALID_SIGNATURE,
+        cause,
+      );
+    }
+    if (envelope.seal) {
+      invalid("A resumable issuance session must contain an unsealed signature envelope.", "session.signatureEnvelope", MAJIK_TICKET_ERROR.INVALID_SEAL);
+    }
+    const policyIntegrity = envelope.verifyPolicyIntegrity();
+    if (!policyIntegrity.valid) {
+      invalid(
+        policyIntegrity.reason ?? "Issuance session envelope policy integrity is invalid.",
+        "session.signatureEnvelope",
+        MAJIK_TICKET_ERROR.ALGORITHM_POLICY_MISMATCH,
+      );
+    }
+
+    if (!Array.isArray(input.signerProofs) || input.signerProofs.length < 2 || input.signerProofs.length > 128) {
+      invalid("Issuance session signerProofs must contain between two and 128 entries.", "session.signerProofs", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+    }
+    const references = input.signerProofs.map((entry, index) => parseSessionProofReference(entry, index));
+    const referenceIds = new Set(references.map((entry) => entry.signerId));
+    if (referenceIds.size !== references.length || envelope.signatures.length !== references.length) {
+      invalid("Issuance session must contain a one-to-one mapping of unique signer references to envelope records.", "session.signerProofs", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
+    }
+
+    const context = await this.#resolveAuthorization(snapshot);
+    const records = new Map<SignerId, MajikSignatureRecordV2>();
+    for (const reference of references) {
+      const signer = context.signers.get(reference.signerId);
+      if (!signer) {
+        invalid("A stored signer proof is no longer present in the independently authenticated roster.", "session.signerProofs", MAJIK_TICKET_ERROR.UNAUTHORIZED_ISSUER);
+      }
+      const expectedReference = this.#proofReference(signer, signer.purpose);
+      if (
+        reference.keyId !== expectedReference.keyId ||
+        reference.keyFingerprint !== expectedReference.keyFingerprint ||
+        reference.role !== expectedReference.role ||
+        reference.purpose !== expectedReference.purpose ||
+        !sameStringSet(reference.algorithms, expectedReference.algorithms)
+      ) {
+        invalid("A stored signer reference does not match the current authenticated signer identity and policy.", "session.signerProofs", MAJIK_TICKET_ERROR.UNTRUSTED_AUTHORITY);
+      }
+      const matching = envelope.signatures.filter((record) => record.signerId === reference.keyFingerprint);
+      if (matching.length !== 1) {
+        invalid("Each stored signer reference must match exactly one Majik Signature record.", "session.signatureEnvelope", MAJIK_TICKET_ERROR.INVALID_SIGNATURE);
+      }
+      const record = matching[0]!;
+      const transcript = snapshot.createSignatureTranscript(reference.purpose, signer.identity);
+      const request = transcript.toSignatureRequest(snapshot.expiresAt, undefined, record.timestamp);
+      await this.#verifyRecord(record, request, signer);
+      records.set(reference.signerId, record);
+    }
+    if (
+      !records.has(snapshot.signingPolicy.authoritySignerId) ||
+      !records.has(snapshot.signingPolicy.issuerSignerId)
+    ) {
+      invalid("A resumable issuance session must retain both mandatory authority and issuer proofs.", "session.signerProofs", MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE);
+    }
+
+    const proofReferences = new Map<SignerId, TicketSignerProofReference>(
+      references.map((reference) => [reference.signerId, reference]),
+    );
+    return this.#createPending({
+      draft,
+      snapshot,
+      context,
+      envelope,
+      proofReferences,
+      records,
+      inFlight: false,
+      consumed: false,
+    });
   }
 
   #createPending(state: IssuanceState): PendingTicket {
