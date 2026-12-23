@@ -2,7 +2,7 @@ import type { TicketMetadata } from "../domain/metadata.js";
 import type { TicketProfileId } from "../domain/profiles.js";
 import type { MajikTicketDocument } from "../domain/ticket-document.js";
 import { parseStrictJsonText } from "../validation/strict-json.js";
-import { isPlainRecord } from "../validation/common.js";
+import { getOwnDataProperty, isPlainRecord } from "../validation/common.js";
 
 /** The authority integration must authenticate this resolver against an out-of-band trust anchor. */
 export interface MetadataOriginTrustResolver {
@@ -125,6 +125,9 @@ function parseHttpsUrl(value: string): URL | undefined {
       url.password.length > 0 ||
       url.hash.length > 0 ||
       value.includes("#") ||
+      url.port.length > 0 ||
+      url.search.length > 0 ||
+      url.href.length > 2_048 ||
       url.hostname.length === 0
     ) return undefined;
     return url;
@@ -242,11 +245,12 @@ export class MajikTicketMetadataRefreshService {
     const sourceUrl = parseHttpsUrl(refreshUrlValue);
     if (!sourceUrl || sourceUrl.search.length > 0) return unchanged("invalid-refresh-url");
 
-    if (options.signal?.aborted) return unchanged("aborted");
+    const callerSignal = options.signal;
+    if (callerSignal?.aborted) return unchanged("aborted");
 
     const controller = new AbortController();
-    const abortFromCaller = () => controller.abort(options.signal?.reason);
-    options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+    const abortFromCaller = () => controller.abort(callerSignal?.reason);
+    callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
     const timeout = setTimeout(() => controller.abort(new Error("Metadata refresh timed out.")), this.#timeoutMs);
 
     try {
@@ -256,7 +260,7 @@ export class MajikTicketMetadataRefreshService {
 
       while (true) {
         if (controller.signal.aborted) {
-          fail(options.signal?.aborted ? "aborted" : "timeout");
+          fail(callerSignal?.aborted ? "aborted" : "timeout");
         }
         if (visited.has(currentUrl.href)) fail("redirect-loop");
         visited.add(currentUrl.href);
@@ -287,10 +291,13 @@ export class MajikTicketMetadataRefreshService {
         );
         if (!isPlainRecord(response)) fail("provider-error");
 
-        const status = response.status;
-        const contentType = response.contentType;
-        const location = response.location;
-        const responseBody = response.body;
+        // Read response values from own data descriptors only. A provider
+        // response with accessors or an exotic prototype is rejected above;
+        // these reads also avoid invoking a Proxy get trap.
+        const status = getOwnDataProperty(response, "status");
+        const contentType = getOwnDataProperty(response, "contentType");
+        const location = getOwnDataProperty(response, "location");
+        const responseBody = getOwnDataProperty(response, "body");
         if (!Number.isSafeInteger(status) || (status as number) < 100 || (status as number) > 599) {
           fail("provider-error");
         }
@@ -377,12 +384,12 @@ export class MajikTicketMetadataRefreshService {
     } catch (error) {
       if (error instanceof MetadataRefreshFailure) return unchanged(error.reason);
       if (controller.signal.aborted) {
-        return unchanged(options.signal?.aborted ? "aborted" : "timeout");
+        return unchanged(callerSignal?.aborted ? "aborted" : "timeout");
       }
       return unchanged("provider-error");
     } finally {
       clearTimeout(timeout);
-      options.signal?.removeEventListener("abort", abortFromCaller);
+      callerSignal?.removeEventListener("abort", abortFromCaller);
     }
   }
 }
