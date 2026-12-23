@@ -114,7 +114,7 @@ Reads only the version discriminator fields needed for safe dispatch, bounds the
 
 MajikTicket reuses the public `MajikHash` value object and hash-algorithm registry supplied by Majik Signature. The Majik Signature adapter is the single integration boundary for digest creation, parsing, and serialization; MajikTicket must not introduce a parallel hash registry or custom digest object.
 
-The domain model keeps `TicketId` and `EventId` (distinct UUIDv4-branded identifiers), `AuthorityId` (opaque principal identifier), key IDs, and `MajikHash` content digests as distinct types. Both UUIDs are CSPRNG-generated; every digest retains its explicit algorithm ID through JSON and CBOR. Canonical input and domain separation are protocol-versioned, not delegated to object stringification. See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
+The domain model keeps `TicketId` and `EventId` (distinct UUIDv4-branded identifiers), `AuthorityId` (opaque principal identifier), key IDs, and `MajikHash` content digests as distinct types. Both UUIDs are CSPRNG-generated; every digest retains its explicit algorithm ID through JSON and CBOR. Canonical input and domain separation are protocol-versioned, not delegated to object stringification. See the normative [MJKTIX specification](../MJKTIX_SPEC.md), §§5.1, 7.8, and 9.5–9.6, for identity, fingerprint, and digest semantics.
 
 ## 5. Ticket authority and signer policy
 
