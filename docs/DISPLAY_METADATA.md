@@ -1,6 +1,6 @@
 # Display Metadata and EventMetadata
 
-**Status:** Typed display metadata, validation, JSON/CBOR serialization, and immutable metadata replacement are delivered through PRs #14–#16. Phase 6 provides authenticated refresh-origin authorization in authority manifests. The opt-in network refresh provider and its SSRF/network safeguards remain Phase 7 work. For the exact V1 byte/text mappings and parser limits, see [V1 display metadata encoding](V1_DISPLAY_METADATA.md).
+**Status:** Typed display metadata, validation, JSON/CBOR serialization, and immutable metadata replacement are delivered through PRs #14–#16. The opt-in `MajikTicketMetadataRefreshService` and its trust/fallback contract are implemented in this Phase 7 batch. A production transport that enforces DNS/IP validation, connection pinning, peer validation, and streamed response limits remains deployment/provider work. For the exact V1 byte/text mappings and parser limits, see [V1 display metadata encoding](V1_DISPLAY_METADATA.md).
 
 ## Implementation status
 
@@ -8,7 +8,9 @@
 - Metadata validation, JSON/CBOR serialization, MajikMoney values, URL/Base64/binary image handling, and V1 size bounds are implemented (PR #15).
 - Immutable metadata replacement creates a new document snapshot while preserving the authenticated payload, digest scopes, and proof bytes (PR #16).
 - Trusted refresh origins are configured through authenticated authority manifests (Phase 6). The `metadataRefreshUrl` embedded in an individual ticket remains an unsigned hint.
-- A network refresh provider remains unimplemented. Parsing, serialization, verification, and redemption never fetch metadata implicitly.
+- `MajikTicketMetadataRefreshService` provides an explicit SDK refresh operation using an injected single-hop provider and an independently authenticated origin resolver. Parsing, serialization, verification, and redemption never fetch metadata implicitly.
+- The SDK validates each redirect as a separate HTTPS origin, applies an overall deadline and response-byte ceiling, parses strict JSON, validates replacement metadata through `withMetadata()`, and returns the original document unchanged on failure.
+- The injected provider remains security-critical: it must reject non-public DNS/IP destinations, pin the connection to validated addresses, verify the connected peer while preserving TLS hostname checks, avoid unsafe proxy routing, enforce timeout and streaming byte limits, and never follow redirects automatically. No general-purpose network adapter is provided by this batch.
 
 ## 1. Purpose and security boundary
 
@@ -160,9 +162,11 @@ A successful refresh still yields display metadata, not a signed event amendment
 
 ## 7. Refresh integration boundary
 
-Any future metadata refresh must be an explicit caller action through an injected provider. It must resolve the permitted origin from independently authenticated authority configuration or a caller allow-list, require HTTPS by default, validate every redirect and resolved destination, reject loopback/private/link-local/reserved addresses, apply time and response-size limits, check content type, and validate the returned metadata schema. A failed or rejected refresh must preserve the existing local metadata snapshot.
+Refresh is an explicit caller action through `MajikTicketMetadataRefreshService`; it is not called by parsing, serialization, verification, or redemption. The service resolves each origin through the injected independently authenticated trust resolver, requires HTTPS, checks every redirect separately, applies an overall deadline and response-byte ceiling, checks JSON content type, and validates the returned metadata schema. A failed or rejected refresh returns the exact original document snapshot.
 
-Refresh results are display data only. They cannot change signed ticket claims, identity, validity, usage, signer policy, revocation, authority context, eligibility, or redemption state.
+The provider is part of the trusted computing base. It must resolve every DNS answer immediately before connecting, reject loopback/private/link-local/multicast/reserved destinations, pin the socket to a validated public address, verify the connected peer, preserve TLS hostname validation, avoid untrusted proxies, enforce the timeout and response-byte limit while streaming, and return redirects without following them. A provider that cannot meet these requirements must not be used with untrusted ticket metadata.
+
+Refresh results are display data only. The service creates a new immutable document through `withMetadata()`; it does not replace the document's authority, profile claims, validity, usage, signer policy, proof bundle, revocation, authority context, eligibility, or redemption state.
 
 ## 8. Acceptance tests
 
@@ -175,4 +179,5 @@ Refresh results are display data only. They cannot change signed ticket claims, 
 - [x] Caller-owned and returned Uint8Array values cannot mutate a document's stored metadata (PR #16).
 - [x] Metadata-only replacement leaves canonical payload bytes, payload digest, document digest, signature envelope bytes, and finalization-attestation bytes unchanged (PR #16).
 - [x] Metadata refresh is never implicit and is not trusted by the parser/serializer path.
-- [ ] Untrusted origins, redirects, private destinations, oversize responses, invalid content types, and malformed refresh responses are rejected; the local snapshot remains available (Phase 7).
+- [x] The explicit refresh service rejects untrusted origins, untrusted/insecure redirects, loops, excessive redirects, oversized returned bodies, invalid content types, invalid UTF-8, duplicate JSON keys, and invalid metadata; failures preserve the original local snapshot (Phase 7 unit tests).
+- [ ] The concrete network provider proves DNS/IP destination filtering, connection pinning, peer validation, proxy behavior, and streaming response limits against loopback, private, link-local, multicast, and reserved addresses (Phase 7 provider integration).
