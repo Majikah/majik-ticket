@@ -12,7 +12,7 @@ vi.mock("node:dns/promises", () => ({
 }));
 
 vi.mock("node:https", async (importOriginal) => {
-  const actual = await importOriginal();
+  const actual = await importOriginal<typeof import("node:https")>();
   return {
     ...actual,
     request: mocks.httpsRequest,
@@ -145,7 +145,7 @@ describe("NodeMetadataRefreshProvider", () => {
       { all: true, verbatim: true },
     );
     expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
-    const requestOptions = mocks.httpsRequest.mock.calls[0]![1] as RequestOptions;
+    const requestOptions = mocks.httpsRequest.mock.calls[0]![1] as RequestOptions & { ALPNProtocols?: readonly string[] };
     expect(requestOptions.method).toBe("GET");
     expect(Object.isFrozen(requestOptions)).toBe(true);
     expect(Object.isFrozen(requestOptions.headers)).toBe(true);
@@ -165,7 +165,11 @@ describe("NodeMetadataRefreshProvider", () => {
     let pinned: { address?: string; family?: number } = {};
     lookup("metadata.example.test", {} as never, (error, address, family) => {
       expect(error).toBeNull();
-      pinned = { address, family };
+      if (typeof address === "string") {
+        pinned = { address, family };
+      } else {
+        pinned = { address: address[0]?.address, family: address[0]?.family };
+      }
     });
     expect(pinned).toEqual({ address: "8.8.8.8", family: 4 });
   });
