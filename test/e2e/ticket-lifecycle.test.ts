@@ -1029,7 +1029,7 @@ describe("MajikTicket lifecycle E2E", () => {
     });
   });
 
-  it("rejects event claims injected from a separately valid ticket issued by another organizer", async () => {
+  it("rejects a valid payload or event claims injected from another organizer ticket", async () => {
     const firstOwner = await issueCompleteTicket({ eventId: EVENT_A_ID });
     const secondOwner = await issueIndependentOwnerTicket(EVENT_B_ID);
     try {
@@ -1038,6 +1038,14 @@ describe("MajikTicket lifecycle E2E", () => {
       expect(firstOwnerValid.status).toBe("valid");
       expect(secondOwnerValid.status).toBe("valid");
       expect(firstOwner.ticket.authorityId).not.toBe(secondOwner.ticket.authorityId);
+
+      // A complete valid payload from organizer A cannot be paired with
+      // organizer B's original proof bundle; its signer policy bindings differ.
+      const completePayloadInjection = {
+        ...firstOwner.ticket.toData(),
+        proofs: secondOwner.ticket.proofs,
+      };
+      expect(() => new EventTicket(completePayloadInjection as never)).toThrow();
 
       // Substitute the other organizer's valid signed event claims while
       // preserving this organizer's authority, ticket ID and proof bundle.
