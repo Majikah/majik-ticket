@@ -10,6 +10,7 @@ import {
   parseMajikTicketV1, serializeMajikTicketV1,
 } from "../../../src/protocol/v1/wire.js";
 import { decodeDeterministicCbor, encodeDeterministicCbor } from "../../../src/cbor/deterministic-cbor.js";
+import type { DeterministicCborValue } from "../../../src/cbor/deterministic-cbor.js";
 import { MAJIK_TICKET_ERROR } from "../../../src/errors/errors.js";
 
 const data = (): TicketDocumentData<"event-entry"> => ({
@@ -108,7 +109,7 @@ describe("MJKTIX V1 wire mapping", () => {
     criticalTranscript.set(prefix);
     criticalTranscript.set(criticalPayload, prefix.byteLength);
     const criticalDigest = MajikHash.digest(criticalTranscript, HASH_ALGORITHM_ID.SHA3_512);
-    expect(criticalDigest.equals(buildCanonicalTicketPayloadDigest(document))).toBe(false);
+    expect(criticalDigest.toJSON()).not.toEqual(buildCanonicalTicketPayloadDigest(document).toJSON());
 
     extensionMap.set(2, false);
     expect(encodeDeterministicCbor(payload)).toEqual(nonCriticalPayload);
@@ -170,7 +171,7 @@ describe("MJKTIX V1 wire mapping", () => {
       ...input,
       extensions: [
         { namespace: "example.org", name: "v1", critical: false, value: { enabled: true } },
-        { namespace: "example.org", name: "v2", version: 2, critical: true, value: { enabled: false } },
+        { namespace: "example.org", name: "v2", version: 2, critical: false, value: { enabled: false } },
       ],
     });
     const prefix = new Uint8Array([...new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload"), 0]);
