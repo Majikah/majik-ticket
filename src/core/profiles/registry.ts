@@ -5,7 +5,6 @@ import {
   validateBoardingPassProfileData,
   validateClaimTicketProfileData,
   validateEventTicketProfileData,
-  validateEventTicketProfileDataV2,
   validateQueueTicketProfileData,
   validateReservationTicketProfileData,
 } from "../validation/profiles.js";
@@ -80,7 +79,6 @@ export class TicketProfileRegistry {
 export function createDefaultTicketProfileRegistry(): TicketProfileRegistry {
   return new TicketProfileRegistry()
     .register({ id: TICKET_PROFILE_IDS.EVENT_ENTRY, version: 1, validate: validateEventTicketProfileData })
-    .register({ id: TICKET_PROFILE_IDS.EVENT_ENTRY, version: 2, validate: validateEventTicketProfileDataV2 })
     .register({ id: TICKET_PROFILE_IDS.QUEUE, version: 1, validate: validateQueueTicketProfileData })
     .register({ id: TICKET_PROFILE_IDS.BOARDING, version: 1, validate: validateBoardingPassProfileData })
     .register({ id: TICKET_PROFILE_IDS.RESERVATION, version: 1, validate: validateReservationTicketProfileData })
