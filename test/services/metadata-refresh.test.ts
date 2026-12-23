@@ -296,6 +296,25 @@ describe("MajikTicket metadata refresh service", () => {
     expect(result.document).toBe(h.document);
   });
 
+  it("times out while the authenticated origin resolver is stalled", async () => {
+    const document = createDocument(cachedMetadata());
+    const provider: MetadataRefreshProvider = {
+      fetchOne: vi.fn(async () => jsonResponse({ name: "Should not fetch", startsAt: STARTS_AT })),
+    };
+    const service = new MajikTicketMetadataRefreshService({
+      provider,
+      trustResolver: {
+        isMetadataOriginTrusted: async () => new Promise<boolean>(() => undefined),
+      },
+      timeoutMs: 5,
+    });
+
+    const result = await service.refresh(document);
+    expect(result).toMatchObject({ status: "unchanged", reason: "timeout" });
+    expect(result.document).toBe(document);
+    expect(provider.fetchOne).not.toHaveBeenCalled();
+  });
+
   it("returns within the overall deadline when the provider never settles", async () => {
     const h = createHarness({
       fetchOne: async () => new Promise<MetadataRefreshHttpResponse>(() => undefined),
