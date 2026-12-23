@@ -234,7 +234,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Change the algorithm set after the first signature.
 - [x] Alter a signed ticket claim while retaining the original proof bundle; verification rejects the changed canonical payload (Phase 4 E2E test).
 - [x] Verify tickets from two independent organizers only within their own independently provisioned authority trust domains (Phase 7 Batch 1).
-- [x] Compare the signed event-entry `eventId` with the scanner's independently configured event ID; reject cross-event presentation as ineligible (Phase 7 Batch 1).
+- [x] Compare the signed event-entry `eventId` with the scanner's independently configured event ID; reject cross-event presentation as ineligible and fail closed as indeterminate when scanner event context is missing (Phase 7 Batch 1).
 - [x] Inject another organizer's ticket ID and valid event payload into a ticket while retaining the original proof bundle; reject the modified canonical payload (Phase 7 Batch 1).
 - [x] Replace one ticket's proof bundle with another organizer's proofs; reject cross-authority signer/policy substitution (Phase 7 Batch 1).
 - [x] Extend signed `expiresAt` without new authority/issuer proofs; reject attempted ticket revival (Phase 7 Batch 1).

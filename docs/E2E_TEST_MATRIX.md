@@ -16,7 +16,7 @@ This matrix records the lifecycle coverage in test/e2e/ticket-lifecycle.test.ts,
 | Offline status | Current active status accepted | Revoked, stale, missing, invalid, or unavailable status fails closed |
 | Authority context / profile | Current authority-context snapshot and authorized caller profile context | Missing / incomplete / stale / invalid / forked context; denied gate / profile eligibility |
 | Event-owner isolation | Two independent organizers issue tickets that verify within their own trust domains | A scanner without foreign authority trust rejects the other organizer's ticket as untrusted |
-| Event-only presentation | Signed event-entry `eventId` matches the scanner's independently configured event | Same-authority ticket presented at another event is ineligible |
+| Event-only presentation | Signed event-entry `eventId` matches the scanner's independently configured event | Same-authority ticket presented at another event is ineligible; missing scanner event context is indeterminate |
 | Payload and proof substitution | Two valid tickets from different organizers provide realistic source payloads and proof bundles | Cross-ticket ticket ID/profileData grafting fails canonical signature verification; foreign proof bundle fails signer/policy validation |
 | Holder/device presentation | Holder-bound ticket verifies with the authenticated holder/device key fingerprint | A different authenticated presenter/device fingerprint is ineligible |
 | Bearer-copy boundary | The same bearer ticket is checked by two independent offline verifiers | Both may verify successfully; the test records that cryptographic verification is not anti-copy or global redemption enforcement |
