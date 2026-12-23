@@ -1,8 +1,23 @@
 #!/usr/bin/env node
-import { createMajikTicketCli } from "./create-cli.js";
+import { loadTicketCliHostFromEnvironment } from "./host-loader.js";
+import { createMajikTicketCli, reportTicketCliError } from "./create-cli.js";
+import type { TicketCliHost } from "./types.js";
 
-void createMajikTicketCli().parseAsync(process.argv).catch((error: unknown) => {
-  const message = error instanceof Error ? error.message : "CLI failed.";
-  console.error(message);
-  process.exitCode = 1;
-});
+async function main(): Promise<void> {
+  let host: TicketCliHost | undefined;
+  try {
+    host = await loadTicketCliHostFromEnvironment();
+  } catch (error) {
+    reportTicketCliError(error);
+    return;
+  }
+
+  const program = createMajikTicketCli({ host });
+  try {
+    await program.parseAsync(process.argv);
+  } catch (error) {
+    reportTicketCliError(error);
+  }
+}
+
+void main();

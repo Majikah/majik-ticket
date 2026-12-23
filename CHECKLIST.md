@@ -165,16 +165,18 @@ This is the working implementation and release gate for MajikTicket. Items are n
 
 ## CLI and packaging
 
-- [x] Commander is used for command routing only.
-- [ ] CLI commands call the same library services as the TypeScript API.
-- [ ] Planned executable name is mjktix.
-- [ ] A secondary majik-ticket alias is considered.
-- [ ] Key options accept safe local handles / provider references, never secret bytes.
-- [ ] Inspect output clearly identifies unverified claims.
-- [ ] Verify and redeem are distinct commands.
-- [x] Unimplemented commands never report success or create misleading output.
-- [ ] Machine-readable output and stable exit codes are documented.
-- [ ] Package exports and runtime support are tested before release.
+- [x] Register `mjktix` as the primary executable and `majik-ticket` as an alias to the same Node.js entry point.
+- [x] Implement draft validation, single-invocation issue/finalize, inspect, verify, and redeem through the public `MajikTicket` facade/services rather than a parallel cryptographic implementation.
+- [x] Resolve signing/receipt keys only through opaque `provider:handle` references; reject raw key bytes and secret-like command arguments.
+- [x] Inspect output explicitly marks parsed claims as `unverified` and `verificationStatus: not_performed`.
+- [x] Keep `verify` stateless and `redeem` stateful; redeem re-verifies and reaches the redeemer only for a `valid` result.
+- [x] Persist the redemption attempt ID/timestamp in an exclusive-create attempt file before store consumption so an exact retry reuses the same attempt.
+- [x] Document the versioned machine-readable JSON envelope and stable exit codes 0–3.
+- [x] Add a package export/runtime smoke check for built entry points, declared Node engine floor, binary aliases, and executable shebang; run it as part of `prepublishOnly`.
+- [ ] Configure and validate a production host provider module for each deployment, including authenticated trust, event/presenter context, local key handles, receipt signer, durable store, and scanner identity.
+- [ ] Implement persistent multi-step pending issuance for `cosign`/`finalize`; current `PendingTicket` handles are process-local and intentionally not serialized.
+- [ ] Implement the operational ledger and authority-trust import/export/diagnostic commands.
+- [ ] Run the full typecheck/test/build/package-export validation cycle on the declared Node.js minimum (22.12.0) and each additional runtime intended for support before release.
 
 ## Unit tests — Vitest is mandatory
 

@@ -48,24 +48,21 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 **Status:** In progress.
 
-**Batch 1 merged:** [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28), both merged on December 23, 2026. The regression coverage includes:
+**Batch 1 — merged:** [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28) add event/organizer isolation, cross-ticket substitution, holder mismatch, exact expiry, missing scanner event-context, and bearer-copy regression coverage.
 
-- Cross-event presentation using scanner-supplied expected event context, with missing required context reported as indeterminate.
-- Independent organizer trust domains; a scanner without the other organizer's trust rejects that organizer's ticket.
-- Cross-ticket and cross-owner payload/proof substitution.
-- Bound-holder presentation with the wrong authenticated presenter fingerprint.
-- Exact signed-expiry enforcement and rejection of expiry-tampering attempts.
-- The bearer-copy boundary across disconnected, stateless offline verifiers.
+**Initial CLI batch — this PR:** Implements draft validation, one-invocation issue/finalize, explicitly unverified inspect, service-backed verify, and verify-then-redeem through the same `MajikTicket` facade used by TypeScript clients. It adds a local host-provider contract, opaque `provider:handle` key references, stable JSON/exit-code behavior, a persistent redemption-attempt file for exact retries, and a package export/runtime smoke check wired into `prepublishOnly`.
 
 **Remaining work:**
 
-- Implement production CLI handlers through the shared SDK services, safe local key/provider selection, diagnostics, and stable machine-readable output.
-- Implement opt-in metadata refresh with trusted-origin, redirect, DNS/IP, timeout, response-size, media-type, and schema protections; preserve cached metadata on failure.
-- Add malformed-input fuzzing and the remaining signer-substitution, downgrade, manipulated-clock, replay, and stale-revocation scenarios.
-- Expand profile-specific lifecycle tests and review dependency, package, runtime, and compatibility behavior.
+- Provide and validate production host-provider modules for actual deployments, including local key resolution, root/trust provisioning, authenticated scanner/event/holder context, durable redemption store, receipt signing, and scanner identity.
+- Design and implement a secure persistent pending-issuance workflow before making `cosign` and `finalize` operational; their current SDK `PendingTicket` handles are process-local.
+- Implement ledger and authority-trust import/export/diagnostic command workflows.
+- Implement opt-in metadata refresh with trusted-origin, HTTPS, redirect, DNS/IP, timeout, response-size, media-type, and schema protections; preserve cached metadata on failure.
+- Add malformed-input fuzzing and the remaining signer-substitution, downgrade, manipulated-clock, replay, stale-revocation, and fork/rollback scenarios.
+- Expand profile-specific lifecycle tests and run package/runtime compatibility checks on the declared Node.js minimum and any additional claimed runtimes.
 - Complete operational documentation and release-security review.
 
-See [Phase 7 plan](docs/PHASE_7_PLAN.md) and [E2E test matrix](docs/E2E_TEST_MATRIX.md). Merging a regression test suite does not by itself establish an independent security audit or full protocol conformance.
+See [Phase 7 plan](docs/PHASE_7_PLAN.md), [CLI guide](docs/CLI.md), and [E2E test matrix](docs/E2E_TEST_MATRIX.md). Implemented command routing and regression tests do not by themselves establish an independent security audit or full protocol conformance.
 
 ## Phase 8 — Stable release and future extensions
 

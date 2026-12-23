@@ -1,6 +1,6 @@
 # MajikTicket API Reference — V1 Issuance, Verification, Redemption, and Phase 6 Authority Trust
 
-**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 Batch 1 security regression coverage was merged in PRs #27–#28. The package does not include a production cloud/LAN transport, protected key-backup service, or completed operational CLI handlers; those remain deployment or Phase 7 responsibilities.
+**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 Batch 1 security regression coverage was merged in PRs #27–#28. The package does not include a production cloud/LAN transport or protected key-backup service. The initial Phase 7 CLI batch now implements draft validation, one-invocation issuance, unverified inspection, verification, and verify-then-redeem through the shared SDK facade. Deployment-owned provider configuration, persistent multi-step issuance, ledger/trust command workflows, and metadata refresh remain open.
 
 ## Public entry point
 
@@ -143,4 +143,4 @@ For custom profile types, construct the redeemer with the same `TicketProfileReg
 
 ## Errors and CLI
 
-`MajikTicketError` exposes stable library error codes. The package registers the `mjktix` and `majik-ticket` executable names, and the Commander routing shell requires injected handlers; missing handlers return a JSON `not_implemented` outcome and exit code 3. Production command handlers, safe provider selection, and complete JSON/exit-code behavior remain Phase 7 work; see [CLI guide](CLI.md).
+`MajikTicketError` exposes stable library error codes. The package registers `mjktix` and the `majik-ticket` alias to the same executable. The implemented CLI workflows delegate to `MajikTicket.createDraft()`, `issuer`, `verifier`, `serialize()`, and `redeemer`; deployment providers supply key handles and authenticated verification context. Multi-step persistent `cosign`/`finalize`, ledger/trust operational commands, and deployment provider validation remain outstanding. The CLI emits the versioned `MJKTIX-CLI-RESULT` JSON envelope and stable exit codes 0–3. See [CLI guide](CLI.md).
