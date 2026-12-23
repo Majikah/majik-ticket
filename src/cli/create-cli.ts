@@ -203,6 +203,25 @@ function isExistingFile(error: unknown): boolean {
   return !!error && typeof error === "object" && "code" in error && error.code === "EEXIST";
 }
 
+function requireSessionFileOperations(files: TicketCliFileSystem): {
+  readonly writeFileAtomic: (path: string, data: Uint8Array) => Promise<void>;
+  readonly withExclusiveLock: <T>(path: string, operation: () => Promise<T>) => Promise<T>;
+  readonly removeFile: (path: string) => Promise<void>;
+} {
+  if (!files.writeFileAtomic || !files.withExclusiveLock || !files.removeFile) {
+    throw new CliUnavailableError("Persistent issuance requires atomic replace, exclusive session locking, and file removal support from the CLI filesystem adapter.");
+  }
+  return {
+    writeFileAtomic: files.writeFileAtomic.bind(files),
+    withExclusiveLock: files.withExclusiveLock.bind(files),
+    removeFile: files.removeFile.bind(files),
+  };
+}
+
+function encodeSession(session: unknown): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(session, null, 2) + "\n");
+}
+
 async function loadOrCreateAttempt(
   files: TicketCliFileSystem,
   redeemer: NonNullable<MajikTicket["redeemer"]>,
@@ -407,10 +426,11 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     });
 
   program.command("issue <draft>")
-    .description("Issue and finalize a ticket when all required proofs can be collected in one invocation")
+    .description("Issue a ticket; persist a pending session when staff or holder proofs remain")
     .requiredOption("--authority-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
     .requiredOption("--issuer-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
-    .requiredOption("-o, --output <path>", "New output path; existing files are never overwritten")
+    .requiredOption("-o, --output <path>", "Finalized ticket output; existing files are never overwritten")
+    .option("--pending-file <path>", "Private JSON checkpoint used when additional signatures are required")
     .action(async (input: string, commandOptions: Record<string, unknown>) => {
       try {
         const runtime = requireHost();
@@ -418,6 +438,29 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
         const value = asRecord(parseStrictJsonText(await readText(input)));
         const draftValue = sdk.createDraft(value as unknown as TicketDraftInput);
         const pending = await sdk.issuer.issue(draftValue);
+        if ((pending.missingSignerIds?.length ?? 0) > 0) {
+          const pendingFile = String(commandOptions.pendingFile ?? "");
+          if (!pendingFile) {
+            throw new CliUnavailableError(
+              "This ticket requires additional staff or holder proofs. Re-run issue with --pending-file <path> so the unsealed issuance can be resumed safely.",
+            );
+          }
+          if (pendingFile === String(commandOptions.output)) {
+            throw new TypeError("--pending-file and --output must be different paths.");
+          }
+          const session = sdk.issuer.exportPending(pending);
+          await files.writeFileExclusive(pendingFile, encodeSession(session));
+          emit("success", "issue", {
+            status: "pending",
+            ticketId: draftValue.ticketId,
+            pendingFile,
+            collectedProofs: pending.collectedProofs,
+            missingPurposes: pending.missingPurposes,
+            missingSignerIds: pending.missingSignerIds,
+          });
+          io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+          return;
+        }
         const finalized = await sdk.issuer.finalize(pending);
         const bytes = await sdk.serialize(finalized);
         const output = String(commandOptions.output);
@@ -435,18 +478,83 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     });
 
   program.command("cosign <pending>")
-    .description("Collect a signer proof on a pending issuance workflow")
+    .description("Restore a pending issuance, collect one authorized proof, and atomically persist the updated session")
+    .requiredOption("--signer-id <id>", "Authority-authorized signer ID to collect")
     .requiredOption("--signer-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
-    .action((pending: string, commandOptions: Record<string, unknown>) =>
-      invokeExtension("cosign", [pending], commandOptions),
-    );
+    .option("--authority-key-ref <reference>", "Opaque local authority-key reference for trust/signing composition")
+    .option("--issuer-key-ref <reference>", "Opaque local issuer-key reference for signer resolution")
+    .action(async (pendingFile: string, commandOptions: Record<string, unknown>) => {
+      try {
+        const runtime = requireHost();
+        const sdk = await runtime.createSdk(keyReferences(commandOptions));
+        const sessionFiles = requireSessionFileOperations(files);
+        const signerId = parseSignerId(commandOptions.signerId);
+        const result = await sessionFiles.withExclusiveLock(pendingFile, async () => {
+          const session = parseStrictJsonText(await readText(pendingFile));
+          const pending = await sdk.issuer.restorePending(session);
+          const updated = await sdk.issuer.collectSignature(pending, signerId);
+          const saved = sdk.issuer.exportPending(updated);
+          await sessionFiles.writeFileAtomic(pendingFile, encodeSession(saved));
+          return updated;
+        });
+        emit("success", "cosign", {
+          status: "pending",
+          pendingFile,
+          signerId,
+          collectedProofs: result.collectedProofs,
+          missingPurposes: result.missingPurposes,
+          missingSignerIds: result.missingSignerIds,
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("cosign", error);
+      }
+    });
 
   program.command("finalize <pending>")
-    .description("Finalize a pending issuance workflow")
+    .description("Restore a pending issuance, revalidate all proofs, and write the finalized ticket")
     .requiredOption("--authority-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
-    .action((pending: string, commandOptions: Record<string, unknown>) =>
-      invokeExtension("finalize", [pending], commandOptions),
-    );
+    .requiredOption("-o, --output <path>", "New finalized ticket path; existing files are never overwritten")
+    .option("--issuer-key-ref <reference>", "Opaque local issuer-key reference for signer resolution")
+    .action(async (pendingFile: string, commandOptions: Record<string, unknown>) => {
+      try {
+        const runtime = requireHost();
+        const sdk = await runtime.createSdk(keyReferences(commandOptions));
+        const sessionFiles = requireSessionFileOperations(files);
+        const output = String(commandOptions.output);
+        if (output === pendingFile) throw new TypeError("--output and the pending session path must be different.");
+        const finalized = await sessionFiles.withExclusiveLock(pendingFile, async () => {
+          const session = parseStrictJsonText(await readText(pendingFile));
+          const pending = await sdk.issuer.restorePending(session);
+          if ((pending.missingSignerIds?.length ?? 0) > 0) {
+            throw new MajikTicketError(
+              MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+              "Required staff or holder proofs are still missing; collect them with cosign before finalizing.",
+            );
+          }
+          const ticket = await sdk.issuer.finalize(pending);
+          const bytes = await sdk.serialize(ticket);
+          await files.writeFileExclusive(output, bytes);
+          try {
+            await sessionFiles.removeFile(pendingFile);
+          } catch {
+            // The finalized output is already durable. A retained unsealed
+            // checkpoint is harmless and can be manually removed.
+          }
+          return { ticket, bytesWritten: bytes.byteLength };
+        });
+        emit("success", "finalize", {
+          status: "finalized",
+          ticketId: finalized.ticket.ticketId,
+          output,
+          bytesWritten: finalized.bytesWritten,
+          pendingFileRemoved: true,
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("finalize", error);
+      }
+    });
 
   program.command("inspect <ticket>")
     .description("Parse and display ticket claims; output is explicitly unverified")
