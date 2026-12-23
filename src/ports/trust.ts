@@ -14,6 +14,8 @@ export interface AuthorityTrustReference {
   readonly keyId: AuthorityKeyId;
   readonly publicKeyFingerprint: AuthorityKeyFingerprint;
   readonly roster: TicketTrustReference;
+  /** Ticket signed issuance time; selects the historically effective manifest. */
+  readonly authorizedAt?: string;
 }
 
 /** Authority trust lookup result from local, independently provisioned state. */

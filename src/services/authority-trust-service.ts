@@ -129,7 +129,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     const verification = await this.verifyBundle();
     if (verification.status === "invalid") return { status: "invalid", reason: verification.reason };
     if (verification.status === "stale") return { status: "stale", reason: verification.reason };
-    const manifest = expected ? this.#findManifestForRoster(expected.roster) : this.#bundle.manifests[this.#bundle.manifests.length - 1];
+    const manifest = expected ? this.#findManifestForRoster(expected.roster, expected.authorizedAt) : this.#bundle.manifests[this.#bundle.manifests.length - 1];
     if (!manifest) return { status: "missing", reason: "The ticket-pinned authority roster is not in the authenticated trust bundle." };
     const signerId = expected?.signerId ?? manifest.payload.signer.signerId;
     const rosterSigner = manifest.payload.roster.signers.find((entry) => entry.signerId === signerId);
@@ -153,7 +153,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     const verification = await this.verifyBundle();
     if (verification.status === "invalid") return { status: "invalid", reason: verification.reason };
     if (verification.status === "stale") return { status: "stale", reason: verification.reason };
-    const manifest = expectedRoster ? this.#findManifestForRoster(expectedRoster) : this.#bundle.manifests[this.#bundle.manifests.length - 1];
+    const manifest = expectedRoster ? this.#findManifestForRoster(expectedRoster, authorization?.authorizedAt) : this.#bundle.manifests[this.#bundle.manifests.length - 1];
     if (!manifest) return { status: "missing", reason: "The ticket-pinned authenticated signer roster is unavailable." };
     const signer = manifest.payload.roster.signers.find((entry) => entry.signerId === signerId);
     if (!signer) return { status: "missing", reason: "Signer is not enrolled in the ticket-pinned authority roster." };
@@ -176,8 +176,15 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     return { status: "trusted", signer };
   }
 
-  #findManifestForRoster(expected: TicketTrustReference): SignedAuthorityManifest | undefined {
-    return this.#bundle.manifests.find((entry) => entry.payload.roster.version === expected.version && entry.payload.roster.digest.equals(expected.digest));
+  #findManifestForRoster(expected: TicketTrustReference, authorizedAt?: string): SignedAuthorityManifest | undefined {
+    const matches = this.#bundle.manifests.filter((entry) =>
+      entry.payload.roster.version === expected.version &&
+      entry.payload.roster.digest.equals(expected.digest) &&
+      (authorizedAt === undefined ||
+        (Date.parse(entry.payload.issuedAt) <= Date.parse(authorizedAt) &&
+         Date.parse(authorizedAt) < Date.parse(entry.payload.validUntil))),
+    );
+    return matches[matches.length - 1];
   }
   async resolveRoster(
     authorityId: import("../identity/ids.js").AuthorityId,
@@ -440,7 +447,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
           throw new Error("Authority context revisions are not a contiguous predecessor-linked chain for " + profileKey + ".");
         }
         const issuedAt = Date.parse(payload.issuedAt);
-        if (issuedAt < previousIssuedAt || issuedAt > nowMs + 300_000) throw new Error("Authority context update timestamps are not monotonic or are future-dated.");
+        if (issuedAt < previousIssuedAt || issuedAt > nowMs + this.#bundle.manifests[this.#bundle.manifests.length - 1]!.payload.policy.maxClockSkewMs) throw new Error("Authority context update timestamps are not monotonic or are future-dated.");
         const signer = signerAt(keyTimeline, issuedAt);
         if (!sameSignerIdentity(payload.signer, signer)) throw new Error("Authority context update was not signed by the active authority key at issue time.");
         const valid = await this.#signatureVerifier.verify({

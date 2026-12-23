@@ -781,6 +781,7 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
         keyId: ticket.signingPolicy.authorityKeyId,
         publicKeyFingerprint: authorityReference.keyFingerprint,
         roster: ticket.signingPolicy.roster,
+        authorizedAt: ticket.validity.issuedAt,
       });
     } catch (cause) {
       return indeterminate(
