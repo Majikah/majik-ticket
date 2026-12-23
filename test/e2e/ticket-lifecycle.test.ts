@@ -916,6 +916,114 @@ describe("MajikTicket lifecycle E2E", () => {
     expect(secondDevice.status).toBe("valid");
   });
 
+  it("applies a newer authenticated reschedule without mutating the ticket's signed event claims", async () => {
+    const reference: AuthorityContextReference = {
+      authorityId: AUTHORITY_ID,
+      profile: { id: "event-entry", version: 1 },
+      revision: 1,
+    };
+    const harness = await issueCompleteTicket({ authorityContext: reference });
+    const originalData = harness.ticket.toData();
+    const originalDigest = buildCanonicalTicketPayloadDigest(originalData);
+    const originalProfileData = originalData.profileData as {
+      readonly eventId: ReturnType<typeof parseEventId>;
+      readonly scheduleRevisionAtIssue: number;
+    };
+    const rescheduledValue = Object.freeze({
+      eventId: originalProfileData.eventId,
+      eventStatus: "rescheduled",
+      revision: 2,
+      startsAt: "2026-12-29T09:00:00.000Z",
+    });
+    let observedAuthorityContext: unknown;
+    const authorityContextResolver: AuthorityContextResolver = {
+      resolve: async (expected) => ({
+        status: "current",
+        snapshot: {
+          reference: { ...expected, revision: 2 },
+          freshness: "current",
+          issuedAt: "2026-12-21T12:00:00.000Z",
+          effectiveAt: "2026-12-21T12:00:00.000Z",
+          payload: { state: "active", value: rescheduledValue },
+        },
+      }),
+    };
+    const evaluator: TicketEligibilityEvaluator = {
+      evaluate: async (ticket, context): Promise<TicketAuthorizationResult> => {
+        observedAuthorityContext = context.authorityContext?.payload;
+        return {
+          status: "authorized",
+          ticketId: ticket.ticketId,
+          reasons: ["The authenticated rescheduled event context applies."],
+        };
+      },
+    };
+
+    const result = await createOfflineVerifier(harness, {
+      authorityContextResolver,
+      eligibilityEvaluator: evaluator,
+    }).verify(harness.ticket);
+
+    expect(result).toMatchObject({ status: "valid", eligible: true, contextFreshness: "current" });
+    expect(observedAuthorityContext).toEqual({ state: "active", value: rescheduledValue });
+    expect(harness.ticket.toData().profileData).toEqual(originalData.profileData);
+    const finalProfileData = harness.ticket.toData().profileData as typeof originalProfileData;
+    expect(finalProfileData.eventId).toBe(originalProfileData.eventId);
+    expect(finalProfileData.scheduleRevisionAtIssue).toBe(1);
+    expect(harness.ticket.authorityContext?.revision).toBe(1);
+    expect(buildCanonicalTicketPayloadDigest(harness.ticket.toData()).equals(originalDigest)).toBe(true);
+  });
+
+  it("does not let an updated schedule extend the ticket's original signed expiresAt", async () => {
+    const signedExpiry = EXPIRES_AT;
+    const reference: AuthorityContextReference = {
+      authorityId: AUTHORITY_ID,
+      profile: { id: "event-entry", version: 1 },
+      revision: 1,
+    };
+    const harness = await issueCompleteTicket({ authorityContext: reference });
+    const rescheduledValue = Object.freeze({
+      eventId: EVENT_A_ID,
+      eventStatus: "rescheduled",
+      revision: 2,
+      startsAt: "2027-01-02T09:00:00.000Z",
+    });
+    const authorityContextResolver: AuthorityContextResolver = {
+      resolve: async (expected) => ({
+        status: "current",
+        snapshot: {
+          reference: { ...expected, revision: 2 },
+          freshness: "current",
+          issuedAt: "2026-12-21T12:00:00.000Z",
+          effectiveAt: "2026-12-21T12:00:00.000Z",
+          payload: { state: "active", value: rescheduledValue },
+        },
+      }),
+    };
+    const evaluator: TicketEligibilityEvaluator = {
+      evaluate: async (ticket): Promise<TicketAuthorizationResult> => ({
+        status: "authorized",
+        ticketId: ticket.ticketId,
+        reasons: ["The rescheduled event is still subject to the signed ticket expiry."],
+      }),
+    };
+    const verifier = createOfflineVerifier(harness, {
+      authorityContextResolver,
+      eligibilityEvaluator: evaluator,
+    });
+
+    expect(rescheduledValue.startsAt > signedExpiry).toBe(true);
+    expect((await verifier.verify(harness.ticket)).status).toBe("valid");
+    expect(harness.ticket.validity.expiresAt).toBe(signedExpiry);
+
+    harness.setNow(signedExpiry);
+    expect(await verifier.verify(harness.ticket)).toMatchObject({
+      status: "expired",
+      eligible: false,
+    });
+    expect(harness.ticket.validity.expiresAt).toBe(signedExpiry);
+  });
+
   it("evaluates independently resolved authority context and application eligibility separately from crypto verification", async () => {
     const reference: AuthorityContextReference = {
       authorityId: AUTHORITY_ID,
@@ -1418,9 +1526,10 @@ describe("MajikTicket redemption boundary E2E", () => {
     });
   });
 
-  it("binds a replacement ticket to the exact predecessor digest and rejects predecessor substitution", async () => {
+  it("binds an immutable replacement ticket to the exact predecessor digest and rejects predecessor substitution", async () => {
     const previous = await issueCompleteTicket();
-    const previousDigest = buildCanonicalTicketPayloadDigest(previous.ticket.toData());
+    const previousSnapshot = previous.ticket.toData();
+    const previousDigest = buildCanonicalTicketPayloadDigest(previousSnapshot);
     const replacement = await issueCompleteTicket({
       supersedes: {
         ticketId: previous.ticket.ticketId,
@@ -1429,9 +1538,18 @@ describe("MajikTicket redemption boundary E2E", () => {
       },
     });
 
+    expect(replacement.ticket.ticketId).not.toBe(previous.ticket.ticketId);
     expect(replacement.ticket.supersedes?.ticketId).toBe(previous.ticket.ticketId);
     expect(replacement.ticket.supersedes?.documentDigest.equals(previousDigest)).toBe(true);
     expect(await createOfflineVerifier(replacement).verify(replacement.ticket)).toMatchObject({
+      status: "valid",
+      eligible: true,
+    });
+
+    // Issuing a replacement never mutates or invalidates the predecessor snapshot.
+    expect(previous.ticket.toData()).toEqual(previousSnapshot);
+    expect(buildCanonicalTicketPayloadDigest(previous.ticket.toData()).equals(previousDigest)).toBe(true);
+    expect(await createOfflineVerifier(previous).verify(previous.ticket)).toMatchObject({
       status: "valid",
       eligible: true,
     });
@@ -1445,6 +1563,19 @@ describe("MajikTicket redemption boundary E2E", () => {
     } as never, replacement.sdk.profiles);
 
     expect(await createOfflineVerifier(replacement).verify(substitutedPredecessor)).toMatchObject({
+      status: "invalid",
+      eligible: false,
+      reasonCode: MAJIK_TICKET_ERROR.INVALID_SIGNATURE,
+    });
+
+    const substitutedDigest = new FinalizedTicket({
+      ...replacement.ticket.toData(),
+      supersedes: {
+        ...replacement.ticket.supersedes!,
+        documentDigest: buildCanonicalTicketPayloadDigest(replacement.ticket.toData()),
+      },
+    } as never, replacement.sdk.profiles);
+    expect(await createOfflineVerifier(replacement).verify(substitutedDigest)).toMatchObject({
       status: "invalid",
       eligible: false,
       reasonCode: MAJIK_TICKET_ERROR.INVALID_SIGNATURE,
