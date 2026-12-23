@@ -494,7 +494,34 @@ The factory should offer unambiguous operations such as:
 
 The verifier must return a structured result and evaluate authority trust, mandatory signer roles, additional signer policy, exact algorithms, envelope seal, finalization attestation, holder policy, profile rules, validity, and cached status data.
 
-The redeemer additionally requires a durable redemption store. It atomically checks and consumes the allowed usage count and records a receipt. A stateless verifier must never claim that a ticket is unused merely because its signatures are valid.
+The redeemer additionally requires a durable redemption store and a configured local receipt signer. The store atomically resolves a prior redemption ID, checks the signed validity window for new uses, allocates the ordinal, enforces the usage allowance, and persists the signed receipt before reporting success. A stateless verifier must never claim that a ticket is unused merely because its signatures are valid.
+
+### 10.1 MJKTIX V1 redemption receipt
+
+A redemption receipt is a separate deterministic-CBOR object. It is not embedded into or appended to the immutable `.mjktix` ticket. The receipt outer map contains: key 0 `MJKTIX-REDEMPTION-RECEIPT`, key 1 version `1`, key 2 the payload map, and key 3 the Majik Signature V2 record encoded as CBOR bytes.
+
+The payload map uses the following fixed integer keys:
+
+| Key | Field | Meaning |
+|---:|---|---|
+| 0 | `schema` | `MJKTIX-REDEMPTION-RECEIPT` |
+| 1 | `version` | `1` |
+| 2 | `authorityId` | Ticket authority principal |
+| 3 | `ticketId` | Exact ticket UUIDv4 |
+| 4 | `ticketDigest` | Canonical SHA3-512 digest of the signed V1 ticket payload |
+| 5 | `redemptionId` | Stable UUIDv4 for this logical redemption attempt |
+| 6 | `verifierId` | Stable scanner / verifier identity |
+| 7 | `ordinal` | One-based ordinal allocated by the atomic store |
+| 8 | `redeemedAt` | Canonical UTC timestamp for the persisted attempt |
+| 9 | `usage` | Exact signed `single`, `limited`, or `unlimited` usage policy |
+| 10 | `signer` | Receipt signer's identity, key ID, Majik Key fingerprint, and sorted exact algorithm set |
+| 11 | `validity` | Exact signed `issuedAt`, optional `notBefore`, and `expiresAt` snapshot |
+
+The nested `ticketDigest` map uses text keys `alg` and `hash`; `hash` is a native CBOR byte string. The nested usage map uses key 0 for mode and key 1 for `maxRedemptions` only when mode is `limited`. The signer map uses keys 0–3 for `signerId`, `keyId`, `keyFingerprint`, and the sorted algorithm list. The validity map uses keys 0–2 for `issuedAt`, `notBefore` (or CBOR null), and `expiresAt`.
+
+The signature input is the UTF-8 domain separator `MajikTicket/MJKTIX/V1/redemption-receipt` followed by a zero byte and the deterministic-CBOR encoding of the payload map. The Majik Signature V2 record MUST use SHA3-512, content type `application/vnd.majikah.mjktix; purpose=ticket-redemption-receipt`, timestamp exactly equal to `redeemedAt`, no `validUntil`, and the exact algorithm set declared by the receipt signer.
+
+The receipt signer is the configured verifier / redemption operator, not a required ticket-authority countersignature. A valid receipt signature proves that the configured signer signed these claims; it does not independently prove that the scanner executed a correct verifier or that its local ledger was not rolled back. Consumers MUST authenticate receipt signers using independently provisioned trust. Receipt import MUST additionally bind the receipt's ticket digest, validity, and usage to the originating finalized ticket. An exact duplicate import is idempotent; conflicting content for the same redemption identity MUST be surfaced. Import order within one local ledger is sequential by ticket ordinal; cross-ledger reconciliation remains Phase 6.
 
 ## 11. Bounded input and parser hardening
 
@@ -512,7 +539,7 @@ Redemption state is external to the immutable ticket. A local ledger can coordin
 
 Revocation and cancellation require authenticated status records or lists. An offline verifier can only apply the status data it has received; it must expose freshness and cannot infer that the latest status is known.
 
-The exact status-record, receipt, and ledger synchronization formats are later-phase decisions.
+The V1 redemption receipt format and local file-ledger semantics are specified in §10.1. Authenticated status-record distribution, multi-ledger synchronization, and cross-ledger conflict resolution remain later-phase decisions.
 
 ## 13. Extensions and unknown fields
 

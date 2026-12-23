@@ -1,6 +1,7 @@
 import type { TicketId, VerifierId, RedemptionId } from "../identity/ids.js";
 import type { TicketDigest } from "../identity/digests.js";
 import type { MajikTicketErrorCode } from "../errors/errors.js";
+import type { TicketRedemptionReceipt } from "./redemption-receipt.js";
 
 /** Freshness of independently supplied authority context. */
 export type AuthorityContextFreshness =
@@ -97,6 +98,8 @@ export type RedemptionResult =
       readonly remainingUses: number | null;
       /** True when the store returned the original commit for an exact retry. */
       readonly replayed: boolean;
+      /** Signed and durably persisted receipt for this committed use. */
+      readonly receipt: TicketRedemptionReceipt;
     }
   | {
       readonly status: "duplicate" | "exhausted";

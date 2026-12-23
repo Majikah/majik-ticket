@@ -8,7 +8,7 @@ import type {
   VerifierId,
 } from "../identity/ids.js";
 import type { TicketDigest } from "../identity/digests.js";
-import type { TicketUsagePolicy } from "./validity.js";
+import type { TicketUsagePolicy, TicketValidity } from "./validity.js";
 import type { OpaqueSignatureArtifact } from "./proofs.js";
 
 /** Domain-separation identifier for the standalone redemption-receipt payload. */
@@ -41,6 +41,8 @@ export interface TicketRedemptionReceiptPayload {
   readonly ordinal: number;
   readonly redeemedAt: string;
   readonly usage: TicketUsagePolicy;
+  /** Exact signed ticket-validity snapshot for historical receipt validation. */
+  readonly validity: TicketValidity;
   readonly signer: TicketRedemptionReceiptSignerIdentity;
 }
 
@@ -49,3 +51,18 @@ export interface TicketRedemptionReceipt {
   readonly payload: TicketRedemptionReceiptPayload;
   readonly signature: OpaqueSignatureArtifact;
 }
+
+/** Independently stored high-water mark used to detect rollback after restore. */
+export interface RedemptionLedgerCheckpoint {
+  readonly schema: "MJKTIX-REDEMPTION-CHECKPOINT";
+  readonly version: 1;
+  readonly ledgerId: string;
+  readonly revision: number;
+  readonly headHash: string;
+}
+
+/** Result of importing one independently authenticated receipt. */
+export type RedemptionReceiptImportResult =
+  | { readonly status: "imported"; readonly redemptionId: RedemptionId; readonly ordinal: number }
+  | { readonly status: "already-present"; readonly redemptionId: RedemptionId; readonly ordinal: number }
+  | { readonly status: "conflict"; readonly redemptionId: RedemptionId; readonly reason: string };

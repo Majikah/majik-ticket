@@ -3,7 +3,9 @@ import { KeyId, MajikKey } from "@majikah/majik-key";
 import {
   MajikSignatureEnvelopeV2,
   MajikSignatureRecordV2,
+  bytesToBase64,
 } from "@majikah/majik-signature";
+import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { TicketHolderPolicy } from "../../src/domain/policy.js";
 import type { TicketSignerIdentity } from "../../src/domain/types.js";
 import type { TicketUsagePolicy } from "../../src/domain/validity.js";
@@ -28,12 +30,15 @@ import {
   type IdentifierProvider,
 } from "../../src/identity/ids.js";
 import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-provider.js";
+import { MajikKeyRedemptionReceiptSigner } from "../../src/adapters/majik-key-redemption-receipt-signer.js";
+import { MajikTicketRedemptionReceiptVerifier } from "../../src/services/redemption-receipt-verifier.js";
 import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
 import type { AuthoritySignerRosterSnapshot } from "../../src/ports/authority-manifest.js";
 import { createAuthoritySignerRosterDigest } from "../../src/ports/authority-manifest.js";
 import type { ClockProvider } from "../../src/ports/clock.js";
 import type {
   RedemptionConsumeRequest,
+  RedemptionReceiptFactory,
   RedemptionStore,
 } from "../../src/ports/redemption-store.js";
 import type { TrustResolver } from "../../src/ports/trust.js";
@@ -71,11 +76,14 @@ const ISSUER_KEY_ID = parseAuthorityKeyId("e2e-issuer-key");
 const STAFF_KEY_ID = parseAuthorityKeyId("e2e-staff-key");
 const HOLDER_SIGNER_ID = parseSignerId("e2e-holder-signer");
 const HOLDER_KEY_ID = parseAuthorityKeyId("e2e-holder-key");
+const RECEIPT_SIGNER_ID = parseSignerId("e2e-receipt-signer");
+const RECEIPT_KEY_ID = parseAuthorityKeyId("e2e-receipt-key");
 
 let authorityKey: MajikKey | undefined;
 let issuerKey: MajikKey | undefined;
 let staffKey: MajikKey | undefined;
 let holderKey: MajikKey | undefined;
+let receiptKey: MajikKey | undefined;
 
 beforeAll(async () => {
   const mnemonics = await Promise.all([
@@ -83,12 +91,14 @@ beforeAll(async () => {
     MajikKey.generateMnemonic(128, "en"),
     MajikKey.generateMnemonic(128, "en"),
     MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
   ]);
-  [authorityKey, issuerKey, staffKey, holderKey] = await Promise.all([
+  [authorityKey, issuerKey, staffKey, holderKey, receiptKey] = await Promise.all([
     MajikKey.create(mnemonics[0]!, PASSPHRASE, "MajikTicket E2E authority"),
     MajikKey.create(mnemonics[1]!, PASSPHRASE, "MajikTicket E2E issuer"),
     MajikKey.create(mnemonics[2]!, PASSPHRASE, "MajikTicket E2E staff"),
     MajikKey.create(mnemonics[3]!, PASSPHRASE, "MajikTicket E2E holder"),
+    MajikKey.create(mnemonics[4]!, PASSPHRASE, "MajikTicket E2E receipt signer"),
   ]);
 });
 
@@ -97,7 +107,30 @@ afterAll(() => {
   issuerKey?.lock();
   staffKey?.lock();
   holderKey?.lock();
+  receiptKey?.lock();
 });
+
+function createReceiptSigner(): MajikKeyRedemptionReceiptSigner {
+  return new MajikKeyRedemptionReceiptSigner({
+    key: receiptKey!,
+    identity: {
+      signerId: RECEIPT_SIGNER_ID,
+      keyId: RECEIPT_KEY_ID,
+      keyFingerprint: receiptKey!.fingerprint,
+      algorithms: REQUIRED_ALGORITHMS,
+    },
+  });
+}
+
+function expectedReceiptSigner(): ExpectedSignerV2 {
+  return {
+    signerId: receiptKey!.fingerprint,
+    keys: REQUIRED_ALGORITHMS.map((id) => ({
+      id,
+      publicKey: bytesToBase64(receiptKey!.getPublicKey(id)),
+    })),
+  };
+}
 
 interface LifecycleHarnessOptions {
   readonly staffMode?: "none" | "explicit";
@@ -799,9 +832,10 @@ describe("MajikTicket redemption boundary E2E", () => {
     });
     const requests: RedemptionConsumeRequest[] = [];
     const store: RedemptionStore = {
-      consume: vi.fn(async (request: RedemptionConsumeRequest) => {
+      consume: vi.fn(async (request: RedemptionConsumeRequest, createReceipt: RedemptionReceiptFactory) => {
         requests.push(request);
-        return { status: "redeemed", ordinal: 1, remainingUses: 2, replayed: false };
+        const receipt = await createReceipt({ ordinal: 1, remainingUses: 2 });
+        return { status: "redeemed", ordinal: 1, remainingUses: 2, replayed: false, receipt };
       }),
     };
     const identifiers: IdentifierProvider = {
@@ -809,7 +843,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       createTicketId: () => ticket.ticketId,
       createRedemptionId: () => parseRedemptionId("123e4567-e89b-42d3-a456-426614174003"),
     };
-    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers });
+    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers, receiptSigner: createReceiptSigner() });
     const sdk = new MajikTicket({ redeemer });
     const verification: ValidTicketVerificationResult = {
       status: "valid",
@@ -841,23 +875,43 @@ describe("MajikTicket redemption boundary E2E", () => {
     expect(requests[0]!.redeemedAt).toBe(INITIAL_NOW);
     expect(requests[0]!.checkedAt).toBe(INITIAL_NOW);
     expect(result).toMatchObject({ ordinal: 1, replayed: false });
+    if (result.status === "redeemed") {
+      expect(result.receipt.payload).toMatchObject({
+        schema: "MJKTIX-REDEMPTION-RECEIPT",
+        version: 1,
+        authorityId: ticket.authorityId,
+        ticketId: ticket.ticketId,
+        verifierId: "e2e-gate-scanner",
+        ordinal: 1,
+        redeemedAt: INITIAL_NOW,
+        usage: { mode: "limited", maxRedemptions: 3 },
+      });
+      expect(result.receipt.payload.ticketDigest.equals(buildCanonicalTicketPayloadDigest(ticket.toData()))).toBe(true);
+      const receiptVerifier = new MajikTicketRedemptionReceiptVerifier({
+        trustResolver: {
+          resolveSigner: async (identity) => identity.signerId === RECEIPT_SIGNER_ID
+            ? { identity, expected: expectedReceiptSigner() }
+            : undefined,
+        },
+      });
+      await expect(receiptVerifier.verify(result.receipt)).resolves.toMatchObject({
+        status: "valid",
+      });
+    }
   });
 
   it("does not reach the redemption store for expired or mismatched verification results", async () => {
     const { ticket, clock } = await issueCompleteTicket();
-    const consume = vi.fn(async (_request: RedemptionConsumeRequest) => ({
-      status: "redeemed" as const,
-      ordinal: 1,
-      remainingUses: 0,
-      replayed: false,
-    }));
+    const consume = vi.fn(async (_request: RedemptionConsumeRequest, _createReceipt: RedemptionReceiptFactory) => {
+      throw new Error("Store should not be reached for invalid verification.");
+    });
     const store: RedemptionStore = { consume };
     const identifiers: IdentifierProvider = {
       createEventId: () => parseEventId("123e4567-e89b-42d3-a456-426614174004"),
       createTicketId: () => ticket.ticketId,
       createRedemptionId: () => parseRedemptionId("123e4567-e89b-42d3-a456-426614174005"),
     };
-    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers });
+    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers, receiptSigner: createReceiptSigner() });
     const verifierId = parseVerifierId("e2e-gate-scanner");
     const expired: FailedTicketVerificationResult = {
       status: "expired",
@@ -900,7 +954,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       createTicketId: () => ticket.ticketId,
       createRedemptionId: () => parseRedemptionId("123e4567-e89b-42d3-a456-426614174007"),
     };
-    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers });
+    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers, receiptSigner: createReceiptSigner() });
     const verification: ValidTicketVerificationResult = {
       status: "valid",
       eligible: true,
@@ -932,7 +986,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       createTicketId: () => ticket.ticketId,
       createRedemptionId: () => parseRedemptionId("123e4567-e89b-42d3-a456-426614174009"),
     };
-    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers });
+    const redeemer = new MajikTicketRedeemer({ store, clock, identifiers, receiptSigner: createReceiptSigner() });
     const verification: ValidTicketVerificationResult = {
       status: "valid",
       eligible: true,

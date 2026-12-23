@@ -90,7 +90,7 @@ The verifier deliberately consumes trust assertions through adapters. The host m
 
 ### Redeemer
 
-Consumes a verified ticket through an injected durable redemption store. It must perform an atomic check-and-record operation for the ticket ID and usage allowance. It returns a receipt and remaining allowance. It must not claim that its local result is globally unique when disconnected scanners do not share state.
+Consumes a verified ticket through an injected `RedemptionStore` and required local `TicketRedemptionReceiptSigner`. The store resolves a prior redemption ID before time checks, serializes new admissions within its coordination scope, allocates the ordinal, invokes receipt signing, and commits the ledger record plus signed receipt before returning success. `FileRedemptionStore` is the Node.js reference adapter: a canonical JSON snapshot with SHA3-512 record chaining, same-host lock file, and atomic replacement writes. It must not claim global uniqueness when disconnected scanners do not share state.
 
 ### Ticket-profile registry
 
@@ -106,7 +106,8 @@ Reads only the version discriminator fields needed for safe dispatch, bounds the
 - **Majik Signature adapter:** owns V2 signature records, exact multi-algorithm signing/verification, envelope policy, seal, and MajikHash primitives. The coordinator uses signed purpose markers and V2 envelope operations; it never reimplements the cryptographic formats (PR #20).
 - **Trust adapter:** local authority trust anchors, authority manifests / roster snapshots, delegation, and cached status data.
 - **Authority-context resolver:** supplies authenticated, versioned profile context (for example, the latest event schedule amendment) and reports freshness / completeness. MajikEvent implements the event-specific resolver.
-- **Storage adapter:** atomic redemption store, receipt storage, and optional ledger export / synchronization.
+- **Storage adapter:** `FileRedemptionStore` provides same-host durable atomic redemption, receipt persistence, export/import, hash-chain validation, and checkpointed restore. Other runtimes should provide a transactional `RedemptionStore`; Phase 6 owns multi-ledger synchronization and conflict resolution.
+- **Receipt signer / verifier:** `MajikKeyRedemptionReceiptSigner` signs a purpose-separated canonical receipt payload through Majik Signature V2; `MajikTicketRedemptionReceiptVerifier` checks the receipt signature against independently configured signer trust.
 - **Clock adapter:** current-time source and explicit skew configuration.
 
 ### Identifier and digest handling
@@ -141,7 +142,7 @@ The time check uses an injected clock. Clock-skew tolerance defaults to zero and
 
 Offline redemption adds state. A local store can prevent duplicate use on that device or among scanners sharing that store. Independent disconnected stores cannot coordinate a global count. The API and CLI must report the coordination scope and avoid implying otherwise.
 
-Optional synchronization can exchange authority manifests, status records, authority-context amendments, redemption receipts, and ledger deltas. It is an adapter layered above the core and must define conflict handling, receipt deduplication, rollback protection, and stale-state behavior.
+Optional synchronization can exchange authority manifests, status records, authority-context amendments, redemption receipts, and ledger deltas. It remains a Phase 6 adapter layered above the core and must define conflict handling, receipt deduplication, authenticated quota allocation, rollback protection, and stale-state behavior. The reference file adapter does not coordinate multiple hosts.
 
 ## 8. Authority-context updates and event rescheduling
 
