@@ -26,7 +26,8 @@ This document maps the existing regression suites to their lifecycle and securit
 - `test/e2e/ticket-lifecycle.test.ts` covers the main issuance, finalization, consumer verification, and redemption lifecycle.
 - `test/e2e/ticket-isolation.test.ts` covers independent organizer trust domains, scanner event context, cross-ticket payload/proof substitution, expiry tampering, holder binding, and bearer-copy limits.
 - `test/cli/create-cli.test.ts` covers CLI service delegation, unverified inspection, verify/redeem separation, safe key-reference validation, redemption gating, unavailable multi-step operations, and machine-readable outcomes.
-- `test/services/metadata-refresh.test.ts` covers explicit refresh success, authenticated origin checks, redirect revalidation, loops/limits, timeout/cancellation, strict JSON, response-size/content-type checks, schema rejection, and original-snapshot fallback. It tests the service boundary with injected providers; it does not prove network-level DNS/IP pinning or socket behavior.
+- `test/services/metadata-refresh.test.ts` covers explicit refresh success, authority-scoped origin checks, redirect revalidation, loops/limits, timeout/cancellation, strict JSON, response-size/content-type checks, reserved claim-key rejection, schema rejection, and original-snapshot fallback.
+- `test/node/metadata-refresh-provider.test.ts` covers public-IP classification, mixed DNS answer rejection, the pinned lookup callback, fixed GET request options, peer-address mismatch, manual redirects, compression rejection, and response-size bounds. These tests mock the network stack; live DNS/TLS/socket integration remains a separate gate.
 - Focused unit/service suites cover authority records, codecs, provider/resolver behavior, local redemption storage, receipt reconciliation, validation, and parser limits.
 
 The two Phase 7 security PRs (#27 and #28) intentionally added overlapping adversarial coverage through the lifecycle and dedicated isolation suites. Keep the scenarios complementary: add new cases to the most appropriate existing suite rather than creating another parallel suite for the same behavior.
@@ -38,7 +39,7 @@ The two Phase 7 security PRs (#27 and #28) intentionally added overlapping adver
 3. **Global offline single-use:** disconnected scanners with separate ledgers cannot coordinate a global count.
 4. **Deployment trust:** tests use generated fixtures; production deployments must provision and protect roots, checkpoints, clocks, resolver stores, operator keys, and transport.
 5. **Application semantics:** MajikTicket signs generic profile claims; a host evaluator must interpret gate, route, venue, queue, and event context correctly.
-6. **Operational integrations:** the initial CLI operations and opt-in metadata-refresh service are implemented. Production host providers and a network transport that validates/pins public DNS/IP destinations, validates peers, enforces streaming limits, and controls proxies remain deployment-owned Phase 7 work.
+6. **Operational integrations:** the initial CLI operations, opt-in metadata-refresh service, and bundled Node pinned HTTPS provider are implemented. Live network/DNS/TLS/rebinding integration tests and non-Node custom providers remain Phase 7 deployment/release work.
 
 ## Running the suites
 
