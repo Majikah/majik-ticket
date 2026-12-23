@@ -145,6 +145,7 @@ describe("MajikTicket metadata refresh service", () => {
     expect(h.provider.fetchOne).toHaveBeenCalledWith(
       new URL(REFRESH_URL),
       expect.objectContaining({
+        method: "GET",
         redirect: "manual",
         maxResponseBytes: 65_536,
         timeoutMs: 5_000,
@@ -281,6 +282,39 @@ describe("MajikTicket metadata refresh service", () => {
       reason: "invalid-metadata",
     });
     expect(invalidMetadata.document.metadata).toEqual(cachedMetadata());
+  });
+
+  it("keeps claim-like response fields inside display metadata instead of replacing ticket claims", async () => {
+    const h = createHarness({
+      fetchOne: async () => jsonResponse({
+        name: "Updated Event",
+        startsAt: STARTS_AT,
+        ticketId: "spoofed-ticket-id",
+        authorityId: "attacker-authority",
+        validity: { issuedAt: STARTS_AT, expiresAt: "2035-01-01T00:00:00.000Z" },
+        usage: { mode: "unlimited" },
+        profileData: { eventId: "spoofed-event-id" },
+        status: "active",
+        revoked: false,
+      }),
+    });
+    const original = h.document;
+    const result = await h.service.refresh(original);
+
+    expect(result.status).toBe("updated");
+    if (result.status !== "updated") return;
+    expect(result.document.metadata).toMatchObject({
+      ticketId: "spoofed-ticket-id",
+      authorityId: "attacker-authority",
+      status: "active",
+    });
+    expect(result.document.ticketId).toBe(original.ticketId);
+    expect(result.document.authorityId).toBe(original.authorityId);
+    expect(result.document.validity).toEqual(original.validity);
+    expect(result.document.usage).toEqual(original.usage);
+    expect(result.document.profileData).toEqual(original.profileData);
+    expect(result.document.signingPolicy).toEqual(original.signingPolicy);
+    expect(result.document.proofs).toBe(original.proofs);
   });
 
   it("does not allow refreshed metadata to replace the endpoint hint", async () => {
