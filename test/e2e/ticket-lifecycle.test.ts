@@ -932,8 +932,9 @@ describe("MajikTicket lifecycle E2E", () => {
     const rescheduledValue = Object.freeze({
       eventId: originalProfileData.eventId,
       eventStatus: "rescheduled",
-      revision: 2,
-      startsAt: "2026-12-29T09:00:00.000Z",
+      scheduleRevision: 2,
+      scheduledStart: "2026-12-29T09:00:00.000Z",
+      scheduledEnd: "2026-12-29T11:00:00.000Z",
     });
     let observedAuthorityContext: unknown;
     const authorityContextResolver: AuthorityContextResolver = {
@@ -950,7 +951,7 @@ describe("MajikTicket lifecycle E2E", () => {
     };
     const evaluator: TicketEligibilityEvaluator = {
       evaluate: async (ticket, context): Promise<TicketAuthorizationResult> => {
-        observedAuthorityContext = context.authorityContext?.payload;
+        observedAuthorityContext = context.authorityContext;
         return {
           status: "authorized",
           ticketId: ticket.ticketId,
@@ -965,7 +966,19 @@ describe("MajikTicket lifecycle E2E", () => {
     }).verify(harness.ticket);
 
     expect(result).toMatchObject({ status: "valid", eligible: true, contextFreshness: "current" });
-    expect(observedAuthorityContext).toEqual({ state: "active", value: rescheduledValue });
+    expect(observedAuthorityContext).toMatchObject({
+      reference: { revision: 2 },
+      payload: {
+        state: "active",
+        value: {
+          eventStatus: "rescheduled",
+          scheduleRevision: 2,
+          scheduledStart: "2026-12-29T09:00:00.000Z",
+          scheduledEnd: "2026-12-29T11:00:00.000Z",
+        },
+      },
+    });
+    expect(harness.ticket.toData()).toEqual(originalData);
     expect(harness.ticket.toData().profileData).toEqual(originalData.profileData);
     const finalProfileData = harness.ticket.toData().profileData as typeof originalProfileData;
     expect(finalProfileData.eventId).toBe(originalProfileData.eventId);
