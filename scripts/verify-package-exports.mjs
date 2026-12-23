@@ -58,6 +58,11 @@ for (const [subpath, entry] of Object.entries(packageJson.exports)) {
 
 for (const target of importedTargets) await import(pathToFileURL(target).href);
 
+for (const subpath of expectedExports) {
+  const specifier = subpath === "." ? packageJson.name : `${packageJson.name}${subpath.slice(1)}`;
+  await import(specifier);
+}
+
 if (!packageJson.bin?.mjktix || !packageJson.bin?.["majik-ticket"]) {
   throw new Error("Both mjktix and majik-ticket executable names must be registered.");
 }
