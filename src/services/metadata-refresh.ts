@@ -100,7 +100,9 @@ const FORBIDDEN_METADATA_RESPONSE_KEYS = new Set([
   "format", "protocolVersion", "ticketId", "authorityId", "issuerId",
   "profile", "profileData", "validity", "usage", "signingPolicy",
   "holderPolicy", "extensions", "proofs", "trustState", "eligible",
-  "eligibility", "revoked", "redemption", "verificationStatus",
+  "eligibility", "revoked", "redemption", "verificationStatus", "status",
+  "eventId", "eventState", "scheduleRevisionAtIssue", "issuedAt",
+  "expiresAt", "notBefore", "validUntil", "signerId", "holderId",
 ]);
 
 class MetadataRefreshFailure extends Error {
@@ -309,7 +311,7 @@ export class MajikTicketMetadataRefreshService {
             fail("redirect-invalid");
           }
           const normalized = parseHttpsUrl(nextUrl.href);
-          if (!normalized) fail("redirect-invalid");
+          if (!normalized || normalized.search.length > 0) fail("redirect-invalid");
           currentUrl = normalized;
           redirectsFollowed += 1;
           continue;
