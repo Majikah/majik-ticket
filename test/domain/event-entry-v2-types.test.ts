@@ -39,6 +39,7 @@ function inferEventEntryVersionOne(
 
 describe("event-entry@1 TypeScript contract", () => {
   it("keeps legacy and explicit entitlement claims under one profile version", () => {
+    expectTypeOf<EventInput["profile"]["version"]>().toEqualTypeOf<1>();
     expectTypeOf<EventInput["profileData"]>().toEqualTypeOf<EventTicketProfileData>();
     expectTypeOf<EntitledEventInput["profileData"]>().toEqualTypeOf<EventTicketEntitlementProfileData>();
     expectTypeOf(createLegacyEventDraft).returns.toEqualTypeOf<MajikTicketDraft<"event-entry", never>>();
