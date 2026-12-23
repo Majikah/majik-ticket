@@ -7,7 +7,6 @@ import {
   resolveSignatureAlgorithms,
   bytesToBase64,
 } from "@majikah/majik-signature";
-import type { MultiSigEnvelopeV2JSON } from "@majikah/majik-signature";
 import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { KeyId } from "@majikah/majik-key";
 import type { AuthorityKeyFingerprint } from "../identity/digests.js";
@@ -764,7 +763,7 @@ export class MajikTicketIssuanceCoordinator implements TicketIssuerPort {
     }
     let envelope: MajikSignatureEnvelopeV2;
     try {
-      envelope = MajikSignatureEnvelopeV2.fromJSON(input.signatureEnvelope as unknown as MultiSigEnvelopeV2JSON);
+      envelope = MajikSignatureEnvelopeV2.fromJSON(input.signatureEnvelope);
     } catch (cause) {
       throw new MajikTicketValidationError(
         "Issuance session contains an invalid Majik Signature V2 envelope.",
