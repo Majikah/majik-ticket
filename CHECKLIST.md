@@ -176,6 +176,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Document the versioned machine-readable JSON envelope and stable exit codes 0–3.
 - [x] Add a package export/runtime smoke check for built entry points, declared Node engine floor, binary aliases, and executable shebang; run it as part of `prepublishOnly`.
 - [ ] Configure and validate a production host provider module for each deployment, including authenticated trust, event/presenter context, local key handles, receipt signer, durable store, and scanner identity. This is deployment-specific and cannot be completed by the generic SDK.
+- [ ] Add a host-owned anti-clone/replay policy for copied issuance-session checkpoints and verify that duplicate finalization attempts cannot silently overwrite or fork one ticket ID.
 - [x] Implement persistent multi-step pending issuance for `cosign`/`finalize` using public-evidence-only session export/restore, fresh authority/roster resolution, per-record cryptographic re-verification, exclusive session locks, and atomic replacement (`src/services/issuance-coordinator.ts`; `test/services/issuance-coordinator.test.ts`; `test/cli/create-cli.test.ts`).
 - [x] Implement local redemption-ledger diagnostics and snapshot export using the integrity-checked `FileRedemptionStore` API (`src/cli/create-cli.ts`).
 - [x] Implement structural authority-trust bundle inspection with an explicit `trustState: unverified` result (`src/cli/create-cli.ts`).
