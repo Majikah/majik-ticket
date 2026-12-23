@@ -1,6 +1,6 @@
 # MajikTicket API Reference — V1 Issuance, Verification, Redemption, and Phase 6 Authority Trust
 
-**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 security regression coverage was merged in PRs #27–#28, the initial SDK-backed CLI workflows in PR #30, and the explicit metadata-refresh service plus Node-only pinned HTTPS GET provider in PR #31. The public API exports `MajikTicketMetadataRefreshService`; `majik-ticket/node` exports `NodeMetadataRefreshProvider`, which uses DNS validation/pinning, TLS peer checks, no environment proxy, and bounded streaming. Live-network/DNS-rebinding integration tests, deployment-owned host configuration, persistent multi-step issuance, and ledger/trust CLI workflows remain open.
+**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 security regression coverage was merged in PRs #27–#28, the initial SDK-backed CLI workflows in PR #30, and the explicit metadata-refresh service plus Node-only pinned HTTPS GET provider in PR #31. The consolidated Phase 7 work on this branch adds JSON-safe resumable issuance sessions with trust re-resolution and record re-verification, operational CLI `issue`/`cosign`/`finalize`, local ledger diagnostics/export, and structural (explicitly unverified) authority-bundle inspection. Remaining gates include live-network/DNS-rebinding tests, production provider configuration, trust import/checkpoint policy, broader fuzzing, and release validation.
 
 ## Public entry point
 
@@ -179,6 +179,28 @@ For custom profile types, construct the redeemer with the same `TicketProfileReg
 - `EventTicket`, `QueueTicket`, `BoardingPass`, `ReservationTicket`, `ClaimTicket`, and `AccessPass` are typed views of the same document model.
 - `TicketProfileRegistry` validates known built-in and application-defined profile / version pairs.
 
+## Multi-party issuance sessions
+
+The issuer exposes a portable checkpoint API for workflows that require a signer who is not available during the initial invocation:
+
+```ts
+const pending = await sdk.issuer.issue(draft);
+const session = sdk.issuer.exportPending(pending);
+
+// Store the JSON-safe session using an application-owned protected file/database.
+// Do not serialize the in-memory PendingTicket handle itself.
+
+const restored = await sdk.issuer.restorePending(session);
+const withStaff = await sdk.issuer.collectSignature(restored, staffSignerId);
+const complete = await sdk.issuer.finalize(withStaff);
+```
+
+`TicketIssuanceSession` is a versioned public-evidence checkpoint, not a serialized `PendingTicket`. It contains the frozen draft, the original issuance timestamp, the unsealed Majik Signature V2 envelope with signatures already collected, and the signer-proof references. It never contains MajikKey objects, private-key bytes, seeds, mnemonics, passphrases, or provider handles. Treat the file as sensitive ticket/transaction data because it includes the ticket claims and public proof artifacts.
+
+`restorePending()` treats every session field as untrusted. It validates the schema and draft, reconstructs the original issue-time transcript, re-resolves the authority and roster from the configured trust resolvers, checks each signer ID/key ID/fingerprint/role/purpose/algorithm tuple against the currently authenticated signer identity, and cryptographically verifies every stored signature record before returning a new one-use pending handle. A signer or authority change, invalid proof, tampered reference, unsupported schema, expired ticket, or missing trust prevents restoration or continuation. The session remains unsealed until finalization, when the coordinator revalidates authorization and all proofs again.
+
+The CLI provides `issue --pending-file`, `cosign`, and `finalize` using this API. Its Node filesystem adapter uses owner-only session files, exclusive output creation, a same-host lock, and atomic replacement. These controls are for one local filesystem host, not a distributed lock service. See [CLI guide](CLI.md) for command syntax and stale-lock handling.
+
 ## Errors and CLI
 
-`MajikTicketError` exposes stable library error codes. The package registers `mjktix` and the `majik-ticket` alias to the same executable. The implemented CLI workflows delegate to `MajikTicket.createDraft()`, `issuer`, `verifier`, `serialize()`, and `redeemer`; deployment providers supply key handles and authenticated verification context. Multi-step persistent `cosign`/`finalize`, ledger/trust operational commands, and deployment provider validation remain outstanding. The CLI emits the versioned `MJKTIX-CLI-RESULT` JSON envelope and stable exit codes 0–3. See [CLI guide](CLI.md).
+`MajikTicketError` exposes stable library error codes. The package registers `mjktix` and the `majik-ticket` alias to the same executable. Implemented CLI operations delegate to the public `MajikTicket` facade and services, including draft validation, resumable issuance, inspection, verification, redemption, ledger inspection/export, and structural authority-bundle inspection. Structural trust inspection always reports `trustState: "unverified"`; root authentication and monotonic checkpoint advancement remain deployment-owned. The CLI emits the versioned `MJKTIX-CLI-RESULT` JSON envelope and stable exit codes 0–3. See [CLI guide](CLI.md).
