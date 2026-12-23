@@ -296,6 +296,16 @@ describe("MajikTicket metadata refresh service", () => {
     expect(result.document).toBe(h.document);
   });
 
+  it("returns within the overall deadline when the provider never settles", async () => {
+    const h = createHarness({
+      fetchOne: async () => new Promise<MetadataRefreshHttpResponse>(() => undefined),
+      timeoutMs: 5,
+    });
+    const result = await h.service.refresh(h.document);
+    expect(result).toMatchObject({ status: "unchanged", reason: "timeout" });
+    expect(result.document).toBe(h.document);
+  });
+
   it("returns the original document when the provider fails or the caller aborts", async () => {
     const providerFailure = createHarness({
       fetchOne: async () => { throw new Error("transport failure"); },
