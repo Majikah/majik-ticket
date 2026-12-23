@@ -82,7 +82,7 @@ const manifest: SignedAuthorityManifest = {
       signerId: issuerSigner.signerId,
       scopes: ["ticket.issue"],
       notBefore: "2026-12-01T00:00:00.000Z",
-      expiresAt: "2027-01-01T00:00:00.000Z",
+      expiresAt: "2026-12-15T00:00:00.000Z",
     }],
     metadataOrigins: ["https://authority.example.org"],
     policy: {

@@ -685,7 +685,7 @@ function contextPayloadFromCbor(input: unknown): AuthorityContextUpdatePayload {
     schema: requireText(value.get(0), "context.schema", 64) as AuthorityContextUpdatePayload["schema"],
     version: requireInteger(value.get(1), "context.version") as AuthorityContextUpdatePayload["version"],
     authorityId: parseAuthorityId(value.get(2)),
-    profile: Object.freeze({ id: requireText(value.get(3), "context.profile.id", 128), version: profileVersion }),
+    profile: Object.freeze({ id: requireText(value.get(3), "context.profile.id", 128) as AuthorityContextUpdatePayload["profile"]["id"], version: profileVersion }),
     revision: requireInteger(value.get(5), "context.revision"),
     ...(previousDigest ? { previousDigest } : {}),
     issuedAt: requireText(value.get(7), "context.issuedAt", 32),

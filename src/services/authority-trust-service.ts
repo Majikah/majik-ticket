@@ -392,7 +392,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
   async #verifyStatusChain(keyTimeline: readonly AuthorityKeyTimelineEntry[], nowMs: number): Promise<void> {
     let previousDigest: TicketDigest | undefined;
     let previousIssuedAt = -Infinity;
-    let previousRevocations = new Map<string, { readonly revokedAt: string; readonly reason?: string }>();
+    let previousRevocations = new Map<TicketId, { readonly revokedAt: string; readonly reason?: string }>();
     for (let index = 0; index < this.#bundle.statusUpdates.length; index += 1) {
       const update = this.#bundle.statusUpdates[index]!;
       const payload = update.payload;
