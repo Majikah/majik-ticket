@@ -312,6 +312,16 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     return verification.manifest.metadataOrigins.includes(url.origin);
   }
 
+  /**
+   * Check an origin only for the authority identity pinned by this service's
+   * out-of-band trust anchor. A ticket from another authority cannot borrow
+   * this bundle's metadata-origin allowlist.
+   */
+  async isMetadataOriginTrustedForAuthority(authorityId: string, input: string | URL): Promise<boolean> {
+    if (authorityId !== this.#anchor.authorityId) return false;
+    return this.isMetadataOriginTrusted(input);
+  }
+
   async getCheckpoint(): Promise<AuthorityManifestCheckpoint> {
     const verification = await this.verifyBundle();
     if (verification.status !== "authenticated") throw new TicketTrustError(
