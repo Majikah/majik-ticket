@@ -660,16 +660,18 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
         // Read first so an inspection never creates a new empty ledger.
         await readBytes(path);
         const store = new FileRedemptionStore({ filePath: path });
-        const [checkpoint, receipts] = await Promise.all([
-          store.getCheckpoint(),
-          store.listReceipts(),
-        ]);
+        const snapshot = asRecord(parseStrictJsonText(
+          new TextDecoder("utf-8", { fatal: true }).decode(await store.exportSnapshot()),
+        ));
+        if (!Array.isArray(snapshot.records)) {
+          throw new TypeError("The exported redemption ledger snapshot has no records array.");
+        }
         emit("success", "ledger.inspect", {
           schema: "MJKTIX-REDEMPTION-LEDGER",
-          ledgerId: checkpoint.ledgerId,
-          revision: checkpoint.revision,
-          headHash: checkpoint.headHash,
-          receiptCount: receipts.length,
+          ledgerId: snapshot.ledgerId,
+          revision: snapshot.revision,
+          headHash: snapshot.headHash,
+          receiptCount: snapshot.records.length,
           trustState: "local-integrity-checked",
           coordinationScope: "same-host-local-file",
           notice: "The hash chain and stored receipts were parsed locally. This does not prove the external backup checkpoint is current or that disconnected ledgers are globally coordinated.",
