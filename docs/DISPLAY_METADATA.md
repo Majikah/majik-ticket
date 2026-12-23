@@ -1,6 +1,6 @@
 # Display Metadata and EventMetadata
 
-**Status:** Typed display metadata, validation, JSON/CBOR serialization, and immutable metadata replacement are delivered through PRs #14–#16. The opt-in `MajikTicketMetadataRefreshService` and its trust/fallback contract are implemented in this Phase 7 batch. A production transport that enforces DNS/IP validation, connection pinning, peer validation, and streamed response limits remains deployment/provider work. For the exact V1 byte/text mappings and parser limits, see [V1 display metadata encoding](V1_DISPLAY_METADATA.md).
+**Status:** Typed display metadata, validation, JSON/CBOR serialization, immutable replacement, the opt-in refresh service, and a Node-only pinned HTTPS GET provider are implemented in this Phase 7 batch. Live-network integration and DNS-rebinding tests remain release gates. For the exact V1 byte/text mappings and parser limits, see [V1 display metadata encoding](V1_DISPLAY_METADATA.md).
 
 ## Implementation status
 
@@ -10,7 +10,8 @@
 - Trusted refresh origins are configured through authenticated authority manifests (Phase 6). The `metadataRefreshUrl` embedded in an individual ticket remains an unsigned hint.
 - `MajikTicketMetadataRefreshService` provides an explicit SDK refresh operation using an injected single-hop provider and an independently authenticated origin resolver scoped to the ticket's exact `authorityId`. Parsing, serialization, verification, and redemption never fetch metadata implicitly.
 - The SDK validates each redirect as a separate HTTPS origin, applies an overall deadline and response-byte ceiling, parses strict JSON, validates replacement metadata through `withMetadata()`, and returns the original document unchanged on failure.
-- The injected provider remains security-critical: it must reject non-public DNS/IP destinations, pin the connection to validated addresses, verify the connected peer while preserving TLS hostname checks, avoid unsafe proxy routing, enforce timeout and streaming byte limits, and never follow redirects automatically. No general-purpose network adapter is provided by this batch.
+- The Node-only `NodeMetadataRefreshProvider` is exported from `majik-ticket/node`. It is a fixed, bodyless GET-only transport: HTTPS port 443, no URL query/credentials/fragments, all DNS answers checked, non-public answers rejected, selected address pinned into the socket lookup, connected peer rechecked after TLS, certificate hostname validation enabled, environment proxies disabled, redirects surfaced manually, compression refused, and response bytes streamed under the 64 KiB ceiling.
+- Other runtimes may inject their own provider, but that adapter is trusted application code. The service cannot stop an intentionally malicious custom provider from ignoring the interface; equivalent network protections must be implemented and reviewed before use.
 
 ## 1. Purpose and security boundary
 
@@ -152,19 +153,20 @@ Do not allow SVG or arbitrary active content as embedded images. Validate the me
 The refresh operation is opt-in and separate from parsing, verification, and redemption. It should use an injected provider and:
 
 1. Resolve the permitted origin from independently trusted configuration for the exact authority ID on the ticket. A trust bundle for another authority must never authorize the refresh.
-2. Require HTTPS by default.
-3. Revalidate every redirect against the ticket authority's authenticated origin list. The injected network provider must also reject loopback, private, link-local, multicast, and other reserved destinations after DNS resolution.
-4. Apply request timeouts, response-byte limits, content-type checks, and strict metadata-schema validation.
-5. Reject attempts to update signed claims or security decisions through the metadata response.
-6. Preserve the locally stored metadata when the endpoint is absent, unreachable, untrusted, malformed, or over limit.
+2. Use a dedicated metadata-only origin whose paths are safe and read-only. The authority manifest currently authenticates origins, not path prefixes, so do not allowlist a general-purpose origin that also serves administrative endpoints.
+3. Require HTTPS on port 443, without credentials, fragments, or query strings.
+4. Revalidate every redirect against the ticket authority's authenticated origin list. The network provider must also reject loopback, private, link-local, multicast, and other reserved destinations after DNS resolution.
+5. Apply request timeouts, response-byte limits, content-type checks, and strict metadata-schema validation.
+6. Reject attempts to update signed claims or security decisions through the metadata response.
+7. Preserve the locally stored metadata when the endpoint is absent, unreachable, untrusted, malformed, or over limit.
 
 A successful refresh still yields display metadata, not a signed event amendment. Schedule, cancellation, revocation, admission, and expiry changes must continue to use their authenticated authority mechanisms.
 
 ## 7. Refresh integration boundary
 
-Refresh is an explicit caller action through `MajikTicketMetadataRefreshService`; it is not called by parsing, serialization, verification, or redemption. For the initial URL and every redirect, the service calls the injected trust resolver with the ticket's `authorityId` and the candidate URL. It requires HTTPS, applies an overall deadline and response-byte ceiling, checks JSON content type, and validates the returned metadata schema. A failed or rejected refresh returns the exact original document snapshot.
+Refresh is an explicit caller action through `MajikTicketMetadataRefreshService`; it is not called by parsing, serialization, verification, or redemption. For the initial URL and every redirect, the service calls the injected trust resolver with the ticket's `authorityId` and the candidate URL. It requires HTTPS on port 443, no URL query strings, an overall deadline and response-byte ceiling, JSON content type, and validated metadata schema. A failed or rejected refresh returns the exact original document snapshot.
 
-The provider is part of the trusted computing base. It must resolve every DNS answer immediately before connecting, reject loopback/private/link-local/multicast/reserved destinations, pin the socket to a validated public address, verify the connected peer, preserve TLS hostname validation, avoid untrusted proxies, enforce the timeout and response-byte limit while streaming, and return redirects without following them. A provider that cannot meet these requirements must not be used with untrusted ticket metadata.
+The Node `NodeMetadataRefreshProvider` implements those network controls for Node.js. It does not use the global proxy agent, and it uses a dedicated Agent with an empty proxy environment. Custom providers for other runtimes remain trusted computing-base code and must implement the same controls. Because the authority manifest only allowlists origins, the allowlisted host must be dedicated to safe read-only metadata; path-level authorization is not currently represented in the manifest schema.
 
 Refresh results are display data only. The service creates a new immutable document through `withMetadata()`; it does not replace the document's authority, profile claims, validity, usage, signer policy, proof bundle, revocation, authority context, eligibility, or redemption state.
 
@@ -180,4 +182,5 @@ Refresh results are display data only. The service creates a new immutable docum
 - [x] Metadata-only replacement leaves canonical payload bytes, payload digest, document digest, signature envelope bytes, and finalization-attestation bytes unchanged (PR #16).
 - [x] Metadata refresh is never implicit and is not trusted by the parser/serializer path.
 - [x] The explicit refresh service rejects untrusted origins, untrusted/insecure redirects, loops, excessive redirects, oversized returned bodies, invalid content types, invalid UTF-8, duplicate JSON keys, and invalid metadata; failures preserve the original local snapshot (Phase 7 unit tests).
-- [ ] The concrete network provider proves DNS/IP destination filtering, connection pinning, peer validation, proxy behavior, and streaming response limits against loopback, private, link-local, multicast, and reserved addresses (Phase 7 provider integration).
+- [x] Unit coverage rejects private/reserved IPv4/IPv6, mixed public/private DNS answers, peer mismatch, unsafe schemes/ports/credentials/fragments/queries, compressed responses, excessive content length, and redirect following (Phase 7 Node provider tests).
+- [ ] Live HTTPS integration tests prove DNS pinning, TLS hostname/certificate validation, peer validation, disabled environment proxies, DNS-rebinding resistance, cancellation, and streaming limits against a local test server and hostile endpoints.
