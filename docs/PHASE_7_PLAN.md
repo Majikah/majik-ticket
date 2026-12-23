@@ -1,6 +1,6 @@
 # Phase 7 — CLI, Integrations, and Adversarial Hardening
 
-**Status:** In progress. Batch 1 security-boundary tests were merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in [PR #30](https://github.com/Majikah/majik-ticket/pull/30). The explicit metadata-refresh service and Node-only pinned HTTPS GET transport were merged in [PR #31](https://github.com/Majikah/majik-ticket/pull/31). The consolidated Phase 7 implementation adds resumable multi-party issuance sessions, operational `cosign`/`finalize`, built-in ledger inspection/export, structural trust-bundle inspection, all-profile lifecycle round-trips, a bounded malformed-CBOR mutation corpus, signer/algorithm/attestation/clock adversarial tests, and signed replacement-ticket predecessor linkage. Live DNS/TLS/rebinding integration, production provider configuration, authority-trust import/export against independent roots/checkpoints, broader fuzzing, and release validation remain open.
+**Status:** In progress. Batch 1 security-boundary tests were merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in [PR #30](https://github.com/Majikah/majik-ticket/pull/30). The explicit metadata-refresh service and Node-only pinned HTTPS GET transport were merged in [PR #31](https://github.com/Majikah/majik-ticket/pull/31). The consolidated Phase 7 implementation adds resumable multi-party issuance sessions, operational `cosign`/`finalize`, built-in ledger inspection/export, structural trust-bundle inspection, all-profile lifecycle round-trips, a bounded malformed-CBOR mutation corpus, signer/algorithm/attestation/clock adversarial tests, and signed replacement-ticket predecessor linkage. Live DNS/TLS/rebinding integration, production provider configuration, authority-trust import/export against independent roots/checkpoints, bounded seeded adversarial campaigns were added in PR #36; broader fuzzing, live network integration, and release validation remain open.
 
 ## 1. Goal
 
@@ -81,6 +81,17 @@ The focused regression suites are `test/validation/untrusted-input.test.ts`, `te
 
 ## 8. Remaining Phase 7 work
 
+### Bounded seeded mutation campaigns — PR #36
+
+PR #36 adds fixed-seed, test-only mutation campaigns with explicit sample bounds:
+
+- Strict JSON: 256 generated/mutated candidates in addition to valid seed examples. Accepted values must remain safe to snapshot; parser/snapshot rejection must use typed SDK errors.
+- Hostile JavaScript objects: 96 generated cases spanning accessors, symbols, sparse arrays, cycles, non-enumerable properties, and custom prototypes. Accessor-backed values must not be invoked.
+- Issuance sessions: 40 reproducibly selected mutations across schema/version, timestamps, draft, signature envelope, proof-list shape/count, duplicate references, and unexpected properties. Restoration must reject malformed checkpoints with typed errors.
+- Authority trust bundles: 128 single-bit mutations of a canonical bundle. Accepted candidates must serialize back to the exact candidate bytes; rejected candidates must fail through typed SDK errors.
+
+The shared PRNG is test-only and non-cryptographic. These tests exercise parsing, canonicalization, and restoration boundaries; they do not authenticate mutated signatures, constitute exhaustive fuzzing, or replace independent security review. The existing deterministic malformed-CBOR corpus remains in place.
+
 ### Deployment provider and remaining CLI operations
 
 - Supply and review production host-provider modules for local key resolution, trust/root provisioning, status/context resolvers, authenticated event and holder presentation context, receipt signing, durable store, and scanner identity.
@@ -96,15 +107,15 @@ The focused regression suites are `test/validation/untrusted-input.test.ts`, `te
 ### Security and integration hardening
 
 - Complete maintainer-run typecheck, full test suite, build, and package checks on Node.js 22.12.0. No CI workflows are included in this Phase 7 workstream.
-- The lifecycle suite rejects authority-key substitution, missing authority proofs, issuer-only acceptance, same-key signer reuse, hybrid-algorithm downgrade/policy mutation, foreign-ticket finalization-attestation substitution, local-clock rollback beyond skew, and replacement-predecessor substitution. PR #34 adds authority-context signature, predecessor-link, gap, rollback, and fork coverage plus immutable replacement lifecycle checks. PR #35 adds critical-extension fail-closed and secret-bearing property-name serialization regressions. Existing redemption/verifier suites cover exact replay and stale/missing status; downstream unsigned-metadata UI semantics remain an application-integration concern.
+- The lifecycle suite rejects authority-key substitution, missing authority proofs, issuer-only acceptance, same-key signer reuse, hybrid-algorithm downgrade/policy mutation, foreign-ticket finalization-attestation substitution, local-clock rollback beyond skew, and replacement-predecessor substitution. PR #34 adds authority-context signature, predecessor-link, gap, rollback, and fork coverage plus immutable replacement lifecycle checks. PR #35 adds critical-extension fail-closed and secret-bearing property-name serialization regressions. PR #36 adds bounded seeded campaigns for JSON, hostile objects, issuance checkpoints, and authority bundles. Existing redemption/verifier suites cover exact replay and stale/missing status; downstream unsigned-metadata UI semantics remain an application-integration concern.
 - The current regression suite issues, finalizes, and CBOR-round-trips all six built-in profiles. Continue with profile-specific adversarial and application-eligibility cases, not just common issuance flows.
 - Review dependency health, package contents, exports, the declared runtime minimum, and any additional runtime compatibility claims.
 - Publish operational guidance for root provisioning, key backup/recovery, checkpoint protection, authenticated transport, and retention.
 
-### Next batches after PR #35
+### Next batches after PR #36
 
-1. **Fuzzing:** expand the deterministic CBOR corpus into bounded seeded campaigns for strict JSON, hostile objects, issuance-session checkpoints, and authority records.
-2. **Network integration:** add live local HTTPS tests for DNS pinning/rebinding, TLS hostname and peer verification, proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+1. **Network integration:** add live local HTTPS tests for DNS pinning/rebinding, TLS hostname and peer verification, proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+2. **Extended fuzzing:** broaden the bounded PR #36 campaigns with multiple seeds, deeper nested mutations, and longer maintainer-run sessions before release.
 3. **Release validation:** run typecheck, the complete test suite, build, and package checks on Node.js 22.12.0.
 
 These are maintainer-run validation tasks. No CI workflows will be added.
