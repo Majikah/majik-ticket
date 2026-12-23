@@ -50,14 +50,16 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 **Batch 1 — merged:** [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28) add event/organizer isolation, cross-ticket substitution, holder mismatch, exact expiry, missing scanner event-context, and bearer-copy regression coverage.
 
-**Initial CLI batch — this PR:** Implements draft validation, one-invocation issue/finalize, explicitly unverified inspect, service-backed verify, and verify-then-redeem through the same `MajikTicket` facade used by TypeScript clients. It adds a local host-provider contract, opaque `provider:handle` key references, stable JSON/exit-code behavior, a persistent redemption-attempt file for exact retries, and a package export/runtime smoke check wired into `prepublishOnly`.
+**Initial CLI batch — merged in PR #30:** Implements draft validation, one-invocation issue/finalize, explicitly unverified inspect, service-backed verify, and verify-then-redeem through the same `MajikTicket` facade used by TypeScript clients. It adds a local host-provider contract, opaque `provider:handle` key references, stable JSON/exit-code behavior, a persistent redemption-attempt file for exact retries, and a package export/runtime smoke check wired into `prepublishOnly`.
+
+**Metadata refresh service — this batch:** Adds an explicit caller-invoked `MajikTicketMetadataRefreshService`, authenticated origin checks, manual per-hop redirect validation, strict JSON and metadata validation, deadline/response bounds, and immutable fallback to the original local metadata snapshot. A concrete network provider with DNS/IP pinning and streamed enforcement remains deployment/integration work.
 
 **Remaining work:**
 
 - Provide and validate production host-provider modules for actual deployments, including local key resolution, root/trust provisioning, authenticated scanner/event/holder context, durable redemption store, receipt signing, and scanner identity.
 - Design and implement a secure persistent pending-issuance workflow before making `cosign` and `finalize` operational; their current SDK `PendingTicket` handles are process-local.
 - Implement ledger and authority-trust import/export/diagnostic command workflows.
-- Implement opt-in metadata refresh with trusted-origin, HTTPS, redirect, DNS/IP, timeout, response-size, media-type, and schema protections; preserve cached metadata on failure.
+- Implement and integration-test a production metadata provider with DNS/IP filtering, connection pinning, peer validation, TLS hostname checks, proxy controls, streaming response limits, and redirect/timeout defenses.
 - Add malformed-input fuzzing and the remaining signer-substitution, downgrade, manipulated-clock, replay, stale-revocation, and fork/rollback scenarios.
 - Expand profile-specific lifecycle tests and run package/runtime compatibility checks on the declared Node.js minimum and any additional claimed runtimes.
 - Complete operational documentation and release-security review.
