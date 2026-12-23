@@ -108,7 +108,7 @@ The model does not assume that a consumer device, local clock, local database, o
 | Fingerprint format confusion | Keep the current `MajikKey.fingerprint` (SHA-256/X25519 account fingerprint) distinct from MJKTIX `MajikHash` fingerprints. | Integrators may still map similarly named fields incorrectly without typed APIs. |
 | Post-quantum overclaim | Document that hashing a classical public key does not make its key or signature scheme post-quantum secure. | Deployers may misread hash agility as a substitute for algorithm selection. |
 
-See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md) for the identifier model, exact encoding targets, and digest test vectors.
+See the normative [MJKTIX specification](../MJKTIX_SPEC.md), §§5.1, 7.8, 9.5–9.6, and 15, for identifier distinctions, exact encoding targets, and conformance vectors.
 
 ## 7. Offline time and redemption assumptions
 
