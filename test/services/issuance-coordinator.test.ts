@@ -6,6 +6,7 @@ import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-pr
 import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
 import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, parseSignerId } from "../../src/identity/ids.js";
 import { MajikTicketFactory } from "../../src/services/factory.js";
+import { MajikTicket } from "../../src/majik-ticket.js";
 import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
 import { createAuthoritySignerRosterDigest, type AuthoritySignerRosterSnapshot } from "../../src/ports/authority-manifest.js";
 import type { TrustResolver } from "../../src/ports/trust.js";
@@ -315,6 +316,91 @@ describe("MajikTicketIssuanceCoordinator", () => {
       code: "UNTRUSTED_AUTHORITY",
     });
   });
+
+  it("issues, finalizes, and round-trips all six built-in ticket profiles", async () => {
+    const base = await createCoordinator();
+    const source = base.draft.toSnapshot();
+    const factory = new MajikTicketFactory({ clock });
+    const sdk = new MajikTicket();
+    const windowStart = "2026-12-23T10:00:00.000Z";
+    const windowEnd = "2026-12-23T11:00:00.000Z";
+    const profiles: readonly { readonly id: string; readonly profileData: unknown }[] = [
+      {
+        id: "event-entry",
+        profileData: {
+          eventId: parseEventId("123e4567-e89b-42d3-a456-426614174001"),
+          scheduleRevisionAtIssue: 1,
+          admissionClass: "general",
+        },
+      },
+      {
+        id: "queue",
+        profileData: { queueId: "queue-01", serviceId: "service-01", claimNumber: "042" },
+      },
+      {
+        id: "boarding",
+        profileData: {
+          carrierId: "carrier-01",
+          journeyId: "journey-01",
+          origin: "MNL",
+          destination: "CEB",
+          departureAt: windowStart,
+          seat: "14A",
+        },
+      },
+      {
+        id: "reservation",
+        profileData: { resourceId: "room-01", startsAt: windowStart, endsAt: windowEnd },
+      },
+      {
+        id: "claim",
+        profileData: {
+          itemRef: "order-01",
+          collectionLocation: "desk-01",
+          claimWindow: { startsAt: windowStart, endsAt: windowEnd },
+        },
+      },
+      {
+        id: "access-pass",
+        profileData: {
+          facilityId: "facility-01",
+          zoneIds: ["north", "south"],
+          accessWindow: { startsAt: windowStart, endsAt: windowEnd },
+        },
+      },
+    ];
+
+    for (const entry of profiles) {
+      const draft = factory.createDraft({
+        authorityId: source.authorityId,
+        issuerId: source.issuerId,
+        profile: { id: entry.id, version: 1 },
+        profileData: entry.profileData,
+        validity: source.validity,
+        usage: source.usage,
+        holderPolicy: source.holderPolicy,
+        signingPolicy: source.signingPolicy,
+        extensions: source.extensions,
+        ...(source.metadata !== undefined ? { metadata: source.metadata } : {}),
+        transferPolicy: source.transferPolicy,
+        ...(source.authorityContext !== undefined ? { authorityContext: source.authorityContext } : {}),
+        ...(source.supersedes !== undefined ? { supersedes: source.supersedes } : {}),
+      } as never);
+
+      let pending = await base.coordinator.issue(draft);
+      pending = await base.coordinator.collectSignature(pending, STAFF_SIGNER_ID);
+      pending = await base.coordinator.collectSignature(pending, HOLDER_SIGNER_ID);
+      const finalized = await base.coordinator.finalize(pending);
+      const bytes = await sdk.serialize(finalized);
+      const parsed = await sdk.parse(bytes);
+
+      expect(finalized.profile.id).toBe(entry.id);
+      expect(parsed.profile.id).toBe(entry.id);
+      expect(parsed.trustState).toBe("unverified");
+      expect(parsed.ticketId).toBe(finalized.ticketId);
+    }
+  });
+
 });
 
 
