@@ -85,14 +85,17 @@ function responseText(value: string, contentType = "application/json"): Metadata
 function createHarness(options: {
   readonly fetchOne?: MetadataRefreshProvider["fetchOne"];
   readonly trustedOrigins?: readonly string[];
+  readonly trustedAuthorityId?: string;
   readonly maxResponseBytes?: number;
   readonly maxRedirects?: number;
   readonly timeoutMs?: number;
 } = {}) {
   const document = createDocument(cachedMetadata());
   const trustedOrigins = new Set(options.trustedOrigins ?? ["https://metadata.example.test"]);
+  const trustedAuthorityId = options.trustedAuthorityId ?? document.authorityId;
   const trustResolver = {
-    isMetadataOriginTrusted: vi.fn(async (url: string | URL) => {
+    isMetadataOriginTrustedForAuthority: vi.fn(async (authorityId: string, url: string | URL) => {
+      if (authorityId !== trustedAuthorityId) return false;
       const parsed = url instanceof URL ? url : new URL(url);
       return trustedOrigins.has(parsed.origin);
     }),
@@ -141,7 +144,10 @@ describe("MajikTicket metadata refresh service", () => {
     expect(result.sourceUrl).toBe(REFRESH_URL);
     expect(result.resolvedUrl).toBe(REFRESH_URL);
     expect(result.redirectsFollowed).toBe(0);
-    expect(h.trustResolver.isMetadataOriginTrusted).toHaveBeenCalledWith(new URL(REFRESH_URL));
+    expect(h.trustResolver.isMetadataOriginTrustedForAuthority).toHaveBeenCalledWith(
+      h.document.authorityId,
+      new URL(REFRESH_URL),
+    );
     expect(h.provider.fetchOne).toHaveBeenCalledWith(
       new URL(REFRESH_URL),
       expect.objectContaining({
@@ -163,6 +169,19 @@ describe("MajikTicket metadata refresh service", () => {
     expect(h.provider.fetchOne).not.toHaveBeenCalled();
   });
 
+  it("does not borrow another authority trust bundle's metadata-origin allowlist", async () => {
+    const h = createHarness({ trustedAuthorityId: "another-authority" });
+    const result = await h.service.refresh(h.document);
+
+    expect(result).toMatchObject({ status: "unchanged", reason: "untrusted-origin" });
+    expect(result.document).toBe(h.document);
+    expect(h.trustResolver.isMetadataOriginTrustedForAuthority).toHaveBeenCalledWith(
+      h.document.authorityId,
+      new URL(REFRESH_URL),
+    );
+    expect(h.provider.fetchOne).not.toHaveBeenCalled();
+  });
+
   it("rechecks the authority trust boundary before following a cross-origin redirect", async () => {
     const fetchOne: MetadataRefreshProvider["fetchOne"] = vi.fn(async () => ({
       status: 302,
@@ -174,8 +193,9 @@ describe("MajikTicket metadata refresh service", () => {
     expect(result).toMatchObject({ status: "unchanged", reason: "untrusted-origin" });
     expect(result.document).toBe(h.document);
     expect(h.provider.fetchOne).toHaveBeenCalledTimes(1);
-    expect(h.trustResolver.isMetadataOriginTrusted).toHaveBeenNthCalledWith(
+    expect(h.trustResolver.isMetadataOriginTrustedForAuthority).toHaveBeenNthCalledWith(
       2,
+      h.document.authorityId,
       new URL("https://other.example.test/event.json"),
     );
   });
