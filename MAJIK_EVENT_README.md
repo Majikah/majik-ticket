@@ -291,6 +291,34 @@ const signerProviderWithStaff = new MajikKeySigningProvider({
 
 Do not use one MajikKey fingerprint for multiple signer IDs or roles. The authority roster, key IDs, public fingerprints, principal IDs, scopes, and algorithm capabilities must agree with the configured provider.
 
+**Important for staff issuance:** adding staff to the local provider is not enough. First publish a new authority manifest revision whose signed roster includes those staff identities, then distribute the updated bundle and checkpoint to issuers/scanners. Rebuild the issuance runtime against that current trust bundle. The ticket signing policy must pin the updated roster version and digest.
+
+~~~ts
+const staffAuthorityTrust = new AuthorityTrustService({
+  anchor: trustAnchor,
+  bundle: await trustRepository.readBundle(),
+  checkpoint: await trustRepository.readCheckpoint(),
+  signatureVerifier: new MajikSignatureAuthorityRecordVerifier(),
+});
+
+const staffTrustResult = await staffAuthorityTrust.verifyBundle();
+if (staffTrustResult.status !== "authenticated") {
+  throw new Error("Staff signer roster is not authenticated.");
+}
+
+const staffIssuanceCoordinator = new MajikTicketIssuanceCoordinator({
+  signerProvider: signerProviderWithStaff,
+  authorityProvider: signerProviderWithStaff,
+  trustResolver: staffAuthorityTrust,
+  rosterResolver: staffAuthorityTrust,
+});
+
+const staffTicketSdk = new MajikTicket({
+  issuer: new MajikTicketIssuer(staffIssuanceCoordinator),
+});
+~~~
+
+
 ## 7. Provision the authority trust chain
 
 This is the most important integration boundary. A ticket does not establish its own authority. The event owner must establish a root trust identity and provision that root to ticket issuers and scanners through a channel independent of presented tickets.
@@ -681,13 +709,17 @@ For an explicit two-person policy:
 ~~~ts
 const staffPolicy = {
   ...signingPolicy,
+  roster: {
+    version: staffTrustResult.roster.version,
+    digest: staffTrustResult.roster.digest,
+  },
   staff: {
     mode: "explicit" as const,
     requiredSignerIds: [staffOneSignerId, staffTwoSignerId],
   },
 };
 
-let pendingWithStaff = await ticketSdk.issueInPersonEvent({
+let pendingWithStaff = await staffTicketSdk.issueInPersonEvent({
   authorityId,
   issuerId,
   validity: { expiresAt: "2027-04-02T15:59:59.999Z" },
@@ -717,7 +749,7 @@ pendingWithStaff = await ticketSdk.issuer.collectSignature(
   staffTwoSignerId,
 );
 
-const staffApprovedTicket = await ticketSdk.issuer.finalize(pendingWithStaff);
+const staffApprovedTicket = await staffTicketSdk.issuer.finalize(pendingWithStaff);
 ~~~
 
 The available policies are:
@@ -877,7 +909,7 @@ const eventEligibilityEvaluator: TicketEligibilityEvaluator = {
     const indeterminate = (reason: string) => ({
       status: "indeterminate" as const,
       ticketId: ticket.ticketId,
-      reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE,
+      reasonCode: MAJIK_TICKET_ERROR.PROFILE_CONTEXT_UNAVAILABLE,
       reasons: [reason],
     });
 
@@ -999,9 +1031,9 @@ Parse a presented ticket and verify it:
 
 ~~~ts
 const ticketBytes = await ticketInput.readBytes();
-const ticket = await scannerSdk.parse(ticketBytes);
+const document = await scannerSdk.parse(ticketBytes);
 
-const result = await scannerSdk.verifier.verify(ticket, {
+const result = await scannerSdk.verifier.verify(document, {
   verifierId: scannerId,
   profileContext: authenticatedScannerContext,
   // Supply only the fingerprint proven by the application's holder-authentication flow.
@@ -1052,8 +1084,10 @@ Configure the redeemer with an application-provided receipt signer:
 
 ~~~ts
 import {
+  FinalizedTicket,
   MajikTicket,
   MajikTicketRedeemer,
+  type FinalizedTicketData,
   type TicketRedemptionReceiptSigner,
 } from "majik-ticket";
 
@@ -1078,7 +1112,8 @@ The receipt signer must be a separately controlled scanner/operator key, not an 
 Only redeem after the verification result has narrowed to `status === "valid"`:
 
 ~~~ts
-const verification = await admittingSdk.verifier.verify(ticket, {
+const document = await admittingSdk.parse(ticketBytes);
+const verification = await admittingSdk.verifier.verify(document, {
   verifierId: scannerId,
   profileContext: authenticatedScannerContext,
 });
@@ -1088,14 +1123,23 @@ if (verification.status !== "valid") {
   return;
 }
 
+// Parsing returns the general document type. The redeemer deliberately accepts
+// only FinalizedTicket, so reconstruct that required structural type after
+// checking that verification succeeded. This constructor checks the proof
+// bundle's presence; it does not replace cryptographic verification.
+const finalizedTicket = new FinalizedTicket(
+  document.toData() as FinalizedTicketData,
+  admittingSdk.profiles,
+);
+
 // Persist this exact attempt before calling redeem. Reuse it after an uncertain
 // response; do not create a different attempt until the first is resolved.
-const attempt = await attemptStore.getOrCreate(ticket.ticketId, () =>
+const attempt = await attemptStore.getOrCreate(finalizedTicket.ticketId, () =>
   admittingSdk.redeemer!.createAttempt(),
 );
 
 const redemption = await admittingSdk.redeemer!.redeem(
-  ticket,
+  finalizedTicket,
   verification,
   scannerId,
   attempt,
