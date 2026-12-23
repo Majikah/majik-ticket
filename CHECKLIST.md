@@ -59,7 +59,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Define metadata-only replacement as a new immutable document snapshot that preserves the exact signed payload and proof bundle (PR #16).
 - [x] Implement explicit metadata refresh through `MajikTicketMetadataRefreshService`; parsing, verification, serialization, and redemption never fetch automatically (Phase 7 SDK batch).
 - [x] Provide `NodeMetadataRefreshProvider` through the Node-only `majik-ticket/node` entry; transport is fixed to GET over direct HTTPS/443, with DNS pinning, TLS peer checks, no environment proxy, and bounded streaming.
-- [x] Keep the metadata refresh response ceiling at the frozen MJKTIX V1 outer-metadata limit of 64 KiB; reject attempts to configure a larger limit. Larger assets use URL references unless a separately versioned format changes the limit.
+- [x] Bound metadata refresh HTTP responses to 25 MiB uncompressed and reject attempts to configure a larger limit; independently preserve the frozen MJKTIX V1 outer-metadata ceiling of 64 KiB after `withMetadata()` validation. Larger embedded assets use URL references.
 - [x] Require each metadata origin to be authenticated for the exact ticket `authorityId`; an unsigned URL in the ticket or a different authority's trust bundle cannot authorize refresh (Phase 6 / Phase 7).
 - [x] Preserve the exact original document snapshot when refresh is unavailable, untrusted, rejected, malformed, aborted, timed out, or exceeds the service response limit (Phase 7 SDK batch).
 - [x] Apply refreshed values only through immutable `withMetadata()`; ticket claims, proofs, validity, usage, and authorization state remain outside the display-metadata replacement (Phase 7 SDK batch).

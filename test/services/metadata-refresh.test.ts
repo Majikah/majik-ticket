@@ -119,7 +119,7 @@ function createHarness(options: {
 }
 
 describe("MajikTicket metadata refresh service", () => {
-  it("rejects a response limit above the frozen V1 metadata ceiling", () => {
+  it("allows a bounded 25 MiB response limit and rejects anything larger", () => {
     const provider: MetadataRefreshProvider = {
       fetchOne: async () => jsonResponse({ name: "Unused", startsAt: STARTS_AT }),
     };
@@ -131,7 +131,12 @@ describe("MajikTicket metadata refresh service", () => {
       provider,
       trustResolver,
       maxResponseBytes: 25 * 1024 * 1024,
-    })).toThrow(/response limit must be between 1 and 65536 bytes/);
+    })).not.toThrow();
+    expect(() => new MajikTicketMetadataRefreshService({
+      provider,
+      trustResolver,
+      maxResponseBytes: 25 * 1024 * 1024 + 1,
+    })).toThrow(/response limit must be between 1 and 26214400 bytes/);
   });
 
   it("explicitly refreshes from a trusted origin into a new immutable display-only snapshot", async () => {
@@ -168,7 +173,7 @@ describe("MajikTicket metadata refresh service", () => {
       expect.objectContaining({
         method: "GET",
         redirect: "manual",
-        maxResponseBytes: 65_536,
+        maxResponseBytes: 25 * 1024 * 1024,
         timeoutMs: 5_000,
         signal: expect.any(AbortSignal),
       }),

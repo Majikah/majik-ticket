@@ -87,13 +87,13 @@ export interface MajikTicketMetadataRefreshOptions {
   readonly trustResolver: MetadataOriginTrustResolver;
   /** Overall operation deadline, including all network hops. Defaults to five seconds. */
   readonly timeoutMs?: number;
-  /** Maximum uncompressed response body. The V1 outer metadata ceiling is 64 KiB. */
+  /** Maximum uncompressed HTTP response body. Defaults to 25 MiB; final V1 metadata remains subject to its 64 KiB encoded-format limit. */
   readonly maxResponseBytes?: number;
   /** Maximum manually validated redirects. Defaults to three. */
   readonly maxRedirects?: number;
 }
 
-const MAX_METADATA_RESPONSE_BYTES = 65_536;
+const MAX_METADATA_REFRESH_RESPONSE_BYTES = 25 * 1024 * 1024;
 const MAX_METADATA_TIMEOUT_MS = 30_000;
 const MAX_METADATA_REDIRECTS = 3;
 const REDIRECT_STATUSES: readonly number[] = Object.freeze([301, 302, 303, 307, 308]);
@@ -192,7 +192,7 @@ export class MajikTicketMetadataRefreshService {
       throw new TypeError("An authenticated metadata-origin trust resolver is required.");
     }
     const timeoutMs = options.timeoutMs ?? 5_000;
-    const maxResponseBytes = options.maxResponseBytes ?? MAX_METADATA_RESPONSE_BYTES;
+    const maxResponseBytes = options.maxResponseBytes ?? MAX_METADATA_REFRESH_RESPONSE_BYTES;
     const maxRedirects = options.maxRedirects ?? MAX_METADATA_REDIRECTS;
     if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_METADATA_TIMEOUT_MS) {
       throw new RangeError("Metadata refresh timeout must be between 1 and 30000 milliseconds.");
@@ -200,9 +200,9 @@ export class MajikTicketMetadataRefreshService {
     if (
       !Number.isSafeInteger(maxResponseBytes) ||
       maxResponseBytes < 1 ||
-      maxResponseBytes > MAX_METADATA_RESPONSE_BYTES
+      maxResponseBytes > MAX_METADATA_REFRESH_RESPONSE_BYTES
     ) {
-      throw new RangeError("Metadata refresh response limit must be between 1 and 65536 bytes.");
+      throw new RangeError("Metadata refresh response limit must be between 1 and 26214400 bytes (25 MiB).");
     }
     if (!Number.isSafeInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > MAX_METADATA_REDIRECTS) {
       throw new RangeError("Metadata refresh redirect limit must be between 0 and 3.");

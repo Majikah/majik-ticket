@@ -7,7 +7,7 @@ import type {
   MetadataRefreshProvider,
 } from "../services/metadata-refresh.js";
 
-const MAX_METADATA_RESPONSE_BYTES = 65_536;
+const MAX_METADATA_REFRESH_RESPONSE_BYTES = 25 * 1024 * 1024;
 const MAX_METADATA_TIMEOUT_MS = 30_000;
 const MAX_METADATA_URL_LENGTH = 2_048;
 const MAX_METADATA_HEADER_BYTES = 8_192;
@@ -112,7 +112,7 @@ function assertSafeRequest(url: URL, timeoutMs: number, maxResponseBytes: number
   if (
     !Number.isSafeInteger(maxResponseBytes) ||
     maxResponseBytes < 1 ||
-    maxResponseBytes > MAX_METADATA_RESPONSE_BYTES
+    maxResponseBytes > MAX_METADATA_REFRESH_RESPONSE_BYTES
   ) {
     throw new RangeError("Metadata refresh response size is outside the supported bound.");
   }

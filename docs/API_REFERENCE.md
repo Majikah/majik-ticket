@@ -117,7 +117,7 @@ const refreshService = new MajikTicketMetadataRefreshService({
   trustResolver: authorityTrustService,
   provider: new NodeMetadataRefreshProvider(),
   timeoutMs: 5_000,
-  maxResponseBytes: 65_536,
+  maxResponseBytes: 25 * 1024 * 1024,
   maxRedirects: 3,
 });
 
@@ -130,7 +130,7 @@ if (result.status === "updated") {
 }
 ```
 
-`NodeMetadataRefreshProvider` has no configurable method, header, agent, proxy, credential, or redirect-following input. It always issues a bodyless GET over direct HTTPS port 443, with TLS certificate/hostname validation and a DNS-pinned socket. The transport checks every DNS answer and rejects the whole hostname if any answer is non-public; it pins the selected public address through the socket lookup callback and checks the actual peer address after TLS. It sends only fixed JSON/identity headers, refuses response compression, and streams no more than 64 KiB. This cap is the frozen MJKTIX V1 outer-metadata ceiling; increasing only the network cap to 25 MB would admit bodies the V1 document validator cannot accept, so larger assets must be URL references or use a separately versioned format. It returns redirects without following them; the SDK rechecks the destination against the ticket authority before the next request.
+`NodeMetadataRefreshProvider` has no configurable method, header, agent, proxy, credential, or redirect-following input. It always issues a bodyless GET over direct HTTPS port 443, with TLS certificate/hostname validation and a DNS-pinned socket. The transport checks every DNS answer and rejects the whole hostname if any answer is non-public; it pins the selected public address through the socket lookup callback and checks the actual peer address after TLS. It sends only fixed JSON/identity headers, refuses response compression, and streams no more than **25 MiB** (25 × 1024 × 1024 bytes). A caller may choose a smaller bound but cannot raise this ceiling. This is an HTTP transport allowance, not a change to the MJKTIX V1 document format: canonical encoded outer metadata remains limited to 64 KiB, and `withMetadata()` rejects replacement metadata that exceeds that existing V1 limit. Large images and other assets should remain URL references. The provider returns redirects without following them; the SDK rechecks the destination against the ticket authority before the next request.
 
 A custom `MetadataRefreshProvider` for another runtime is trusted application code, not a sandbox. The service passes a frozen request object whose method is the literal `GET`, captures the provider function at construction, and limits its response, but a deliberately unsafe custom provider could disregard the interface. Implement the same DNS/IP pinning, peer validation, no-proxy, GET-only, redirect, timeout, and streaming rules before using a custom provider with untrusted ticket data.
 

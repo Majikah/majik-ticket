@@ -190,9 +190,11 @@ describe("NodeMetadataRefreshProvider", () => {
     expect(mocks.httpsRequest).not.toHaveBeenCalled();
   });
 
-  it("refuses callers that try to raise the fixed V1 metadata response ceiling", async () => {
+  it("accepts the bounded 25 MiB response ceiling and rejects larger caller limits", async () => {
     const provider = new NodeMetadataRefreshProvider();
-    await expect(provider.fetchOne(
+    configureHttpsResponse({ body: new TextEncoder().encode("{}") });
+
+    const response = await provider.fetchOne(
       new URL("https://metadata.example.test/events/one"),
       {
         method: "GET",
@@ -201,9 +203,22 @@ describe("NodeMetadataRefreshProvider", () => {
         maxResponseBytes: 25 * 1024 * 1024,
         signal: new AbortController().signal,
       },
+    );
+    expect(response.status).toBe(200);
+    expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
+
+    await expect(provider.fetchOne(
+      new URL("https://metadata.example.test/events/one"),
+      {
+        method: "GET",
+        redirect: "manual",
+        timeoutMs: 5_000,
+        maxResponseBytes: 25 * 1024 * 1024 + 1,
+        signal: new AbortController().signal,
+      },
     )).rejects.toThrow(/response size is outside the supported bound/);
-    expect(mocks.dnsLookup).not.toHaveBeenCalled();
-    expect(mocks.httpsRequest).not.toHaveBeenCalled();
+    expect(mocks.dnsLookup).toHaveBeenCalledTimes(1);
+    expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
   });
 
   it("rejects unsafe URL ports, schemes, credentials, and fragments before DNS", async () => {
