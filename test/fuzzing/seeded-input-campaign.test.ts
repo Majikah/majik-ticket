@@ -9,7 +9,7 @@ const CAMPAIGN_SAMPLES = 256;
 describe("bounded seeded untrusted-input campaigns", () => {
   it("keeps strict JSON parsing deterministic and within typed failure boundaries", () => {
     const next = createSeededRandom(CAMPAIGN_SEED);
-    const alphabet = "{}[],:\\"truefalsnul0123456789eE+-. abcXYZ\t\n";
+    const alphabet = "{}[],:" + String.fromCharCode(92, 34) + "truefalsnul0123456789eE+-. abcXYZ" + String.fromCharCode(9, 10);
     const validSeeds = [
       '{"id":"ticket-1","items":[1,2,3]}',
       '{"nested":{"enabled":true,"label":"MajikTicket"}}',
