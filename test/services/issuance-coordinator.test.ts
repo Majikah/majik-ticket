@@ -34,6 +34,7 @@ let issuerKey: MajikKey | undefined;
 let staffKey: MajikKey | undefined;
 let staffTwoKey: MajikKey | undefined;
 let holderKey: MajikKey | undefined;
+let generatedMnemonics: string[] = [];
 
 beforeAll(async () => {
   const mnemonics = await Promise.all([
@@ -43,6 +44,7 @@ beforeAll(async () => {
     MajikKey.generateMnemonic(128, "en"),
     MajikKey.generateMnemonic(128, "en"),
   ]);
+  generatedMnemonics = mnemonics;
   [authorityKey, issuerKey, staffKey, staffTwoKey, holderKey] = await Promise.all([
     MajikKey.create(mnemonics[0]!, PASSPHRASE, "Coordinator authority"),
     MajikKey.create(mnemonics[1]!, PASSPHRASE, "Coordinator issuer"),
@@ -58,7 +60,40 @@ afterAll(() => {
   staffKey?.lock();
   staffTwoKey?.lock();
   holderKey?.lock();
+  generatedMnemonics = [];
 });
+
+/** Find secret-bearing property names without scanning opaque Base64 values. */
+function findSecretFieldPaths(value: unknown, path = "$"): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((entry, index) => findSecretFieldPaths(entry, `${path}[${index}]`));
+  }
+  if (value === null || typeof value !== "object" || value instanceof Uint8Array) {
+    return [];
+  }
+
+  const secretFieldNames = new Set([
+    "privatekey",
+    "privatekeys",
+    "secretkey",
+    "secretkeys",
+    "mnemonic",
+    "mnemonics",
+    "passphrase",
+    "seed",
+    "seedphrase",
+    "entropy",
+    "recoveryphrase",
+    "xprv",
+  ]);
+  return Object.entries(value).flatMap(([key, entry]) => {
+    const fieldPath = `${path}.${key}`;
+    const normalizedKey = key.replace(/[-_]/g, "").toLowerCase();
+    return secretFieldNames.has(normalizedKey)
+      ? [fieldPath]
+      : findSecretFieldPaths(entry, fieldPath);
+  });
+}
 
 function makeProvider(): MajikKeySigningProvider {
   const signers: MajikKeySignerBinding[] = [
@@ -417,7 +452,13 @@ describe("MajikTicketIssuanceCoordinator", () => {
         expect.objectContaining({ signerId: STAFF_SIGNER_ID, purpose: "staff-cosign" }),
       ]),
     });
-    expect(JSON.stringify(session)).not.toMatch(/PRIVATE KEY|mnemonic|passphrase|seed/i);
+    const serializedSession = JSON.stringify(session);
+    expect(serializedSession).not.toMatch(/-----BEGIN [A-Z ]*PRIVATE KEY-----/i);
+    expect(serializedSession).not.toContain(PASSPHRASE);
+    for (const mnemonic of generatedMnemonics) {
+      expect(serializedSession).not.toContain(mnemonic);
+    }
+    expect(findSecretFieldPaths(session)).toEqual([]);
 
     const resumed = await createCoordinator("explicit", first.provider);
     const restored = await resumed.coordinator.restorePending(session);
