@@ -68,7 +68,7 @@ import {
 } from "./issuance-snapshot.js";
 import { majikTicketSignatureContentType } from "../domain/signature-content-type.js";
 import { validateMajikTicketV1ProofBundle } from "../protocol/v1/wire.js";
-import { assertCanonicalUtcTimestamp } from "../validation/common.js";
+import { assertCanonicalUtcTimestamp, isPlainRecord } from "../validation/common.js";
 import { buildFinalizationAttestationBytes } from "./finalization-attestation.js";
 
 interface ResolvedSigner {
@@ -169,6 +169,155 @@ function freezeSignerIdentity(identity: TicketSignerIdentity): TicketSignerIdent
     ...(identity.notBefore !== undefined ? { notBefore: identity.notBefore } : {}),
     ...(identity.expiresAt !== undefined ? { expiresAt: identity.expiresAt } : {}),
     ...(identity.scopes !== undefined ? { scopes: Object.freeze([...identity.scopes]) } : {}),
+  });
+}
+
+function serializeDraftSnapshot(
+  snapshot: TicketDraftSnapshot,
+): Readonly<Record<string, unknown>> {
+  const {
+    signingPolicy,
+    metadata,
+    authorityContext,
+    supersedes,
+    ...plain
+  } = snapshot;
+  return Object.freeze({
+    ...plain,
+    signingPolicy: Object.freeze({
+      ...signingPolicy,
+      roster: Object.freeze({
+        ...signingPolicy.roster,
+        digest: signingPolicy.roster.digest.toJSON(),
+      }),
+    }),
+    ...(metadata !== undefined
+      ? { metadata: serializeTicketMetadataJSON(metadata) }
+      : {}),
+    ...(authorityContext !== undefined
+      ? {
+          authorityContext: Object.freeze({
+            ...authorityContext,
+            ...(authorityContext.digest !== undefined
+              ? { digest: authorityContext.digest.toJSON() }
+              : {}),
+          }),
+        }
+      : {}),
+    ...(supersedes !== undefined
+      ? {
+          supersedes: Object.freeze({
+            ...supersedes,
+            documentDigest: supersedes.documentDigest.toJSON(),
+          }),
+        }
+      : {}),
+  });
+}
+
+function restoreDraftSnapshot(
+  input: unknown,
+  profiles: TicketProfileRegistry,
+): MajikTicketDraft {
+  if (!isPlainRecord(input)) {
+    invalid("Session draft must be a plain JSON object.", "session.draft");
+  }
+  const required = [
+    "ticketId", "createdAt", "authorityId", "issuerId", "profile", "profileData",
+    "validity", "usage", "signingPolicy", "holderPolicy", "extensions", "transferPolicy",
+  ];
+  const optional = ["metadata", "authorityContext", "supersedes"];
+  if (
+    required.some((key) => !Object.prototype.hasOwnProperty.call(input, key)) ||
+    Object.keys(input).some((key) => !required.includes(key) && !optional.includes(key))
+  ) {
+    invalid("Session draft contains missing or unexpected fields.", "session.draft");
+  }
+  if (!isPlainRecord(input.signingPolicy) || !isPlainRecord(input.signingPolicy.roster)) {
+    invalid("Session draft signing policy or roster reference is malformed.", "session.draft.signingPolicy");
+  }
+  const signingPolicy = Object.freeze({
+    ...input.signingPolicy,
+    roster: Object.freeze({
+      ...input.signingPolicy.roster,
+      digest: parseTicketDigest(input.signingPolicy.roster.digest),
+    }),
+  }) as TicketDraftSnapshot["signingPolicy"];
+
+  let authorityContext: TicketDraftSnapshot["authorityContext"];
+  if (input.authorityContext !== undefined) {
+    if (!isPlainRecord(input.authorityContext)) {
+      invalid("Session authorityContext must be an object.", "session.draft.authorityContext");
+    }
+    authorityContext = Object.freeze({
+      ...input.authorityContext,
+      ...(input.authorityContext.digest !== undefined
+        ? { digest: parseTicketDigest(input.authorityContext.digest) }
+        : {}),
+    }) as TicketDraftSnapshot["authorityContext"];
+  }
+
+  let supersedes: TicketDraftSnapshot["supersedes"];
+  if (input.supersedes !== undefined) {
+    if (!isPlainRecord(input.supersedes)) {
+      invalid("Session supersedes reference must be an object.", "session.draft.supersedes");
+    }
+    supersedes = Object.freeze({
+      ...input.supersedes,
+      documentDigest: parseTicketDigest(input.supersedes.documentDigest),
+    }) as TicketDraftSnapshot["supersedes"];
+  }
+
+  const metadata = input.metadata === undefined
+    ? undefined
+    : parseTicketMetadataJSON(input.metadata);
+  const snapshot = {
+    ...input,
+    ticketId: parseTicketId(input.ticketId),
+    signingPolicy,
+    ...(metadata !== undefined ? { metadata } : {}),
+    ...(authorityContext !== undefined ? { authorityContext } : {}),
+    ...(supersedes !== undefined ? { supersedes } : {}),
+  } as unknown as TicketDraftSnapshot;
+  return MajikTicketDraft.create(snapshot, profiles);
+}
+
+function parseSessionProofReference(
+  input: unknown,
+  index: number,
+): TicketSignerProofReference {
+  const field = `session.signerProofs[${index}]`;
+  if (!isPlainRecord(input)) {
+    invalid("Session proof reference must be a plain JSON object.", field);
+  }
+  const keys = ["signerId", "keyId", "keyFingerprint", "role", "purpose", "algorithms"];
+  if (Object.keys(input).length !== keys.length || keys.some((key) => !Object.prototype.hasOwnProperty.call(input, key))) {
+    invalid("Session proof reference contains missing or unexpected fields.", field);
+  }
+  const roles: readonly string[] = ["authority", "issuer", "staff", "holder"];
+  const purposes: readonly string[] = ["ticket-authority", "ticket-issuer", "staff-cosign", "holder-acceptance"];
+  if (typeof input.role !== "string" || !roles.includes(input.role)) {
+    invalid("Session proof reference has an unsupported signer role.", field + ".role");
+  }
+  if (typeof input.purpose !== "string" || !purposes.includes(input.purpose)) {
+    invalid("Session proof reference has an unsupported signature purpose.", field + ".purpose");
+  }
+  if (
+    !Array.isArray(input.algorithms) ||
+    input.algorithms.length === 0 ||
+    input.algorithms.length > 8 ||
+    input.algorithms.some((entry) => typeof entry !== "string" || entry.length === 0 || entry.length > 128) ||
+    new Set(input.algorithms).size !== input.algorithms.length
+  ) {
+    invalid("Session proof reference algorithms must be a unique, non-empty bounded list.", field + ".algorithms");
+  }
+  return Object.freeze({
+    signerId: parseSignerId(input.signerId),
+    keyId: parseAuthorityKeyId(input.keyId),
+    keyFingerprint: parseMajikKeyFingerprint(input.keyFingerprint, field + ".keyFingerprint"),
+    role: input.role as TicketSignerProofReference["role"],
+    purpose: input.purpose as TicketSignerProofReference["purpose"],
+    algorithms: Object.freeze([...input.algorithms] as KeyId[]),
   });
 }
 
