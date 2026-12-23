@@ -73,8 +73,8 @@ function createStore(initial: readonly Uint8Array[] = []) {
 function createTransport(remote: readonly Uint8Array[]) {
   const transport: RedemptionSyncTransport = {
     peerId: "trusted-peer-west",
-    pull: vi.fn(async () => ({ receipts: remote.map((bytes) => Uint8Array.from(bytes)), nextCursor: "cursor-2" })),
-    push: vi.fn(async ({ receipts }) => ({ acceptedReceiptDigests: receipts.map((_bytes, index) => "accepted-" + index), rejected: [] })),
+    pull: vi.fn(async (_request: { readonly authorityIds: readonly string[]; readonly afterCursor?: string; readonly limit: number }) => ({ receipts: remote.map((bytes) => Uint8Array.from(bytes)), nextCursor: "cursor-2" })),
+    push: vi.fn(async (request: { readonly authorityIds: readonly string[]; readonly receipts: readonly Uint8Array[] }) => ({ acceptedReceiptDigests: request.receipts.map((_bytes, index) => "accepted-" + index), rejected: [] })),
   };
   return transport;
 }

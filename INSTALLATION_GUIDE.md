@@ -161,7 +161,7 @@ import {
   parseAuthorityKeyId,
   parseIssuerId,
   parseSignerId,
-} from "majik-ticket";
+} from "@majikah/majik-ticket";
 
 const authorityId = parseAuthorityId("event-authority");
 const issuerId = parseIssuerId("organizer-issuer");
@@ -304,7 +304,7 @@ Use one stable event ID for the event record and all tickets for that event. The
 
 ~~~ts
 import { randomUUID } from "node:crypto";
-import { parseEventId } from "majik-ticket";
+import { parseEventId } from "@majikah/majik-ticket";
 
 const eventId = parseEventId(randomUUID());
 await eventStore.save({
@@ -617,7 +617,7 @@ import {
   MAJIK_TICKET_ERROR,
   MajikTicketVerifier,
   type TicketEligibilityEvaluator,
-} from "majik-ticket";
+} from "@majikah/majik-ticket";
 
 const scannerTrust = new AuthorityTrustService({
   anchor: await trustStore.readRootAnchor(),
