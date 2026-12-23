@@ -1,5 +1,5 @@
 import { Command, CommanderError } from "commander";
-import { readFile, writeFile } from "node:fs/promises";
+import { open, readFile, unlink } from "node:fs/promises";
 import { extname } from "node:path";
 import { MajikTicket } from "../majik-ticket.js";
 import { FinalizedTicket } from "../domain/ticket-document.js";
@@ -28,7 +28,16 @@ const DEFAULT_IO: TicketCliIO = {
 const DEFAULT_FILES: TicketCliFileSystem = {
   readFile: async (path) => Uint8Array.from(await readFile(path)),
   writeFileExclusive: async (path, data) => {
-    await writeFile(path, data, { flag: "wx" });
+    const handle = await open(path, "wx", 0o600);
+    try {
+      await handle.writeFile(data);
+      await handle.sync();
+    } catch (error) {
+      await handle.close().catch(() => undefined);
+      await unlink(path).catch(() => undefined);
+      throw error;
+    }
+    await handle.close();
   },
 };
 

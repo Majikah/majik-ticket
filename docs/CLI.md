@@ -81,7 +81,7 @@ mjktix redeem ./ticket.mjktix \
 
 Redeem first invokes the same verification flow as `verify`. It calls `MajikTicket.redeemer.redeem()` only when the result is `valid`, a durable redeemer is configured, and the host provides the scanner's authenticated `verifierId`.
 
-The required `--attempt-file` stores the stable `redemptionId` and `redeemedAt` for one logical attempt. The CLI creates it before calling the redemption store, and reuses it on later invocations. Keep it for exact retries. Use a new attempt file only for a genuinely new presentation attempt. Do not delete an attempt file while the result of the corresponding redemption is uncertain.
+The required `--attempt-file` stores the stable `redemptionId` and `redeemedAt` for one logical attempt. The CLI creates it exclusively with owner-only permissions where supported, syncs it before calling the redemption store, and reuses it on later invocations. Keep it for exact retries. Use a new attempt file only for a genuinely new presentation attempt. Do not delete an attempt file while the result of the corresponding redemption is uncertain.
 
 The CLI re-verifies the ticket on each invocation. A persisted attempt preserves store idempotency; it does not bypass current verification requirements. Redemption guarantees remain bounded by the configured store's coordination scope. Disconnected scanners with separate ledgers cannot enforce global single-use.
 
