@@ -9,7 +9,7 @@ MajikTicket defines a portable ticket document and the lifecycle services for is
 ## What the SDK provides
 
 - A typed ticket domain model with separate authority, issuer, staff signer, holder, verifier, and redeemer responsibilities.
-- Event-entry@1 compatibility plus event-entry@2 signed attendance modes, multi-day/session access, party size, seat assignments, and unified included/giveaway/paid-add-on entitlements. Scoped redemption is a separate follow-on.
+- Event-entry@1 signed attendance modes, multi-day/session access, party size, seat assignments, and unified included/giveaway/paid-add-on entitlements. Scoped redemption is a separate follow-on.
 - MJKTIX V1 documents using canonical deterministic CBOR, strict version dispatch, bounded parsing, and an authenticated payload separated from replaceable display metadata.
 - Multi-party issuance with mandatory authority and issuer proofs, policy-controlled staff signatures, optional or required holder acceptance, envelope sealing, and a separate authority finalization attestation.
 - Offline consumer verification using independently provisioned trust, authenticated signer rosters, status/revocation evidence, authority context, holder identity, and application eligibility.
