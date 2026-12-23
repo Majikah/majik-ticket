@@ -19,6 +19,7 @@ import type {
 import { createAuthoritySignerRosterDigest, type AuthoritySignerRosterSnapshot } from "../../ports/authority-manifest.js";
 import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../../domain/types.js";
 import type { OpaqueSignatureArtifact } from "../../domain/proofs.js";
+import { concatBytes, copyBytes } from "../../utils/primitives/bytes.js";
 
 const MANIFEST_DOMAIN = new TextEncoder().encode("MajikTicket/MJKTIX/V1/authority-manifest\0");
 const KEY_TRANSITION_DOMAIN = new TextEncoder().encode("MajikTicket/MJKTIX/V1/authority-key-transition\0");
@@ -34,12 +35,6 @@ function fail(field: string, message: string, code: MajikTicketErrorCode = MAJIK
   throw new MajikTicketValidationError(message, field, code);
 }
 
-function concat(prefix: Uint8Array, body: Uint8Array): Uint8Array {
-  const output = new Uint8Array(prefix.byteLength + body.byteLength);
-  output.set(prefix, 0);
-  output.set(body, prefix.byteLength);
-  return output;
-}
 
 function map(entries: readonly (readonly [string | number, DeterministicCborValue])[]): Map<string | number, DeterministicCborValue> {
   return new Map(entries);
@@ -470,7 +465,7 @@ export function validateAuthorityManifestPayload(payload: AuthorityManifestPaylo
 
 /** Build exact domain-separated bytes for a manifest's authority signature. */
 export function buildAuthorityManifestSigningBytes(payload: AuthorityManifestPayload): Uint8Array {
-  return concat(MANIFEST_DOMAIN, encodeDeterministicCbor(manifestPayloadToCbor(payload)));
+  return concatBytes(MANIFEST_DOMAIN, encodeDeterministicCbor(manifestPayloadToCbor(payload)));
 }
 
 /** Build bytes for the new authority key's proof-of-possession. */
@@ -497,7 +492,7 @@ export function buildAuthorityKeyTransitionSigningBytes(input: {
     [5, input.previousManifestRevision],
     [6, authorityIdentityToCbor(input.nextAuthority)],
   ]));
-  return concat(KEY_TRANSITION_DOMAIN, body);
+  return concatBytes(KEY_TRANSITION_DOMAIN, body);
 }
 
 /** Serialize the signed manifest and include the signature in the chain digest. */
@@ -557,7 +552,7 @@ export function validateTicketStatusUpdatePayload(payload: TicketStatusUpdatePay
 
 /** Canonical signed bytes for a ticket status snapshot. */
 export function buildTicketStatusUpdateSigningBytes(payload: TicketStatusUpdatePayload): Uint8Array {
-  return concat(STATUS_DOMAIN, encodeDeterministicCbor(statusPayloadToCbor(payload)));
+  return concatBytes(STATUS_DOMAIN, encodeDeterministicCbor(statusPayloadToCbor(payload)));
 }
 
 /** Serialize a signed ticket status snapshot. */
@@ -616,7 +611,7 @@ export function validateAuthorityContextUpdatePayload(payload: AuthorityContextU
 
 /** Canonical signed bytes for a profile-context revision or cancellation. */
 export function buildAuthorityContextUpdateSigningBytes(payload: AuthorityContextUpdatePayload): Uint8Array {
-  return concat(CONTEXT_DOMAIN, encodeDeterministicCbor(contextPayloadToCbor(payload)));
+  return concatBytes(CONTEXT_DOMAIN, encodeDeterministicCbor(contextPayloadToCbor(payload)));
 }
 
 /** Serialize a signed authority-context update. */
@@ -699,9 +694,6 @@ function contextPayloadFromCbor(input: unknown): AuthorityContextUpdatePayload {
   return payload;
 }
 
-function toBytes(input: Uint8Array | ArrayBuffer): Uint8Array {
-  return input instanceof Uint8Array ? Uint8Array.from(input) : new Uint8Array(input.slice(0));
-}
 
 function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
   return left.byteLength === right.byteLength && left.every((value, index) => value === right[index]);
@@ -711,7 +703,7 @@ export function parseSignedAuthorityManifest(input: Uint8Array | ArrayBuffer): S
   const value = requireMap(decodeDeterministicCbor(input), "manifestRecord");
   exactKeys(value, [0,1], "manifestRecord");
   const result: SignedAuthorityManifest = Object.freeze({ payload: manifestPayloadFromCbor(value.get(0)), signature: signatureFromCbor(value.get(1), "manifestRecord.signature") });
-  if (!equalBytes(serializeSignedAuthorityManifest(result), toBytes(input))) fail("manifestRecord", "Manifest record is not canonically encoded.");
+  if (!equalBytes(serializeSignedAuthorityManifest(result), copyBytes(input))) fail("manifestRecord", "Manifest record is not canonically encoded.");
   return result;
 }
 
@@ -719,7 +711,7 @@ export function parseSignedTicketStatusUpdate(input: Uint8Array | ArrayBuffer): 
   const value = requireMap(decodeDeterministicCbor(input), "statusRecord");
   exactKeys(value, [0,1], "statusRecord");
   const result: SignedTicketStatusUpdate = Object.freeze({ payload: statusPayloadFromCbor(value.get(0)), signature: signatureFromCbor(value.get(1), "statusRecord.signature") });
-  if (!equalBytes(serializeSignedTicketStatusUpdate(result), toBytes(input))) fail("statusRecord", "Status record is not canonically encoded.");
+  if (!equalBytes(serializeSignedTicketStatusUpdate(result), copyBytes(input))) fail("statusRecord", "Status record is not canonically encoded.");
   return result;
 }
 
@@ -727,7 +719,7 @@ export function parseSignedAuthorityContextUpdate(input: Uint8Array | ArrayBuffe
   const value = requireMap(decodeDeterministicCbor(input), "contextRecord");
   exactKeys(value, [0,1], "contextRecord");
   const result: SignedAuthorityContextUpdate = Object.freeze({ payload: contextPayloadFromCbor(value.get(0)), signature: signatureFromCbor(value.get(1), "contextRecord.signature") });
-  if (!equalBytes(serializeSignedAuthorityContextUpdate(result), toBytes(input))) fail("contextRecord", "Context record is not canonically encoded.");
+  if (!equalBytes(serializeSignedAuthorityContextUpdate(result), copyBytes(input))) fail("contextRecord", "Context record is not canonically encoded.");
   return result;
 }
 /** Build canonical trust-bundle CBOR with independently provisioned anchor metadata. */
@@ -747,12 +739,12 @@ export function serializeAuthorityTrustBundle(bundle: AuthorityTrustBundle): Uin
     [5, bundle.contextUpdates.map((entry) => decodeDeterministicCbor(serializeSignedAuthorityContextUpdate(entry)))],
   ]));
   if (bytes.byteLength > MAX_AUTHORITY_BUNDLE_BYTES) fail("bundle", "Authority trust bundle exceeds its size limit.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
-  return concat(TRUST_BUNDLE_DOMAIN, bytes);
+  return concatBytes(TRUST_BUNDLE_DOMAIN, bytes);
 }
 
 /** Parse a portable trust bundle. Its root trust anchor remains independently provisioned. */
 export function parseAuthorityTrustBundle(input: Uint8Array | ArrayBuffer): AuthorityTrustBundle {
-  const bytes = toBytes(input);
+  const bytes = copyBytes(input);
   if (bytes.byteLength <= TRUST_BUNDLE_DOMAIN.byteLength || bytes.byteLength > MAX_AUTHORITY_BUNDLE_BYTES + TRUST_BUNDLE_DOMAIN.byteLength) fail("bundle", "Trust bundle is empty or too large.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
   for (let index = 0; index < TRUST_BUNDLE_DOMAIN.byteLength; index++) if (bytes[index] !== TRUST_BUNDLE_DOMAIN[index]) fail("bundle", "Trust bundle domain separator is invalid.");
   const value = requireMap(decodeDeterministicCbor(bytes.subarray(TRUST_BUNDLE_DOMAIN.byteLength)), "bundle");

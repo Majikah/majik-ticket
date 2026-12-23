@@ -1,6 +1,8 @@
 import { MajikMoney } from "@thezelijah/majik-money";
 import { MajikTicketValidationError } from "../errors/errors.js";
 import { assertSafePublicJsonKey, isPlainRecord } from "./common.js";
+import { isWellFormedUnicodeString } from "../utils/primitives/json.js";
+import { canonicalUtcTimestampStatus } from "../utils/primitives/timestamps.js";
 import type {
   SupportedEventImageMediaType,
   TicketMetadata,
@@ -35,15 +37,8 @@ function assertBoundedText(value: unknown, field: string, maxLength = MAX_METADA
     value.length > maxLength ||
     /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(value)
   ) invalid(field, field + " must be a non-empty bounded string.");
-  for (let i = 0; i < value.length; i += 1) {
-    const unit = value.charCodeAt(i);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = value.charCodeAt(i + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) invalid(field, field + " contains an unpaired surrogate.");
-      i += 1;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
-      invalid(field, field + " contains an unpaired surrogate.");
-    }
+  if (!isWellFormedUnicodeString(value)) {
+    invalid(field, field + " contains an unpaired surrogate.");
   }
 }
 
@@ -134,11 +129,11 @@ function assertHttpUrl(value: unknown, field: string): asserts value is string {
 }
 
 function assertEventTimestamp(value: unknown, field: string): asserts value is string {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)) {
+  const status = canonicalUtcTimestampStatus(value, "exact-milliseconds");
+  if (status === "format") {
     invalid(field, field + " must use UTC ISO 8601 with exactly three millisecond digits and a trailing Z.");
   }
-  const milliseconds = Date.parse(value);
-  if (!Number.isFinite(milliseconds) || new Date(milliseconds).toISOString() !== value) {
+  if (status === "calendar") {
     invalid(field, field + " must be a valid canonical UTC timestamp.");
   }
 }
@@ -281,7 +276,7 @@ function validateGenericValue(
   if (value === null || typeof value === "boolean") return;
   if (typeof value === "string") {
     if (value.length > MAX_METADATA_TEXT) invalid(field, field + " exceeds the metadata text limit.");
-    assertWellFormedText(value, field);
+    if (!isWellFormedUnicodeString(value)) invalid(field, field + " contains an unpaired surrogate.");
     return;
   }
   if (typeof value === "number") {
@@ -341,17 +336,6 @@ function validateGenericValue(
     validateGenericValue(value[key], field + "." + key, depth + 1, ancestors, allowExtendedValues);
   }
   ancestors.delete(value);
-}
-
-function assertWellFormedText(value: string, field: string): void {
-  for (let i = 0; i < value.length; i += 1) {
-    const unit = value.charCodeAt(i);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = value.charCodeAt(i + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) invalid(field, field + " contains an unpaired surrogate.");
-      i += 1;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) invalid(field, field + " contains an unpaired surrogate.");
-  }
 }
 
 /**
