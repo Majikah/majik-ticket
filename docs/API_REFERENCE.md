@@ -106,7 +106,7 @@ Issuer proofs require the authority-signed `ticket.issue` delegation in the exac
 
 The `metadataRefreshUrl` field is an unsigned display-metadata hint. It is not trusted because it appears in a presented ticket. The SDK exports `MajikTicketMetadataRefreshService` for an explicit caller-invoked refresh. It is not called during parsing, serialization, verification, or redemption.
 
-The service uses the authenticated origin resolver from AuthorityTrustService and a host-supplied single-hop transport:
+The service uses `AuthorityTrustService.isMetadataOriginTrustedForAuthority(authorityId, url)` and a host-supplied single-hop transport. The authority ID always comes from the parsed ticket document, so a different authority's otherwise-valid trust bundle cannot authorize this refresh:
 
 ```ts
 import { AuthorityTrustService, MajikTicketMetadataRefreshService } from "majik-ticket";
@@ -131,7 +131,7 @@ if (result.status === "updated") {
 
 `MetadataRefreshProvider.fetchOne()` receives a URL and options containing `method: "GET"`, `redirect: "manual"`, `timeoutMs`, `maxResponseBytes`, and an `AbortSignal`. It returns the status, content type, optional redirect location, and a plain `Uint8Array` body. Convert a Node Buffer to a plain Uint8Array before returning it.
 
-The provider is part of the trusted computing base. It must resolve all DNS answers immediately before connecting; reject loopback, private, link-local, multicast, and reserved destinations; pin the outbound connection to a validated public address; verify the connected peer; preserve TLS hostname validation; avoid untrusted proxy routing; enforce timeout and response-byte limits while streaming; and return redirects without automatically following them. The service rechecks every redirect through the authenticated origin resolver, but it cannot compensate for a transport that connects to an unchecked IP or buffers an unbounded response before returning it. This package batch does not ship a production network transport.
+The provider is part of the trusted computing base. It must resolve all DNS answers immediately before connecting; reject loopback, private, link-local, multicast, and reserved destinations; pin the outbound connection to a validated public address; verify the connected peer; preserve TLS hostname validation; avoid untrusted proxy routing; enforce timeout and response-byte limits while streaming; and return redirects without automatically following them. The service rechecks every redirect through the resolver scoped to the ticket authority, but it cannot compensate for a transport that connects to an unchecked IP or buffers an unbounded response before returning it. This package batch does not ship a production network transport.
 
 The service requires HTTPS, rejects credentials and URL fragments, checks each hop origin independently, accepts only successful JSON responses, parses strict JSON including duplicate-key rejection, and validates replacement metadata through `MajikTicketDocument.withMetadata()`. The original `metadataRefreshUrl` is preserved and cannot be silently replaced by the response. On untrusted origins, invalid redirects, loops, timeout, cancellation, invalid content type/UTF-8/JSON/schema, provider failure, or response-limit failure, it returns status `unchanged` with the exact original document instance.
 
