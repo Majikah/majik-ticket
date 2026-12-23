@@ -36,6 +36,7 @@ export interface MetadataRefreshProvider {
   fetchOne(
     url: URL,
     options: {
+      readonly method: "GET";
       readonly redirect: "manual";
       readonly timeoutMs: number;
       readonly maxResponseBytes: number;
@@ -280,6 +281,7 @@ export class MajikTicketMetadataRefreshService {
         if (!trusted) fail("untrusted-origin");
 
         const requestOptions = Object.freeze({
+          method: "GET" as const,
           redirect: "manual" as const,
           timeoutMs: this.#timeoutMs,
           maxResponseBytes: this.#maxResponseBytes,
