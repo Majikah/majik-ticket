@@ -23,7 +23,10 @@ for (const [subnet, prefix] of [
   ["172.16.0.0", 12],
   ["192.0.0.0", 24],
   ["192.0.2.0", 24],
+  ["192.31.196.0", 24],
+  ["192.52.193.0", 24],
   ["192.88.99.0", 24],
+  ["192.175.48.0", 24],
   ["192.168.0.0", 16],
   ["198.18.0.0", 15],
   ["198.51.100.0", 24],
@@ -366,3 +369,4 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
 }
 
 Object.freeze(NodeMetadataRefreshProvider.prototype);
+Object.freeze(NodeMetadataRefreshProvider);
