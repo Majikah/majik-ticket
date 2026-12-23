@@ -5,7 +5,7 @@ import {
   decodeDeterministicCbor,
   encodeDeterministicCbor,
 } from "../../src/cbor/index.js";
-import { MAJIK_TICKET_ERROR } from "../../src/errors/errors.js";
+import { MAJIK_TICKET_ERROR, MajikTicketError } from "../../src/errors/errors.js";
 import type { DeterministicCborValue } from "../../src/cbor/deterministic-cbor.js";
 
 const bytes = (...values: number[]): Uint8Array => Uint8Array.from(values);
@@ -169,4 +169,27 @@ describe("deterministic CBOR decoding", () => {
     expect(() => decodeDeterministicCbor(bytes())).toThrow();
     expect(() => decodeDeterministicCbor("not bytes" as unknown as Uint8Array)).toThrow();
   });
+
+  it("handles a deterministic malformed-input mutation corpus with bounded typed failures", () => {
+    let state = 0x6d2b79f5;
+    const nextByte = (): number => {
+      state = (Math.imul(state ^ (state >>> 15), 1 | state) + 0x6d2b79f5) | 0;
+      state ^= state + Math.imul(state ^ (state >>> 7), 61 | state);
+      return (state ^ (state >>> 14)) & 0xff;
+    };
+
+    for (let sample = 0; sample < 256; sample += 1) {
+      const length = 1 + (nextByte() % 96);
+      const candidate = new Uint8Array(length);
+      for (let index = 0; index < length; index += 1) candidate[index] = nextByte();
+
+      try {
+        const decoded = decodeDeterministicCbor(candidate);
+        expect(encodeDeterministicCbor(decoded)).toEqual(candidate);
+      } catch (error) {
+        expect(error).toBeInstanceOf(MajikTicketError);
+      }
+    }
+  });
+
 });
