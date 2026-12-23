@@ -83,14 +83,20 @@ The test ownership remains split at the MajikTicket integration boundary: author
 
 ### Security and integration hardening
 
-- Extend the deterministic CBOR mutation corpus into longer-running seeded CBOR, strict-JSON, hostile-object, session-checkpoint, and authority-record fuzz campaigns with bounded resource use.
-- Add adversarial serialization coverage for unknown-critical-extension downgrade attempts and private-key, seed, mnemonic, passphrase, or other reusable-secret injection into serialized documents.
-- Add live local HTTPS integration tests for DNS pinning/rebinding, TLS hostname and peer verification, proxy-environment bypass, cancellation, redirect boundaries, and response-size limits.
 - Complete maintainer-run typecheck, full test suite, build, and package checks on Node.js 22.12.0. No CI workflows are included in this Phase 7 workstream.
 - The lifecycle suite rejects authority-key substitution, missing authority proofs, issuer-only acceptance, same-key signer reuse, hybrid-algorithm downgrade/policy mutation, foreign-ticket finalization-attestation substitution, local-clock rollback beyond skew, and replacement-predecessor substitution. PR #34 adds authority-context signature, predecessor-link, gap, rollback, and fork coverage plus immutable replacement lifecycle checks. Existing redemption/verifier suites cover exact replay and stale/missing status. Remaining dedicated adversarial gaps include unknown-critical-extension handling, reusable-secret serialization, and downstream unsigned-metadata UI semantics.
 - The current regression suite issues, finalizes, and CBOR-round-trips all six built-in profiles. Continue with profile-specific adversarial and application-eligibility cases, not just common issuance flows.
 - Review dependency health, package contents, exports, the declared runtime minimum, and any additional runtime compatibility claims.
 - Publish operational guidance for root provisioning, key backup/recovery, checkpoint protection, authenticated transport, and retention.
+
+### Next batches after PR #34
+
+1. **Adversarial serialization:** test unknown-critical-extension downgrade attempts and attempts to inject private keys, seeds, mnemonics, passphrases, or other reusable secrets into serialized documents.
+2. **Fuzzing:** expand the deterministic CBOR corpus into bounded seeded campaigns for strict JSON, hostile objects, issuance-session checkpoints, and authority records.
+3. **Network integration:** add live local HTTPS tests for DNS pinning/rebinding, TLS hostname and peer verification, proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+4. **Release validation:** run typecheck, the complete test suite, build, and package checks on Node.js 22.12.0.
+
+These are maintainer-run validation tasks. No CI workflows will be added.
 
 ## 8. Security invariants
 
