@@ -108,7 +108,7 @@ describe("MJKTIX V1 wire mapping", () => {
     criticalTranscript.set(prefix);
     criticalTranscript.set(criticalPayload, prefix.byteLength);
     const criticalDigest = MajikHash.digest(criticalTranscript, HASH_ALGORITHM_ID.SHA3_512);
-    expect(criticalDigest.toJSON()).not.toEqual(buildCanonicalTicketPayloadDigest(document).toJSON());
+    expect(criticalDigest.equals(buildCanonicalTicketPayloadDigest(document))).toBe(false);
 
     extensionMap.set(2, false);
     expect(encodeDeterministicCbor(payload as never)).toEqual(nonCriticalPayload);
