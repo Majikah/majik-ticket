@@ -1,6 +1,7 @@
 import type { TicketMetadata } from "../domain/metadata.js";
 import type { TicketProfileId } from "../domain/profiles.js";
 import type { MajikTicketDocument } from "../domain/ticket-document.js";
+import { parseStrictJsonText } from "../validation/strict-json.js";
 
 /** The authority integration must authenticate this resolver against an out-of-band trust anchor. */
 export interface MetadataOriginTrustResolver {
@@ -283,7 +284,6 @@ export class MajikTicketMetadataRefreshService {
         let parsed: unknown;
         try {
           // Duplicate keys and non-JSON values are rejected by the strict parser.
-          const { parseStrictJsonText } = await import("../validation/strict-json.js");
           parsed = parseStrictJsonText(jsonText);
         } catch {
           fail("invalid-json");
