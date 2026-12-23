@@ -1,10 +1,10 @@
-# Event-entry@2 Profile Implementation Plan
+# Event-entry@1 Entitlements Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Add a strictly versioned `event-entry@2` profile that signs attendance mode, date/session access, party size, optional seats, and unified included/giveaway/paid-add-on inclusion claims while preserving `event-entry@1`.
+**Goal:** Extend the existing `event-entry@1` profile with signed attendance mode, date/session access, party size, optional seats, and unified included/giveaway/paid-add-on inclusion claims before the SDK's first release.
 
-**Architecture:** Reuse the existing profile registry and generic deterministic JSON-to-CBOR mapping. Carry profile version through typed draft/document APIs, validate V2 in its own handler, and keep online venue metadata unsigned/display-only.
+**Architecture:** Reuse the existing profile registry and generic deterministic JSON-to-CBOR mapping. Keep one `event-entry@1` handler and the existing typed draft/document APIs; validate legacy claims or a complete entitlement-bearing shape, and keep online venue metadata unsigned/display-only.
 
 **Tech Stack:** TypeScript, Node.js `>=22.12.0`, Vitest, deterministic CBOR, MajikTicket core.
 
@@ -22,15 +22,15 @@
 
 ## Review Focus
 1. V1 byte compatibility — preserve existing canonical event-entry@1 golden vector.
-2. Profile/version mismatch — reject V1 data for @2 and V2-only fields for @1.
+2. Profile/version mismatch — reject unsupported versions and partial entitlement sets.
 3. Calendar/time-zone errors — reject impossible dates, invalid zones, duplicates, and unsorted lists.
 4. Inclusion scope escalation — require matching date/session access mode and subset.
 5. Party and inclusion bounds — reject party/seat mismatch, duplicate seats/IDs, missing purchase reference, and invalid quantity.
 
 ## File Structure
-- `src/core/domain/profiles.ts`: versioned profile data types.
-- `src/core/domain/types.ts`, `draft.ts`, `ticket-document.ts`, `services/factory.ts`, `majik-ticket.ts`: carry schema version through typed authoring/document APIs.
-- `src/core/validation/profiles.ts`, `profiles/registry.ts`: strict V2 claims and separate registration.
+- `src/core/domain/profiles.ts`: event-entry@1 base and entitlement data types.
+- `src/core/domain/types.ts`, `draft.ts`, `ticket-document.ts`, `services/factory.ts`, `majik-ticket.ts`: retain the existing two-generic authoring/document APIs.
+- `src/core/validation/profiles.ts`, `profiles/registry.ts`: validate base and complete entitlement-bearing claims through the single @1 handler.
 - `src/core/domain/metadata.ts`, `validation/metadata.ts`, `protocol/v1/metadata-codec.ts`: address-or-online venue metadata.
 - Tests: domain validator/type tests, registry, metadata codec, wire mapping, full issue/finalize/parse/verify lifecycle.
 - Docs: `MJKTIX_SPEC.md`, `docs/API_REFERENCE.md`, `docs/ARCHITECTURE.md`, and README profile inventory.
@@ -44,10 +44,10 @@
 
 ## Task 2: V2 validator and registry
 - [ ] Add strict date/session, attendance, party, seat, inclusion-source, inclusion-scope, and quantity validation with the documented maxima in the design.
-- [ ] Register both event-entry@1 and @2; preserve unknown-critical fail-closed behavior.
+- [ ] Register only event-entry@1; preserve unknown-critical fail-closed behavior.
 - [ ] Add negative tests for every Review Focus item.
 - [ ] Run profile validator and registry tests.
-- [ ] Commit: `feat: validate event-entry v2 claims`.
+- [ ] Commit: `feat: validate event-entry v1 entitlements`.
 
 ## Task 3: Online venue metadata
 - [ ] Export `EventVenueAddress` and define `EventVenueAddress | "online"`.
@@ -60,14 +60,14 @@
 - [ ] Test V2 deterministic CBOR and UUID byte mapping.
 - [ ] Test full sign/finalize/serialize/parse/verify for V2 including all inclusion sources.
 - [ ] Preserve the V1 canonical golden vector unchanged.
-- [ ] Commit: `test: cover event-entry v2 wire and lifecycle`.
+- [ ] Commit: `test: cover event-entry v1 entitlement wire and lifecycle`.
 
 ## Task 5: Normative docs
-- [ ] Document V1 and V2 profile schemas, exact bounds, dates/time-zone semantics, inclusion grants and metadata venue union in the normative spec.
+- [ ] Document legacy and entitlement-bearing event-entry@1 claim shapes, exact bounds, dates/time-zone semantics, inclusion grants and metadata venue union in the normative spec.
 - [ ] Update API reference and architecture boundary.
 - [ ] Update README profile inventory only where needed.
 - [ ] Verify docs match implemented/tested behavior.
-- [ ] Commit: `docs: specify event-entry v2 profile`.
+- [ ] Commit: `docs: specify event-entry v1 entitlements`.
 
 ## Final Verification
 Run from Windows PowerShell:
