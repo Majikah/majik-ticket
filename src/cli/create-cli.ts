@@ -90,6 +90,19 @@ function asRecord(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+function normalizeExtensionOptions(
+  commandOptions: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, string | boolean | undefined>> {
+  const normalized: Record<string, string | boolean | undefined> = {};
+  for (const [key, value] of Object.entries(commandOptions)) {
+    if (value !== undefined && typeof value !== "string" && typeof value !== "boolean") {
+      throw new TypeError(`CLI option --${key} must be a string or boolean value.`);
+    }
+    normalized[key] = value;
+  }
+  return Object.freeze(normalized);
+}
+
 function parseStoredAttempt(text: string): TicketRedemptionAttempt {
   const value = asRecord(parseStrictJsonText(text));
   const keys = Object.keys(value).sort();
@@ -232,7 +245,7 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
   const invokeExtension = async (
     operation: TicketCliOperation,
     args: readonly string[],
-    commandOptions: Readonly<Record<string, string | boolean | undefined>>,
+    commandOptions: Readonly<Record<string, unknown>>,
   ): Promise<void> => {
     try {
       // Validate every option whose name denotes a key before it reaches a
@@ -248,7 +261,7 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
         );
         return;
       }
-      const result = await handler({ operation, args, options: commandOptions });
+      const result = await handler({ operation, args, options: normalizeExtensionOptions(commandOptions) });
       emit("success", operation, result);
       io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
     } catch (error) {
