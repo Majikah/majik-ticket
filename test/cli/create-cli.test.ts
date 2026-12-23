@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FileRedemptionStore } from "../../src/adapters/file-redemption-store.js";
 import type { MajikTicket } from "../../src/majik-ticket.js";
 import type { TicketCliHost } from "../../src/cli/types.js";
 import { createMajikTicketCli, parseTicketCliKeyReference, reportTicketCliError } from "../../src/cli/create-cli.js";
@@ -331,6 +335,71 @@ describe("MajikTicket CLI service integration", () => {
       operation: "finalize",
       data: { status: "finalized", pendingFileRemoved: true },
     });
+  });
+
+
+  it("inspects and exports a real integrity-checked local redemption ledger", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "majik-ticket-cli-ledger-"));
+    try {
+      const ledgerPath = join(directory, "redemptions.ledger");
+      const snapshotPath = join(directory, "redemptions.snapshot.json");
+      const store = new FileRedemptionStore({ filePath: ledgerPath });
+      const checkpoint = await store.getCheckpoint();
+
+      const output: string[] = [];
+      const inspect = createMajikTicketCli({
+        io: {
+          stdout: (line) => output.push(line),
+          stderr: (line) => output.push(line),
+        },
+      });
+      await inspect.parseAsync(["ledger", "inspect", ledgerPath], { from: "user" });
+
+      expect(JSON.parse(output[0]!)).toMatchObject({
+        status: "success",
+        operation: "ledger.inspect",
+        data: {
+          ledgerId: checkpoint.ledgerId,
+          revision: 0,
+          headHash: checkpoint.headHash,
+          receiptCount: 0,
+          trustState: "local-integrity-checked",
+          coordinationScope: "same-host-local-file",
+        },
+      });
+
+      const exported: string[] = [];
+      const exportProgram = createMajikTicketCli({
+        io: {
+          stdout: (line) => exported.push(line),
+          stderr: (line) => exported.push(line),
+        },
+      });
+      await exportProgram.parseAsync([
+        "ledger",
+        "export",
+        ledgerPath,
+        "--output",
+        snapshotPath,
+      ], { from: "user" });
+
+      const result = JSON.parse(exported[0]!);
+      expect(result).toMatchObject({
+        status: "success",
+        operation: "ledger.export",
+        data: { output: snapshotPath },
+      });
+      const snapshot = JSON.parse(await readFile(snapshotPath, "utf8"));
+      expect(snapshot).toMatchObject({
+        schema: "MJKTIX-REDEMPTION-LEDGER",
+        ledgerId: checkpoint.ledgerId,
+        revision: 0,
+        headHash: checkpoint.headHash,
+        records: [],
+      });
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 
 });
