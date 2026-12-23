@@ -41,7 +41,7 @@ async function makeReceipt(ordinal: number, redemptionId: string, authorityId = 
     verifierId: parseVerifierId("sync-scanner"),
     ordinal,
     redeemedAt: ordinal === 1 ? "2026-12-23T09:00:00.000Z" : "2026-12-23T09:01:00.000Z",
-    usage: { mode: "limited", maxRedemptions: 2 },
+    usage: { mode: "limited" as const, maxRedemptions: 2 },
     validity: { issuedAt: "2026-12-23T08:00:00.000Z", expiresAt: "2026-12-23T18:00:00.000Z" },
     signer: signer.identity,
   });
