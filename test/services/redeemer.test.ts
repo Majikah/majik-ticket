@@ -230,10 +230,13 @@ describe("MajikTicketRedeemer", () => {
       code: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
     });
     expect(consume).toHaveBeenCalledTimes(1);
-    expect(consume).toHaveBeenCalledWith(expect.objectContaining({
-      redeemedAt: "2027-04-01T18:00:00.000Z",
-      checkedAt: "2027-04-01T18:00:00.000Z",
-    }));
+    expect(consume).toHaveBeenCalledWith(
+      expect.objectContaining({
+        redeemedAt: "2027-04-01T18:00:00.000Z",
+        checkedAt: "2027-04-01T18:00:00.000Z",
+      }),
+      expect.any(Function),
+    );
   });
 
   it("surfaces redemption-ID reuse with different request content as a conflict", async () => {
@@ -293,10 +296,13 @@ describe("MajikTicketRedeemer", () => {
       contextFreshness: "current", satisfiedPurposes: ["ticket-authority", "ticket-issuer"],
     }, parseVerifierId("scanner"), attempt);
     expect(result).toMatchObject({ status: "redeemed", replayed: true, ordinal: 1 });
-    expect(consume).toHaveBeenCalledWith(expect.objectContaining({
-      redeemedAt: attempt.redeemedAt,
-      checkedAt: "2027-04-01T18:01:00.000Z",
-    }));
+    expect(consume).toHaveBeenCalledWith(
+      expect.objectContaining({
+        redeemedAt: attempt.redeemedAt,
+        checkedAt: "2027-04-01T18:01:00.000Z",
+      }),
+      expect.any(Function),
+    );
   });
 
 });
