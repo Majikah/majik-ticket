@@ -294,6 +294,13 @@ describe("MajikTicket event and holder isolation E2E", () => {
     });
     expect(atIntendedEvent.status).toBe("valid");
 
+    const withoutScannerEvent = await verifier.verify(ticket);
+    expect(withoutScannerEvent).toMatchObject({
+      status: "indeterminate",
+      eligible: false,
+      reasonCode: MAJIK_TICKET_ERROR.PROFILE_CONTEXT_UNAVAILABLE,
+    });
+
     const atDifferentEvent = await verifier.verify(ticket, {
       profileContext: { expectedEventId: EVENT_B },
     });
