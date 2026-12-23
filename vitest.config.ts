@@ -7,6 +7,14 @@ export default defineConfig({
     pool: "threads",
     hookTimeout: 60000,
     testTimeout: 60000,
+    include: ["test/**/*.test.ts"],
+    exclude: [
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/cypress/**",
+      "**/.{idea,git,cache,output,temp}/**",
+      "test/integration/**",
+    ],
     server: {
       deps: {
         // This tells Vitest to fix the missing extensions for this specific library on the fly
