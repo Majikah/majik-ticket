@@ -317,7 +317,7 @@ describe("NodeMetadataRefreshProvider", () => {
         maxResponseBytes: 65_536,
         signal: new AbortController().signal,
       } as unknown as Parameters<NodeMetadataRefreshProvider["fetchOne"]>[1],
-    )).rejects.toThrow(/GET-only|manual redirects/);
+    )).rejects.toThrow(/GET-only/);
     expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
   });
 });
