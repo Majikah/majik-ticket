@@ -212,9 +212,9 @@ function requireSessionFileOperations(files: TicketCliFileSystem): {
     throw new CliUnavailableError("Persistent issuance requires atomic replace, exclusive session locking, and file removal support from the CLI filesystem adapter.");
   }
   return {
-    writeFileAtomic: files.writeFileAtomic.bind(files),
-    withExclusiveLock: files.withExclusiveLock.bind(files),
-    removeFile: files.removeFile.bind(files),
+    writeFileAtomic: (path, data) => files.writeFileAtomic!(path, data),
+    withExclusiveLock: (path, operation) => files.withExclusiveLock!(path, operation),
+    removeFile: (path) => files.removeFile!(path),
   };
 }
 
@@ -660,7 +660,11 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
         // Read first so an inspection never creates a new empty ledger.
         await readBytes(path);
         const store = new FileRedemptionStore({ filePath: path });
-        const snapshot = asRecord(parseStrictJsonText(
+        // FileRedemptionStore validates the stored hash chain before emitting
+        // this canonical JSON snapshot. Parsing this library-generated value
+        // avoids imposing the ticket-JSON 4 MiB limit on a potentially larger
+        // local ledger backup.
+        const snapshot = asRecord(JSON.parse(
           new TextDecoder("utf-8", { fatal: true }).decode(await store.exportSnapshot()),
         ));
         if (!Array.isArray(snapshot.records)) {
