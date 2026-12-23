@@ -84,6 +84,61 @@ describe("MJKTIX V1 wire mapping", () => {
     )).toBe(true);
   });
 
+  it("binds extension criticality into the canonical signed payload digest", () => {
+    const extension = {
+      namespace: "vendor.example",
+      name: "gate-policy",
+      critical: false,
+      value: { requiresScan: true },
+    };
+    const document = { ...data(), extensions: [extension] };
+    const transcript = buildCanonicalTicketPayloadBytes(document);
+    const domain = new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload");
+    const prefix = new Uint8Array(domain.byteLength + 1);
+    prefix.set(domain);
+    const payload = decodeDeterministicCbor(transcript.slice(prefix.byteLength)) as Map<number, DeterministicCborValue>;
+    const extensionMap = (payload.get(11) as Array<Map<number, DeterministicCborValue>>)[0]!;
+
+    const nonCriticalPayload = encodeDeterministicCbor(payload);
+    extensionMap.set(2, true);
+    const criticalPayload = encodeDeterministicCbor(payload);
+    expect(criticalPayload).not.toEqual(nonCriticalPayload);
+
+    const criticalTranscript = new Uint8Array(prefix.byteLength + criticalPayload.byteLength);
+    criticalTranscript.set(prefix);
+    criticalTranscript.set(criticalPayload, prefix.byteLength);
+    const criticalDigest = MajikHash.digest(criticalTranscript, HASH_ALGORITHM_ID.SHA3_512);
+    expect(criticalDigest.equals(buildCanonicalTicketPayloadDigest(document))).toBe(false);
+
+    extensionMap.set(2, false);
+    expect(encodeDeterministicCbor(payload)).toEqual(nonCriticalPayload);
+    expect(() => buildCanonicalTicketPayloadBytes({
+      ...document,
+      extensions: [{ ...extension, critical: true }],
+    })).toThrow(expect.objectContaining({ code: MAJIK_TICKET_ERROR.UNSUPPORTED_EXTENSION }));
+    expect(() => serializeMajikTicketV1({
+      ...document,
+      extensions: [{ ...extension, critical: true }],
+    })).toThrow(expect.objectContaining({ code: MAJIK_TICKET_ERROR.UNSUPPORTED_EXTENSION }));
+  });
+
+  it("rejects reusable-secret field names in extension and metadata serialization", () => {
+    expect(() => buildCanonicalTicketPayloadBytes({
+      ...data(),
+      extensions: [{
+        namespace: "vendor.example",
+        name: "public-config",
+        critical: false,
+        value: { nested: { privateKey: "test-only-placeholder" } },
+      }],
+    })).toThrow(/private or reusable secret material/);
+
+    expect(() => buildCanonicalTicketPayloadBytes({
+      ...data(),
+      metadata: { imageCaption: { accessToken: "test-only-placeholder" } } as never,
+    })).toThrow(/private or reusable secret material/);
+  });
+
   it("encodes the event profile UUID as bytes and canonically orders profile claims", () => {
     const bytes = buildCanonicalTicketPayloadBytes(data());
     const prefix = new Uint8Array([...new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload"), 0]);
