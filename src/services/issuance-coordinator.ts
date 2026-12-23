@@ -28,7 +28,6 @@ import type {
   TicketDraftSnapshot,
 } from "../domain/types.js";
 import type {
-  TicketSignaturePurpose,
   TicketSignerRole,
   TicketSigningPolicy,
 } from "../domain/policy.js";
@@ -589,13 +588,6 @@ export class MajikTicketIssuanceCoordinator implements TicketIssuerPort {
         const record = state.records.get(signerId);
         if (!signer || !record) {
           invalid("A collected signer is no longer present in the authenticated roster.", "proofs.signerProofs", MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED);
-        }
-        if (reference.purpose === "finalization-attestation") {
-          invalid(
-            "The finalization attestation is not an envelope signer proof.",
-            "proofs.signerProofs.purpose",
-            MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION,
-          );
         }
         const transcript = state.snapshot.createSignatureTranscript(reference.purpose, signer.identity);
         const request = transcript.toSignatureRequest(
