@@ -316,3 +316,53 @@ describe("MajikTicketIssuanceCoordinator", () => {
     });
   });
 });
+
+
+  it("exports and restores a pending session only after re-authenticating trust and verifying stored signatures", async () => {
+    const first = await createCoordinator();
+    let pending = await first.coordinator.issue(first.draft);
+    pending = await first.coordinator.collectSignature(pending, STAFF_SIGNER_ID);
+
+    const session = first.coordinator.exportPending(pending);
+    expect(session).toMatchObject({
+      schema: "MJKTIX-ISSUANCE-SESSION",
+      version: 1,
+      signerProofs: expect.arrayContaining([
+        expect.objectContaining({ signerId: AUTHORITY_SIGNER_ID, purpose: "ticket-authority" }),
+        expect.objectContaining({ signerId: ISSUER_SIGNER_ID, purpose: "ticket-issuer" }),
+        expect.objectContaining({ signerId: STAFF_SIGNER_ID, purpose: "staff-cosign" }),
+      ]),
+    });
+    expect(JSON.stringify(session)).not.toMatch(/PRIVATE KEY|mnemonic|passphrase|seed/i);
+
+    const resumed = await createCoordinator("explicit", first.provider);
+    const restored = await resumed.coordinator.restorePending(session);
+    expect(restored.collectedProofs.map((proof) => proof.signerId)).toEqual(
+      expect.arrayContaining([AUTHORITY_SIGNER_ID, ISSUER_SIGNER_ID, STAFF_SIGNER_ID]),
+    );
+
+    const withHolder = await resumed.coordinator.collectSignature(restored, HOLDER_SIGNER_ID);
+    const ticket = await resumed.coordinator.finalize(withHolder);
+    expect(ticket.proofs.signerProofs.map((proof) => proof.role)).toEqual(
+      expect.arrayContaining(["authority", "issuer", "staff", "holder"]),
+    );
+  });
+
+  it("rejects a tampered persisted signer reference instead of trusting session JSON", async () => {
+    const first = await createCoordinator();
+    const pending = await first.coordinator.issue(first.draft);
+    const session = first.coordinator.exportPending(pending);
+    const firstReference = session.signerProofs[0]!;
+    const tampered = {
+      ...session,
+      signerProofs: session.signerProofs.map((reference, index) =>
+        index === 0
+          ? { ...reference, keyFingerprint: "AQ==" }
+          : reference,
+      ),
+    };
+    await expect(first.coordinator.restorePending(tampered)).rejects.toMatchObject({
+      code: "UNTRUSTED_AUTHORITY",
+    });
+    expect(firstReference).toBeDefined();
+  });
