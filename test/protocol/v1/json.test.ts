@@ -172,7 +172,7 @@ describe("MJKTIX V1 JSON normalization", () => {
     );
   });
 
-  it("rejects unknown critical extensions before JSON normalization can downgrade them", () => {
+  it("rejects unknown critical extensions during JSON parsing", () => {
     const sdk = new MajikTicket();
     const input = makeJson();
     input.payload.extensions = [{
