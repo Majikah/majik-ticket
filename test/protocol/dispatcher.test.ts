@@ -18,7 +18,7 @@ describe("protocol-aware MajikTicket orchestrator", () => {
 
   it("detects exact versions from raw deterministic CBOR bytes", () => {
     const sdk = new MajikTicket();
-    const header = encodeDeterministicCbor(new Map([
+    const header = encodeDeterministicCbor(new Map<number, string | number>([
       [0, "MJKTIX"], [1, 1], [2, 1],
     ]));
     expect(sdk.detectProtocol(header)).toEqual({
