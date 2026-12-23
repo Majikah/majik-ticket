@@ -1,6 +1,6 @@
 # Phase 7 — CLI, Integrations, and Adversarial Hardening
 
-**Status:** In progress. Batch 1 security-boundary tests were merged in PRs [#27](https://github.com/Majikah/majik-ticket/pull/27) and [#28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in PR #30. This batch adds the explicit metadata-refresh service and a Node-only pinned HTTPS GET transport; live DNS/TLS/rebinding integration, persistent multi-step issuance, remaining adversarial coverage, and release hardening remain open.
+**Status:** In progress. Batch 1 security-boundary tests were merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in [PR #30](https://github.com/Majikah/majik-ticket/pull/30). The explicit metadata-refresh service and Node-only pinned HTTPS GET transport were merged in [PR #31](https://github.com/Majikah/majik-ticket/pull/31). Live DNS/TLS/rebinding integration, production provider configuration, persistent multi-step issuance, ledger/trust CLI operations, remaining adversarial/profile coverage, and release hardening remain open.
 
 ## 1. Goal
 
@@ -10,7 +10,7 @@ Operationalize the shared MajikTicket API, validate realistic misuse, and comple
 
 The lifecycle and isolation suites cover independent organizer trust domains, scanner-supplied event identity, missing scanner context as indeterminate, cross-ticket claim/proof substitution, authenticated holder-key mismatch, exact expiry, expiry tampering, and the bearer-copy limitation.
 
-See [E2E test matrix](E2E_TEST_MATRIX.md) for suite ownership and detailed coverage.
+See the [automated regression coverage map](../CHECKLIST.md#automated-regression-coverage-map) for suite ownership and current test coverage.
 
 ## 3. Batch 2 — initial CLI service workflows and package gate
 
