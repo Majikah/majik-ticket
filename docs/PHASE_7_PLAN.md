@@ -68,7 +68,18 @@ PR #34 adds regression coverage around the existing Phase 6 authority-context ch
 
 The test ownership remains split at the MajikTicket integration boundary: authority-record chain validation lives in `test/services/authority-trust-service.test.ts`; schedule application, expiry, and replacement behavior live in `test/e2e/ticket-lifecycle.test.ts`. MajikEvent continues to own event creation and schedule management.
 
-## 7. Remaining Phase 7 work
+## 7. Batch 6 — adversarial serialization
+
+PR #35 hardens the generic V1 serialization boundary without introducing a speculative extension-handler registry:
+
+- The current SDK has no application-defined critical-extension handlers. It now rejects every extension marked `critical: true` with a typed unsupported-extension error. Non-critical extension schema-version round trips remain covered.
+- The extension criticality bit is part of the canonical signed payload; deterministic regression coverage proves that changing it changes the encoded payload and SHA3-512 digest. An attacker cannot downgrade criticality while preserving the original signed payload digest.
+- A shared, case/separator-insensitive property-name guard rejects high-confidence secret-bearing names in JSON object snapshots, generic extension/profile JSON values, CBOR profile-data conversion, and metadata serialization. Coverage includes private/secret keys, seeds, mnemonic/recovery phrases, passwords/passphrases, reusable credentials/tokens, symmetric keys, and backup/export names.
+- The guard is deliberately name-based. It does not inspect arbitrary text values or claim to detect secrets embedded in prose, labels, encoded opaque blobs, or application-defined value formats.
+
+The focused regression suites are `test/validation/untrusted-input.test.ts`, `test/protocol/v1/json.test.ts`, and `test/protocol/v1/wire.test.ts`.
+
+## 8. Remaining Phase 7 work
 
 ### Deployment provider and remaining CLI operations
 
@@ -85,17 +96,16 @@ The test ownership remains split at the MajikTicket integration boundary: author
 ### Security and integration hardening
 
 - Complete maintainer-run typecheck, full test suite, build, and package checks on Node.js 22.12.0. No CI workflows are included in this Phase 7 workstream.
-- The lifecycle suite rejects authority-key substitution, missing authority proofs, issuer-only acceptance, same-key signer reuse, hybrid-algorithm downgrade/policy mutation, foreign-ticket finalization-attestation substitution, local-clock rollback beyond skew, and replacement-predecessor substitution. PR #34 adds authority-context signature, predecessor-link, gap, rollback, and fork coverage plus immutable replacement lifecycle checks. Existing redemption/verifier suites cover exact replay and stale/missing status. Remaining dedicated adversarial gaps include unknown-critical-extension handling, reusable-secret serialization, and downstream unsigned-metadata UI semantics.
+- The lifecycle suite rejects authority-key substitution, missing authority proofs, issuer-only acceptance, same-key signer reuse, hybrid-algorithm downgrade/policy mutation, foreign-ticket finalization-attestation substitution, local-clock rollback beyond skew, and replacement-predecessor substitution. PR #34 adds authority-context signature, predecessor-link, gap, rollback, and fork coverage plus immutable replacement lifecycle checks. PR #35 adds critical-extension fail-closed and secret-bearing property-name serialization regressions. Existing redemption/verifier suites cover exact replay and stale/missing status; downstream unsigned-metadata UI semantics remain an application-integration concern.
 - The current regression suite issues, finalizes, and CBOR-round-trips all six built-in profiles. Continue with profile-specific adversarial and application-eligibility cases, not just common issuance flows.
 - Review dependency health, package contents, exports, the declared runtime minimum, and any additional runtime compatibility claims.
 - Publish operational guidance for root provisioning, key backup/recovery, checkpoint protection, authenticated transport, and retention.
 
-### Next batches after PR #34
+### Next batches after PR #35
 
-1. **Adversarial serialization:** test unknown-critical-extension downgrade attempts and attempts to inject private keys, seeds, mnemonics, passphrases, or other reusable secrets into serialized documents.
-2. **Fuzzing:** expand the deterministic CBOR corpus into bounded seeded campaigns for strict JSON, hostile objects, issuance-session checkpoints, and authority records.
-3. **Network integration:** add live local HTTPS tests for DNS pinning/rebinding, TLS hostname and peer verification, proxy bypass, cancellation, redirect boundaries, and streamed response limits.
-4. **Release validation:** run typecheck, the complete test suite, build, and package checks on Node.js 22.12.0.
+1. **Fuzzing:** expand the deterministic CBOR corpus into bounded seeded campaigns for strict JSON, hostile objects, issuance-session checkpoints, and authority records.
+2. **Network integration:** add live local HTTPS tests for DNS pinning/rebinding, TLS hostname and peer verification, proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+3. **Release validation:** run typecheck, the complete test suite, build, and package checks on Node.js 22.12.0.
 
 These are maintainer-run validation tasks. No CI workflows will be added.
 
