@@ -115,6 +115,7 @@ function parseHttpsUrl(value: string): URL | undefined {
       url.username.length > 0 ||
       url.password.length > 0 ||
       url.hash.length > 0 ||
+      value.includes("#") ||
       url.hostname.length === 0
     ) return undefined;
     return url;
@@ -253,6 +254,9 @@ export class MajikTicketMetadataRefreshService {
             controller.signal,
           );
         } catch {
+          if (controller.signal.aborted) {
+            fail(options.signal?.aborted ? "aborted" : "timeout");
+          }
           fail("trust-unavailable");
         }
         if (!trusted) fail("untrusted-origin");
