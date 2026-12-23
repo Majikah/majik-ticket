@@ -401,8 +401,6 @@ describe("MajikTicketIssuanceCoordinator", () => {
     }
   });
 
-});
-
 
   it("exports and restores a pending session only after re-authenticating trust and verifying stored signatures", async () => {
     const first = await createCoordinator();
@@ -457,3 +455,5 @@ describe("MajikTicketIssuanceCoordinator", () => {
     });
     expect(authorityReference).toBeDefined();
   });
+
+});
