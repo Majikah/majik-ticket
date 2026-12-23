@@ -182,7 +182,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
   ): Promise<MetadataRefreshHttpResponse> {
     if (!(url instanceof URL)) throw new TypeError("Metadata refresh URL must be a URL instance.");
     if (!options || options.method !== "GET" || options.redirect !== "manual" || !(options.signal instanceof AbortSignal)) {
-      throw new TypeError("Metadata refresh transport requires manual redirects and a valid AbortSignal.");
+      throw new TypeError("Metadata refresh transport requires GET-only requests, manual redirects, and a valid AbortSignal.");
     }
 
     // Snapshot mutable inputs before DNS resolution. The original hostname is
