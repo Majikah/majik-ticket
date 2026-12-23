@@ -277,7 +277,7 @@ describe("MajikTicket metadata refresh service", () => {
     const controlCharacterRedirect = createHarness({
       fetchOne: async () => ({
         status: 302,
-        location: "https://cdn.example.test/events/one\\nX-Injected: yes",
+        location: "https://cdn.example.test/events/one\nX-Injected: yes",
       }),
       trustedOrigins: ["https://metadata.example.test", "https://cdn.example.test"],
     });
