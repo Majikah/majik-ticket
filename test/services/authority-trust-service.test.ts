@@ -258,6 +258,30 @@ describe("AuthorityTrustService", () => {
     }
   });
 
+  it("rejects a successor that names the wrong predecessor digest", async () => {
+    const unrelatedPredecessor: SignedAuthorityContextUpdate = {
+      payload: { ...context.payload, payload: { eventState: "unrelated-predecessor" } },
+      signature,
+    };
+    const successor = createContextRevision(
+      2,
+      digestSignedAuthorityContextUpdate(unrelatedPredecessor),
+      "rescheduled",
+    );
+    const service = new AuthorityTrustService({
+      anchor,
+      bundle: { ...bundle, contextUpdates: [context, successor] },
+      signatureVerifier,
+      clock,
+    });
+
+    const verification = await service.verifyBundle();
+    expect(verification.status).toBe("invalid");
+    if (verification.status === "invalid") {
+      expect(verification.reason).toContain("contiguous predecessor-linked chain");
+    }
+  });
+
   it("rejects an authority-context update with an invalid signature", async () => {
     const service = new AuthorityTrustService({
       anchor,
