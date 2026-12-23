@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
+import { createServer as createHttpServer, type RequestListener, type Server as HttpServer } from "node:http";
 import { createServer as createHttpsServer, type Server as HttpsServer } from "node:https";
 import type { TLSSocket } from "node:tls";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -19,8 +19,8 @@ type LookupAll = (hostname: string) => Promise<readonly DnsAnswer[]>;
 const hostname = "metadata-refresh.test";
 const endpoint = new URL("https://metadata-refresh.test/events/one");
 const execFileAsync = promisify(execFile);
-let tlsDirectory: string;
-let opensslExecutable: string;
+let tlsDirectory = "";
+let opensslExecutable = "";
 
 let trustedCa: Buffer;
 let trustedServerCertificate: Buffer;
@@ -105,7 +105,7 @@ function providerFor(
 }
 
 function httpsServer(
-  handler: Parameters<typeof createHttpsServer>[1],
+  handler: RequestListener,
   certificate = trustedServerCertificate,
   key = trustedServerKey,
 ): HttpsServer {
