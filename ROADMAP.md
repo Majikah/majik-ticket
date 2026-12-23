@@ -46,7 +46,7 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 ## Phase 7 — CLI, integrations, and adversarial hardening
 
-**Status:** In progress.
+**Status:** In progress — pre-release final SDK wave planned (PRs 1–6).
 
 **Batch 1 — merged:** [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28) add event/organizer isolation, cross-ticket substitution, holder mismatch, exact expiry, missing scanner event-context, and bearer-copy regression coverage.
 
@@ -61,6 +61,19 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 **Adversarial serialization — PR #35:** Makes unknown critical application-defined extensions fail closed because the SDK has no registered handlers, confirms that extension criticality is bound into the canonical signed payload digest, and rejects high-confidence reusable-secret property names across JSON parsing, extension/profile data, and metadata serialization. Arbitrary text values are not scanned or claimed to be secret-detected.
 
 **Bounded seeded adversarial campaigns — PR #36:** Adds reproducible, fixed-seed tests for strict-JSON mutations, hostile JavaScript object shapes, malformed issuance-session checkpoints, and single-bit mutations of signed authority trust bundles. Accepted mutated trust bundles must round-trip byte-identically; rejected candidates must fail through typed SDK errors. The campaigns are deliberately bounded and are not exhaustive fuzzing or a security audit.
+
+**Pre-release final SDK wave — planned:** The approved six-PR sequence is tracked in [the Phase 7 plan](docs/PHASE_7_PLAN.md) and designed in merged [PR #37](https://github.com/Majikah/majik-ticket/pull/37).
+
+| PR | Scope |
+| --- | --- |
+| 1 | Physical `src/core` relocation, dependency rewrites, and import compatibility |
+| 2 | Shared pure primitives and DRY consolidation |
+| 3 | Public `src/core/utils` API, package export, and developer conveniences |
+| 4 | Justified simplification of oversized services and protocol modules |
+| 5 | Live HTTPS integration and security testing |
+| 6 | Documentation, API reference, architecture, and complete checklist updates |
+
+The order is sequential: PR 1 establishes the target paths, PRs 2–4 build on the consolidated core, PR 5 validates the real Node transport, and PR 6 reconciles documentation with merged evidence. This wave does not make deployment-owned integrations or Phase 8 stable-release gates complete.
 
 **Remaining work:**
 

@@ -53,8 +53,8 @@
 - [ ] **Step 8: Add teardown and failure-path checks.** Ensure server close, agent/socket cleanup, timers, temporary files, and environment restoration run even after assertion failure.
 - [ ] **Step 9: Add test command and CI coverage.** Add `npm run test:integration`; run general live transport tests on Node.js `22.12.0` and the current CI runtime. Run the proxy-environment assertion on Node.js `22.21.0` or newer because Node added `https.Agent({ proxyEnv })` support in `22.21.0`; do not raise the package engine floor. Keep `npm test` as the unit suite.
 - [ ] **Step 10: Run full verification.** `npm run typecheck`, `npm test`, `npm run test:integration`, `npm run build`, `npm run test:package`. Expected: existing mocks and all live security scenarios pass with no external network use.
-- [ ] **Step 11: Update Phase 7 records.** Mark live HTTPS/DNS-rebinding integration coverage complete in `CHECKLIST.md` and update `docs/PHASE_7_PLAN.md`, `docs/ARCHITECTURE.md`, and `README.md` with the exact evidence and any limitations.
-- [ ] **Step 12: Commit.** `git add src test package.json docs CHECKLIST.md README.md && git commit -m "test: add live metadata HTTPS integration coverage"`.
+- [ ] **Step 11: Record evidence for PR 6.** Capture the actual test command, Node versions exercised, passed scenarios, and any platform limitations. Do not update final roadmap/checklist/API/architecture documentation in this PR; PR 6 performs the full documentation reconciliation after PR 5 is merged.
+- [ ] **Step 12: Commit.** `git add src test package.json && git commit -m "test: add live metadata HTTPS integration coverage"`.
 
 ## Review Focus
 
