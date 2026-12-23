@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MajikHash, HASH_ALGORITHM_ID } from "@majikah/majik-signature";
 import { createTicketDraft, buildCanonicalTicketPayloadBytes, buildCanonicalTicketPayloadDigest } from "../../../src/core/utils/builders.js";
+import { MajikTicketFactory } from "../../../src/core/services/factory.js";
 import { buildCanonicalTicketPayloadBytes as buildBytesDirect, buildCanonicalTicketPayloadDigest as buildDigestDirect } from "../../../src/core/protocol/v1/wire.js";
 import { TicketProfileRegistry } from "../../../src/core/profiles/registry.js";
 import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseSignerId, CryptoIdentifierProvider, UUIDv4Generator } from "../../../src/core/identity/ids.js";
@@ -26,15 +27,19 @@ const input = () => ({
   },
 });
 
-describe("curated utility draft builder", () => {
-  it("delegates to the factory with injected IDs and clock", () => {
-    const draft = createTicketDraft(input(), {
-      identifiers: new CryptoIdentifierProvider(
-        new UUIDv4Generator(() => new Uint8Array(16).fill(1)),
-      ),
-      clock: { now: () => new Date("2026-12-22T00:00:00.000Z") },
-    });
+const factoryOptions = () => ({
+  identifiers: new CryptoIdentifierProvider(
+    new UUIDv4Generator(() => new Uint8Array(16).fill(1)),
+  ),
+  clock: { now: () => new Date("2026-12-22T00:00:00.000Z") },
+});
 
+describe("curated utility draft builder", () => {
+  it("produces the same draft as MajikTicketFactory with injected IDs and clock", () => {
+    const draft = createTicketDraft(input(), factoryOptions());
+    const direct = new MajikTicketFactory(factoryOptions()).createDraft(input());
+
+    expect(draft.toSnapshot()).toEqual(direct.toSnapshot());
     expect(draft.ticketId).toBe("01010101-0101-4101-8101-010101010101");
     expect(draft.createdAt).toBe("2026-12-22T00:00:00.000Z");
   });

@@ -7,7 +7,7 @@ import type { MajikTicketDraft } from "../domain/draft.js";
 /**
  * Create an unsigned, validated ticket draft using the same factory used by
  * the MajikTicket orchestrator. Identifier, clock, and profile-registry
- * dependencies remain explicitly injectable through factoryOptions.
+ * dependencies remain explicitly injectable through the options argument.
  */
 export function createTicketDraft<
   P extends TicketProfileId,
