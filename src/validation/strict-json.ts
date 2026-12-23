@@ -1,5 +1,6 @@
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
 import type { MajikTicketErrorCode } from "../errors/errors.js";
+import { assertSafePublicJsonKey } from "./common.js";
 
 const MAX_JSON_BYTES = 4_194_304;
 const MAX_METADATA_REFRESH_JSON_BYTES = 25 * 1024 * 1024;
@@ -378,6 +379,7 @@ export function snapshotJsonValue(input: unknown): unknown {
       if (typeof key !== "string" || FORBIDDEN_KEYS.has(key)) {
         fail("Objects cannot contain symbol or disallowed property names.", field);
       }
+      assertSafePublicJsonKey(key, field + "." + key, MAJIK_TICKET_ERROR.INVALID_JSON);
       assertStringBudget(key, field + ".<key>");
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
       if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
