@@ -4,7 +4,12 @@ import type { FinalizedTicket } from "../domain/ticket-document.js";
 import type { PendingTicket } from "../domain/proofs.js";
 import type { SignerId } from "../identity/ids.js";
 
-/** JSON-safe, public-evidence-only checkpoint for a resumable V1 issuance. */
+/**
+ * JSON-safe, public-evidence-only checkpoint for a resumable V1 issuance.
+ * It contains ticket claims and public proof artifacts, never private signing
+ * material. It is copyable and does not itself provide replay/clone protection;
+ * hosts must retain one authoritative copy and enforce ticket-ID uniqueness.
+ */
 export interface TicketIssuanceSession {
   readonly schema: "MJKTIX-ISSUANCE-SESSION";
   readonly version: 1;
