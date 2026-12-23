@@ -193,7 +193,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Implement an opt-in metadata-refresh provider with HTTPS, redirect, destination, timeout, content-type, and response-size restrictions.
 - [ ] Preserve cached local metadata when an external refresh fails or is rejected; keep refresh separate from parse, verify, and redeem.
 - [ ] Add fuzzing and malformed-CBOR suites.
-- [x] Add cross-organizer trust isolation, eventId-to-scanner binding, payload/proof injection rejection, holder-bound presenter mismatch, expiry-extension rejection, and bearer-copy limitation E2E tests (PR #27).
+- [x] Add cross-organizer trust isolation, eventId-to-scanner binding, payload/proof injection rejection, holder-bound presenter mismatch, expiry-extension rejection, and bearer-copy limitation E2E tests (PR #28).
 - [ ] Complete the remaining signer substitution, downgrade, manipulated-clock, replay, and stale-revocation adversarial matrix.
 - [ ] Add event, queue, boarding, reservation, and claim profile tests.
 - [ ] Review dependency, packaging, and supported runtime compatibility.
