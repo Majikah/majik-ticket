@@ -30,8 +30,8 @@ export type TicketMetadata<
 /** Application-defined EventMetadata fields must be JSON-compatible and non-secret. */
 export type EventMetadataExtension = Readonly<Record<string, TicketJsonValue>>;
 
-/** Human-readable venue location; address components vary by jurisdiction. */
-export type EventVenue = Readonly<{
+/** Human-readable physical venue location; address components vary by jurisdiction. */
+export type EventVenueAddress = Readonly<{
   name?: string;
   street?: string;
   area?: string;
@@ -44,6 +44,9 @@ export type EventVenue = Readonly<{
   latitude?: number;
   longitude?: number;
 }>;
+
+/** Physical address or a virtual-only event venue marker. */
+export type EventVenue = EventVenueAddress | "online";
 
 /** Supported event image representations. Embedded images are subject to V1 limits. */
 export type EventImage =

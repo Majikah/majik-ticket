@@ -9,6 +9,7 @@ import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { TicketHolderPolicy } from "../../src/core/domain/policy.js";
 import type { TicketSignerIdentity } from "../../src/core/domain/types.js";
 import type { TicketUsagePolicy } from "../../src/core/domain/validity.js";
+import type { EventTicketEntitlementProfileData } from "../../src/core/domain/profiles.js";
 import type { AuthorityContextReference, TicketSupersessionReference } from "../../src/core/domain/types.js";
 import {
   EventTicket,
@@ -144,6 +145,7 @@ interface LifecycleHarnessOptions {
   readonly supersedes?: TicketSupersessionReference;
   /** Event identity embedded in the signed event-entry profile claims. */
   readonly eventId?: ReturnType<typeof parseEventId>;
+  readonly eventProfileData?: EventTicketEntitlementProfileData;
 }
 
 async function createHarness(options: LifecycleHarnessOptions = {}) {
@@ -252,7 +254,7 @@ async function createHarness(options: LifecycleHarnessOptions = {}) {
     authorityId: AUTHORITY_ID,
     issuerId: ISSUER_ID,
     profile: { id: "event-entry", version: 1 },
-    profileData: {
+    profileData: options.eventProfileData ?? {
       eventId: options.eventId ?? EVENT_A_ID,
       scheduleRevisionAtIssue: 1,
       admissionClass: "general",
@@ -475,6 +477,70 @@ async function issueIndependentOwnerTicket(eventId: ReturnType<typeof parseEvent
 }
 
 describe("MajikTicket lifecycle E2E", () => {
+  it("issues, serializes, parses, and verifies an event-entry@1 entitlement", async () => {
+    const eventProfileData: EventTicketEntitlementProfileData = {
+      eventId: EVENT_A_ID,
+      scheduleRevisionAtIssue: 2,
+      attendanceMode: "hybrid",
+      access: {
+        mode: "dates",
+        timeZone: "Asia/Manila",
+        dates: ["2027-04-01", "2027-04-02"],
+      },
+      partySize: 2,
+      admissionClass: "general",
+      section: "B",
+      seatAssignments: ["B-01", "B-02"],
+      inclusions: [
+        {
+          inclusionId: "meal",
+          itemRef: "catalog:meal",
+          quantity: 2,
+          source: { mode: "included" },
+          redemption: { mode: "per-date", dates: ["2027-04-01"] },
+        },
+        {
+          inclusionId: "sponsor-gift",
+          itemRef: "catalog:gift",
+          quantity: 1,
+          source: { mode: "giveaway", campaignRef: "campaign:sponsor" },
+          redemption: { mode: "once" },
+        },
+        {
+          inclusionId: "workshop",
+          itemRef: "catalog:workshop-kit",
+          quantity: 1,
+          source: { mode: "paid-addon", purchaseRef: "order-line:workshop" },
+          redemption: { mode: "per-date", dates: ["2027-04-02"] },
+        },
+      ],
+    };
+    const harness = await createHarness({
+      eventProfileData,
+      expiresAt: "2027-04-02T23:59:59.999Z",
+    });
+    const pending = await harness.sdk.issuer.issue(harness.draft);
+    const finalized = await harness.sdk.issuer.finalize(pending);
+
+    const bytes = await harness.sdk.serialize(finalized);
+    const parsed = await harness.sdk.parse(bytes);
+
+    expect(parsed.profile).toEqual({ id: "event-entry", version: 1, critical: true });
+    expect(parsed.profileData).toEqual(eventProfileData);
+    await expect(createOfflineVerifier(harness).verify(parsed)).resolves.toMatchObject({
+      status: "valid",
+      eligible: true,
+    });
+
+    const json = harness.sdk.serializeJSON(finalized);
+    const parsedJson = harness.sdk.parseJSON(json);
+    expect(parsedJson.profile).toEqual({ id: "event-entry", version: 1, critical: true });
+    expect(parsedJson.profileData).toEqual(eventProfileData);
+    await expect(createOfflineVerifier(harness).verify(parsedJson)).resolves.toMatchObject({
+      status: "valid",
+      eligible: true,
+    });
+  });
   it("creates drafts for every built-in profile with unique UUIDv4 ticket IDs", async () => {
     const { sdk, draft } = await createHarness();
     const common = {

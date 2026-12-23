@@ -171,12 +171,65 @@ The store request binds `authorityId`, `ticketId`, canonical `ticketDigest`, sta
 
 For custom profile types, construct the redeemer with the same `TicketProfileRegistry` used by the verifier. The Node.js package entry provides the durable `FileRedemptionStore`; the root package provides the Majik Key-backed receipt signer. Other runtimes may provide their own transactional `RedemptionStore`. All guarantees are limited to the configured store's documented coordination boundary.
 
+## Event-entry entitlements
+
+The built-in `event-entry` profile uses descriptor version `1`. It accepts the original basic event claims and can also carry a complete signed admission entitlement: attendance mode, an explicit date/session access allowlist, party size, optional seat assignments, and item inclusions. The entitlement fields are treated as one group: when any are supplied, attendance mode, access, and party size are all required.
+
+```ts
+import type { EventTicketEntitlementProfileData } from "majik-ticket";
+
+const profileData: EventTicketEntitlementProfileData = {
+  eventId,
+  scheduleRevisionAtIssue: 4,
+  attendanceMode: "hybrid",
+  access: {
+    mode: "dates",
+    timeZone: "Asia/Manila",
+    dates: ["2027-04-01", "2027-04-02"],
+  },
+  partySize: 3, // primary attendee plus two guests
+  seatAssignments: ["B-01", "B-02", "B-03"],
+  inclusions: [
+    {
+      inclusionId: "welcome-pack",
+      itemRef: "catalog:welcome-pack",
+      quantity: 3,
+      source: { mode: "giveaway", campaignRef: "sponsor-campaign" },
+      redemption: { mode: "once" },
+    },
+    {
+      inclusionId: "workshop-kit",
+      itemRef: "catalog:workshop-kit",
+      quantity: 1,
+      source: { mode: "paid-addon", purchaseRef: "order-line-123" },
+      redemption: { mode: "per-date", dates: ["2027-04-02"] },
+    },
+  ],
+};
+
+const draft = sdk.createDraft({
+  authorityId,
+  issuerId,
+  profile: { id: "event-entry", version: 1 },
+  profileData,
+  validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
+  usage: { mode: "single" },
+  signingPolicy,
+});
+```
+
+`access.mode: "dates"` uses the signed IANA time zone and an explicit calendar-date allowlist; `access.mode: "sessions"` uses explicit stable session references. `partySize` includes the primary attendee. Admission by this credential is intended to be atomic for the full party. If guests must arrive separately, MajikEvent issues distinct linked tickets.
+
+Event inclusions share one signed structure. `included` represents a complimentary bundle item, `giveaway` represents a promotional or awarded item, and `paid-addon` represents an item purchased separately. A paid-add-on `purchaseRef` is a host-side order reference, not proof of payment; MajikEvent verifies settlement before issuing the entitlement. This PR validates and signs the entitlements but does not yet provide date/session/inclusion-scoped redemption; that is a separate implementation stage.
+
+Event display metadata accepts `venue: "online"` as an alternative to the existing physical address object. This value is unsigned display data and never a join URL or online-access credential. MajikEvent resolves the join destination after successful verification.
+
 ## Domain values and profile views
 
 - `MajikTicketDraft` is validated unsigned input with a generated UUIDv4 ticket ID.
 - `MajikTicketDocument` is an immutable parsed logical document and remains unverified until the verifier returns `valid`.
 - `FinalizedTicket` requires a structurally complete proof bundle but is not trusted solely because it was successfully parsed.
-- `EventTicket`, `QueueTicket`, `BoardingPass`, `ReservationTicket`, `ClaimTicket`, and `AccessPass` are typed views of the same document model.
+- `EventTicket`, `QueueTicket`, `BoardingPass`, `ReservationTicket`, `ClaimTicket`, and `AccessPass` are typed views of the same document model. Event-entry profile typing is based on the profile ID; the descriptor remains version `1`, with `EventTicketEntitlementProfileData` available for the complete entitlement-bearing shape.
 - `TicketProfileRegistry` validates known built-in and application-defined profile / version pairs.
 
 ## Multi-party issuance sessions

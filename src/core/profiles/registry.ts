@@ -75,7 +75,7 @@ export class TicketProfileRegistry {
   }
 }
 
-/** Create the default registry containing all six built-in ticket profiles. */
+/** Create the default registry containing all built-in profile versions. */
 export function createDefaultTicketProfileRegistry(): TicketProfileRegistry {
   return new TicketProfileRegistry()
     .register({ id: TICKET_PROFILE_IDS.EVENT_ENTRY, version: 1, validate: validateEventTicketProfileData })

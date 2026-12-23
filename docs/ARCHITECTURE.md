@@ -94,7 +94,7 @@ Consumes a verified ticket through an injected `RedemptionStore` and required lo
 
 ### Ticket-profile registry
 
-Maps profile identifiers and versions to schemas, validators, and typed projections. Unknown critical profiles fail closed. A profile must not alter common signature, authority-trust, expiry, or usage invariants.
+Maps profile identifiers and versions to schemas, validators, and typed projections. Unknown critical profiles fail closed. A profile must not alter common signature, authority-trust, expiry, or usage invariants. The built-in event-entry profile uses descriptor version 1 for both basic claims and complete signed entitlements, including attendance mode, explicit date/session access, party size, seat assignments, and item inclusions. A single profile handler validates the shape; common draft and document APIs do not carry a profile-version type parameter.
 
 ### Protocol dispatcher
 
@@ -154,7 +154,7 @@ Receipt synchronization sits above the store through an injected transport port.
 
 MajikTicket owns the generic verification boundary; MajikEvent owns the event domain. A reschedule of the same event keeps the same `eventId` and event authority. MajikEvent appends a separately signed schedule amendment with a monotonic revision and predecessor digest. It does not rewrite existing tickets, rotate event identity, or reissue unaffected tickets.
 
-The event-entry profile binds a ticket to an event ID and the schedule revision known at issuance. During verification, the injected `AuthorityContextResolver` supplies an authenticated current context and its freshness state. The verifier can distinguish a ticket that remains valid for the same event under a newer schedule from one whose event has been cancelled or whose local schedule data is stale. It must not treat a missing update feed as proof that no reschedule occurred.
+The event-entry profile binds a ticket to an event ID and the schedule revision known at issuance. Event-entry@1 can also sign the attendance mode, explicit date/session allowlist, total party size, optional seat assignments, and inclusion grants. Complimentary bundle items, giveaways, and separately paid add-ons share one inclusion representation; payment settlement and catalogue resolution remain MajikEvent responsibilities. This profile PR does not change redemption accounting: date/session/inclusion-scoped consumption and scope-aware receipts are a separate follow-on. During verification, the injected `AuthorityContextResolver` supplies an authenticated current context and its freshness state. The verifier can distinguish a ticket that remains valid for the same event under a newer schedule from one whose event has been cancelled or whose local schedule data is stale. It must not treat a missing update feed as proof that no reschedule occurred.
 
 Authority-context updates cannot override the ticket's mandatory absolute `expiresAt`. If the new event schedule is outside that interval, V1 requires a replacement ticket unless a future, separately signed ticket-amendment format has been approved. Ticket amendments, if introduced, are separate append-only documents linked to the base ticket digest and an amendment chain; they never mutate the original .mjktix bytes. See [Authority updates and amendments](AUTHORITY_UPDATES.md).
 ## 9. Protocol-versioned implementation model

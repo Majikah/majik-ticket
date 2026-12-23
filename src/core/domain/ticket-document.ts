@@ -125,7 +125,9 @@ export class FinalizedTicket<
 }
 
 /** Event-specific typed view over the common ticket document. */
-export class EventTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"event-entry", TMetadata> {
+export class EventTicket<
+  TMetadata extends TicketMetadata = TicketMetadata,
+> extends MajikTicketDocument<"event-entry", TMetadata> {
   constructor(data: TicketDocumentData<"event-entry", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.EVENT_ENTRY, profiles);
   }
@@ -179,7 +181,10 @@ export function projectTicketProfile<
   const data = document.toData();
   switch (data.profile.id) {
     case TICKET_PROFILE_IDS.EVENT_ENTRY:
-      return new EventTicket<TMetadata>(data as unknown as TicketDocumentData<"event-entry", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new EventTicket<TMetadata>(
+        data as unknown as TicketDocumentData<"event-entry", TMetadata>,
+        profiles,
+      ) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.QUEUE:
       return new QueueTicket<TMetadata>(data as unknown as TicketDocumentData<"queue", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
     case TICKET_PROFILE_IDS.BOARDING:

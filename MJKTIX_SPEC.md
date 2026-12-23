@@ -142,6 +142,51 @@ The wire payload keeps `authorityId` and `issuerId` distinct. Authority/issuer s
 
 The profile identifier and version select the profile validator. The `critical` flag is encoded explicitly in V1; when absent in a compatible authoring object, it normalizes to `true`. Event-entry `profileData.eventId` is encoded as a 16-byte CBOR byte string. Other profile data follows the profile's typed schema and the generic bounded JSON-value rules.
 
+### 5.0.1 Event-entry@1 claims
+
+The built-in `event-entry` profile uses descriptor version `1`. This SDK is not yet released, so the event entitlements in this section are included in the existing profile version without introducing a second event schema version or a profile-version type parameter. Parsers and validators MUST select the exact `(id, version)` pair and MUST NOT infer a version from claim keys or retry with another version.
+
+The profile accepts the existing basic claim shape:
+- `eventId`: UUIDv4;
+- `scheduleRevisionAtIssue`: positive safe integer;
+- optional `admissionClass`, `section`, legacy `seat`, and `gateId`.
+
+A ticket may instead carry a complete explicit admission-entitlement shape in the same profile version. When any entitlement field is supplied, `attendanceMode`, `access`, and `partySize` are all required, and the legacy singular `seat` field MUST NOT be present:
+- `eventId`: UUIDv4, encoded using the existing 16-byte event-ID CBOR representation;
+- `scheduleRevisionAtIssue`: positive safe integer;
+- `attendanceMode`: exactly `in-person`, `online`, or `hybrid`;
+- `access`: exactly one of the following:
+  - `{ mode: "dates", timeZone, dates }`, with an IANA time-zone identifier and 1–3,660 unique, ascending Gregorian calendar dates in canonical `YYYY-MM-DD` form (years 0001–9999);
+  - `{ mode: "sessions", sessionIds }`, with 1–4,096 unique, ascending bounded opaque session references;
+- `partySize`: integer from 1 through 10,000, counting the primary attendee and every accompanying guest;
+- optional `admissionClass`, `section`, and `gateId`;
+- optional `seatAssignments`: unique non-empty bounded references, with exactly `partySize` entries when present;
+- optional `inclusions`: at most 128 signed item grants.
+
+Every inclusion has a unique `inclusionId` (maximum 128 characters), an opaque `itemRef` (maximum 512 characters), a `quantity` from 1 through 1,000,000, an acquisition `source`, and a `redemption` schedule.
+
+The source is exactly one of:
+- `{ mode: "included" }` for an item bundled without a separate purchase;
+- `{ mode: "giveaway", campaignRef? }` for a complimentary promotional, sponsor, or awarded item;
+- `{ mode: "paid-addon", purchaseRef }` for a separately purchased item; `purchaseRef` is required.
+
+The redemption schedule is exactly one of:
+- `{ mode: "once" }`;
+- `{ mode: "per-date", dates }`, only when event access is date-based and every date is in the signed access allowlist;
+- `{ mode: "per-session", sessionIds }`, only when event access is session-based and every session ID is in the signed access allowlist.
+
+A quantity is fulfilled atomically once per permitted inclusion scope. The profile does not represent partial fulfilment. The `purchaseRef` links the signed grant to a host-owned order line; it is not payment evidence. MajikEvent MUST independently confirm payment settlement before requesting issuance of a paid-add-on grant.
+
+The validator rejects unknown claim keys, partial entitlement shapes, duplicate identifiers, duplicate/unsorted date or session arrays, malformed date/time-zone values, and scope values outside the signed access allowlist. The existing 1 MiB encoded `profileData` limit remains in force. Basic event-entry@1 claims remain accepted, and all event claims continue to use the same profile descriptor version.
+
+### 5.0.2 Event venue metadata
+
+The event display-metadata `venue` value may be either the existing physical address object or the exact string `"online"`. The address-object fields and coordinate rules remain unchanged. The literal is encoded as a CBOR text string and remains an unsigned metadata value.
+
+Neither `venue: "online"` nor `attendanceMode: "online"` carries a meeting URL, password, bearer token, or join secret. Venue metadata does not prove attendance mode and MUST NOT grant online access. MajikEvent resolves online join authorization after successful ticket verification using its own authenticated access workflow. Hybrid events can retain a physical address in metadata while signing `attendanceMode: "hybrid"`.
+
+Because the outer metadata schema is not independently versioned, older strict metadata readers may reject `venue: "online"`; updated readers continue to accept existing address objects. Metadata is never part of the authenticated payload or canonical ticket digest.
+
 ### 5.1 Ticket authority and issuer
 
 `authorityId` and `issuerId` are opaque, bounded principal identifiers, not key IDs or signer IDs. The mandatory authority and issuer signer identities remain separate values in the authenticated signing policy. A verifier resolves the authority trust anchor independently; data embedded in the ticket is never its own trust anchor.
@@ -392,7 +437,7 @@ The nested `staff` map uses 0=`mode`. `none` has no further fields. `explicit` u
 
 The `holderPolicy` map uses 0=`mode` and 1=`acceptance`. For `bearer`, acceptance is exactly `none` and no further fields are allowed. For `bound`, key 2=`holderRef` (text) and key 3=`publicKeyFingerprint` (Base64 text `MajikKeyFingerprint`) are required; acceptance is `optional` or `required`. The fingerprint is the Majik Key SHA-256 X25519 identity fingerprint, not a `MajikHash` digest map.
 
-The `profileData` map is validated by the selected profile version. Its text keys are ordered by bytewise lexicographic order of their deterministic CBOR encodings, as specified in RFC 8949 §4.2.1. For the built-in `event-entry` profile only, `eventId` is encoded as a 16-byte UUID byte string; the JSON authoring representation remains the canonical lowercase UUIDv4 string. Other string-valued profile claims remain text strings. Nested profile maps follow the same deterministic ordering and value restrictions.
+The `profileData` map is validated by the selected profile version. Its text keys are ordered by bytewise lexicographic order of their deterministic CBOR encodings, as specified in RFC 8949 §4.2.1. For the built-in `event-entry` profile at descriptor version 1, `eventId` is encoded as a 16-byte UUID byte string; the JSON authoring representation remains the canonical lowercase UUIDv4 string. Entitlement access and inclusion maps use the generic bounded deterministic-CBOR value mapping. Nested profile maps follow the same deterministic ordering and value restrictions.
 
 Each `extensions` array entry is normalized by UTF-8 `namespace`, then UTF-8 `name`; duplicate `(namespace, name)` pairs are rejected. For extension version 1 (implicit or explicit), the V1 fixed map remains byte-compatible: 0=`namespace` (text), 1=`name` (text), 2=`critical` (boolean), and 3=`value` (bounded JSON-compatible CBOR value). For extension versions greater than 1, key 3 is the positive `version` and key 4 is the bounded `value`. Parsers accept the legacy four-key V1 map and the explicit five-key versioned map; an absent key 3 version is interpreted only as V1.
 

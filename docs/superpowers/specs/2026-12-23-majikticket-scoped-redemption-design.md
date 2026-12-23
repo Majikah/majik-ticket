@@ -1,6 +1,6 @@
 # MajikTicket Scoped Redemption and Receipt Design
 
-**Status:** Proposed for review  
+**Status:** Approved design  
 **Date:** 2026-12-23  
 **Target:** `Majikah/majik-ticket`  
 **Related design:** [Event entitlements and inclusion model](2026-12-23-majikticket-event-entitlements-design.md)
@@ -9,7 +9,7 @@
 
 Extend the generic redemption boundary so one signed ticket can carry multiple independently consumable entitlements without weakening atomic usage guarantees.
 
-This is required by event-entry@2: one ticket may authorize admission on multiple dates or sessions and may also include separately collectible items. The current store counts every redemption against one ticket-wide counter, which cannot distinguish those scopes.
+This is required by event-entry@1: one ticket may authorize admission on multiple dates or sessions and may also include separately collectible items. The current store counts every redemption against one ticket-wide counter, which cannot distinguish those scopes.
 
 ## 2. Goals
 
@@ -46,7 +46,7 @@ Introduce a generic, typed scope representation that can express:
 
 The canonical scope key must be unambiguous and collision-safe. It must be derived from typed, bounded components rather than concatenating raw user strings with an ambiguous delimiter. The store persists the normalized scope and compares it as part of idempotency checks.
 
-For event-entry@2, verifier/redeemer logic validates that the scope is authorized by signed profile data and, where required, authenticated event context. The caller may request a redemption for a scope, but the core rejects a date, session, or inclusion ID absent from the signed entitlement.
+For event-entry@1, verifier/redeemer logic validates that the scope is authorized by signed profile data and, where required, authenticated event context. The caller may request a redemption for a scope, but the core rejects a date, session, or inclusion ID absent from the signed entitlement.
 
 ## 6. Usage accounting
 

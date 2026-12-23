@@ -24,6 +24,7 @@ export type {
   EventMetadata,
   EventMetadataExtension,
   EventVenue,
+  EventVenueAddress,
   SupportedEventImageMediaType,
   TicketJsonValue,
   TicketMetadata,

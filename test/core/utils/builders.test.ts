@@ -9,7 +9,7 @@ import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseSignerId, Cr
 const input = () => ({
   authorityId: parseAuthorityId("authority-1"),
   issuerId: parseIssuerId("issuer-1"),
-  profile: { id: "event-entry" as const, version: 1 },
+  profile: { id: "event-entry" as const, version: 1 as const },
   profileData: {
     eventId: "123e4567-e89b-42d3-a456-426614174001" as never,
     scheduleRevisionAtIssue: 1,
