@@ -80,3 +80,271 @@ describe("MajikTicket root orchestrator", () => {
     expect(() => sdk.detectProtocol({ format: "MJKTIX", protocolVersion: 1.5, containerVersion: 1 })).toThrow();
   });
 });
+
+
+import { MajikHash, HASH_ALGORITHM_ID } from "@majikah/majik-signature";
+import {
+  parseAuthorityId,
+  parseAuthorityKeyId,
+  parseEventId,
+  parseIssuerId,
+  parseSignerId,
+} from "../../src/core/identity/ids.js";
+import type { MajikTicketDraft } from "../../src/core/domain/draft.js";
+import type { PendingTicket } from "../../src/core/domain/proofs.js";
+
+const SHORTCUT_PENDING: PendingTicket = {
+  status: "pending",
+  draft: {},
+  collectedProofs: [],
+  missingPurposes: [],
+};
+
+function commonShortcutInput() {
+  return {
+    authorityId: parseAuthorityId("shortcut-authority"),
+    issuerId: parseIssuerId("shortcut-issuer"),
+    validity: { expiresAt: "2027-06-30T23:59:59.999Z" },
+    usage: { mode: "single" as const },
+    signingPolicy: {
+      authoritySignerId: parseSignerId("shortcut-authority-signer"),
+      issuerSignerId: parseSignerId("shortcut-issuer-signer"),
+      authorityKeyId: parseAuthorityKeyId("shortcut-authority-key"),
+      issuerKeyId: parseAuthorityKeyId("shortcut-issuer-key"),
+      roster: {
+        version: "shortcut-roster-v1",
+        digest: MajikHash.digest("shortcut-roster", HASH_ALGORITHM_ID.SHA3_512),
+      },
+      requiredAlgorithms: ["classic:ed25519", "pq:ml-dsa-87"] as const,
+      staff: { mode: "none" as const },
+    },
+  };
+}
+
+function eventAttendanceInput() {
+  return {
+    ...commonShortcutInput(),
+    profileData: {
+      eventId: parseEventId("123e4567-e89b-42d3-a456-426614174101"),
+      scheduleRevisionAtIssue: 1,
+      access: {
+        mode: "dates" as const,
+        timeZone: "Asia/Manila",
+        dates: ["2027-04-01"],
+      },
+      partySize: 2,
+    },
+  };
+}
+
+function builtInShortcutInputs() {
+  const common = commonShortcutInput();
+  return [
+    {
+      id: "event-entry",
+      create: (sdk: MajikTicket) => sdk.createEventDraft({
+        ...common,
+        profileData: {
+          eventId: parseEventId("123e4567-e89b-42d3-a456-426614174102"),
+          scheduleRevisionAtIssue: 1,
+        },
+      }),
+    },
+    {
+      id: "queue",
+      create: (sdk: MajikTicket) => sdk.createQueueDraft({
+        ...common,
+        profileData: { queueId: "queue-1", serviceId: "service-1" },
+      }),
+    },
+    {
+      id: "boarding",
+      create: (sdk: MajikTicket) => sdk.createBoardingPassDraft({
+        ...common,
+        profileData: {
+          carrierId: "carrier-1",
+          journeyId: "journey-1",
+          origin: "MNL",
+          destination: "CEB",
+          departureAt: "2027-04-01T08:00:00.000Z",
+        },
+      }),
+    },
+    {
+      id: "reservation",
+      create: (sdk: MajikTicket) => sdk.createReservationDraft({
+        ...common,
+        profileData: {
+          resourceId: "room-1",
+          startsAt: "2027-04-01T08:00:00.000Z",
+          endsAt: "2027-04-01T09:00:00.000Z",
+        },
+      }),
+    },
+    {
+      id: "claim",
+      create: (sdk: MajikTicket) => sdk.createClaimDraft({
+        ...common,
+        profileData: {
+          itemRef: "catalog:item-1",
+          collectionLocation: "counter-1",
+          claimWindow: {
+            startsAt: "2027-04-01T08:00:00.000Z",
+            endsAt: "2027-04-01T17:00:00.000Z",
+          },
+        },
+      }),
+    },
+    {
+      id: "access-pass",
+      create: (sdk: MajikTicket) => sdk.createAccessPassDraft({
+        ...common,
+        profileData: {
+          facilityId: "facility-1",
+          zoneIds: ["zone-a"],
+          accessWindow: {
+            startsAt: "2027-04-01T08:00:00.000Z",
+            endsAt: "2027-04-01T17:00:00.000Z",
+          },
+        },
+      }),
+    },
+  ] as const;
+}
+
+describe("MajikTicket profile creation shortcuts", () => {
+  it("creates strongly typed drafts for all built-in profiles without requiring descriptors", () => {
+    const sdk = new MajikTicket();
+    const drafts = builtInShortcutInputs().map(({ create }) => create(sdk));
+
+    expect(drafts.map((draft) => draft.profile)).toEqual([
+      { id: "event-entry", version: 1 },
+      { id: "queue", version: 1 },
+      { id: "boarding", version: 1 },
+      { id: "reservation", version: 1 },
+      { id: "claim", version: 1 },
+      { id: "access-pass", version: 1 },
+    ]);
+  });
+
+  it.each([
+    ["in-person", "createInPersonEventDraft"],
+    ["online", "createOnlineEventDraft"],
+    ["hybrid", "createHybridEventDraft"],
+  ] as const)("creates an event draft with signed attendance mode %s", (mode, method) => {
+    const sdk = new MajikTicket();
+    const draft = sdk[method](eventAttendanceInput());
+
+    expect(draft.profile).toEqual({ id: "event-entry", version: 1 });
+    expect(draft.profileData).toMatchObject({
+      attendanceMode: mode,
+      eventId: "123e4567-e89b-42d3-a456-426614174101",
+      partySize: 2,
+    });
+    expect(draft.metadata).toBeUndefined();
+  });
+
+  it("delegates every profile and event-format issuance shortcut to the configured issuer", async () => {
+    const issuedDrafts: MajikTicketDraft[] = [];
+    const issuer = new MajikTicketIssuer({
+      issue: async (draft) => {
+        issuedDrafts.push(draft);
+        return SHORTCUT_PENDING;
+      },
+      collectSignature: async () => SHORTCUT_PENDING,
+      finalize: async () => {
+        throw new Error("Finalization is not part of a one-shot issue shortcut.");
+      },
+    });
+    const sdk = new MajikTicket({ issuer });
+    const common = commonShortcutInput();
+
+    const issueCalls = [
+      () => sdk.issueEvent({
+        ...common,
+        profileData: {
+          eventId: parseEventId("123e4567-e89b-42d3-a456-426614174103"),
+          scheduleRevisionAtIssue: 1,
+        },
+      }),
+      () => sdk.issueQueue({
+        ...common,
+        profileData: { queueId: "queue-1", serviceId: "service-1" },
+      }),
+      () => sdk.issueBoardingPass({
+        ...common,
+        profileData: {
+          carrierId: "carrier-1",
+          journeyId: "journey-1",
+          origin: "MNL",
+          destination: "CEB",
+          departureAt: "2027-04-01T08:00:00.000Z",
+        },
+      }),
+      () => sdk.issueReservation({
+        ...common,
+        profileData: {
+          resourceId: "room-1",
+          startsAt: "2027-04-01T08:00:00.000Z",
+          endsAt: "2027-04-01T09:00:00.000Z",
+        },
+      }),
+      () => sdk.issueClaim({
+        ...common,
+        profileData: {
+          itemRef: "catalog:item-1",
+          collectionLocation: "counter-1",
+          claimWindow: {
+            startsAt: "2027-04-01T08:00:00.000Z",
+            endsAt: "2027-04-01T17:00:00.000Z",
+          },
+        },
+      }),
+      () => sdk.issueAccessPass({
+        ...common,
+        profileData: {
+          facilityId: "facility-1",
+          zoneIds: ["zone-a"],
+          accessWindow: {
+            startsAt: "2027-04-01T08:00:00.000Z",
+            endsAt: "2027-04-01T17:00:00.000Z",
+          },
+        },
+      }),
+      () => sdk.issueInPersonEvent(eventAttendanceInput()),
+      () => sdk.issueOnlineEvent(eventAttendanceInput()),
+      () => sdk.issueHybridEvent(eventAttendanceInput()),
+    ];
+
+    const results = await Promise.all(issueCalls.map((call) => call()));
+
+    expect(results).toEqual(Array.from({ length: 9 }, () => SHORTCUT_PENDING));
+    expect(issuedDrafts.map((draft) => draft.profile.id)).toEqual([
+      "event-entry", "queue", "boarding", "reservation", "claim", "access-pass",
+      "event-entry", "event-entry", "event-entry",
+    ]);
+    expect(issuedDrafts.slice(6).map((draft) =>
+      (draft.profileData as { attendanceMode?: string }).attendanceMode,
+    )).toEqual(["in-person", "online", "hybrid"]);
+  });
+
+  it("keeps issuance shortcuts explicit about an unavailable issuer", async () => {
+    const sdk = new MajikTicket();
+
+    await expect(sdk.issueQueue({
+      ...commonShortcutInput(),
+      profileData: { queueId: "queue-1", serviceId: "service-1" },
+    })).rejects.toThrow(/ticket issuer issue/);
+  });
+
+  it("honors the orchestrator's configured profile registry", () => {
+    const sdk = new MajikTicket({
+      profiles: { validate: () => { throw new Error("registry sentinel"); } } as never,
+    });
+
+    expect(() => sdk.createQueueDraft({
+      ...commonShortcutInput(),
+      profileData: { queueId: "queue-1", serviceId: "service-1" },
+    })).toThrow("registry sentinel");
+  });
+});
