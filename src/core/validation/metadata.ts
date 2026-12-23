@@ -174,6 +174,9 @@ function assertCoordinate(value: unknown, field: string, min: number, max: numbe
 function validateVenue(value: unknown, field: string): void {
   if (value === "online") return;
   if (!isPlainRecord(value)) invalid(field, field + " must be a plain address object or the literal \"online\".");
+  if (!Object.keys(value).some((key) => value[key] !== undefined)) {
+    invalid(field, "A physical venue address must contain at least one defined address field.");
+  }
   const allowed = new Set([
     "name", "street", "area", "city", "state", "postalCode", "country",
     "countryCode", "latitude", "longitude",

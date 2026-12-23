@@ -14,7 +14,18 @@ describe("online event venue metadata", () => {
     expect(() => validateTicketMetadata(metadata)).not.toThrow();
   });
 
-  it.each(["Online", "ONLINE", "virtual", "https://meet.example.test", [], {}])(
+  it("continues to accept physical venue address objects", () => {
+    expect(() => validateTicketMetadata({
+      ...metadata,
+      venue: { name: "Convention Center", city: "Makati", countryCode: "PH" },
+    })).not.toThrow();
+  });
+
+  it("rejects an empty physical venue object", () => {
+    expect(() => validateTicketMetadata({ ...metadata, venue: {} })).toThrow();
+  });
+
+  it.each(["Online", "ONLINE", "virtual", "https://meet.example.test", []])(
     "rejects unsupported venue value %j",
     (venue) => expect(() => validateTicketMetadata({ ...metadata, venue })).toThrow(),
   );
