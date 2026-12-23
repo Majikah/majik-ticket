@@ -143,6 +143,12 @@
 - [ ] **Step 7: Run the complete verification gate.** `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:package`; expected: all lifecycle, protocol, CLI, and adapter tests pass unchanged.
 - [ ] **Step 8: Commit.** `git add src test && git commit -m "refactor: simplify core service internals"`.
 
+### PR 5: Live HTTPS integration and security testing
+
+**Plan:** [Node metadata refresh live HTTPS integration plan](2026-12-23-node-metadata-https-integration.md).
+
+This is a separate, adapter-focused implementation after PRs 1–4. It adds real local HTTPS/DNS/socket/TLS/stream integration tests and does not change the public transport contract or relax production defaults.
+
 ### PR 6: Documentation, API reference, architecture, and complete checklist updates
 
 **Files:**
