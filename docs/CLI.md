@@ -1,99 +1,171 @@
 # MajikTicket CLI
 
-**Registered executable:** `mjktix`  
-**Registered alias:** `majik-ticket`  
-**Status:** The package registers both executable names and implements the Commander routing shell with injectable handlers. Production command handlers, safe local key-handle selection, ledger/trust import/export workflows, and complete machine-readable output/exit-code behavior remain Phase 7 work. The examples below describe the intended command surface; they are not a claim that each command is operational today.
+**Primary executable:** `mjktix`  
+**Compatibility alias:** `majik-ticket`  
+**Package:** `majik-ticket`  
+**Runtime:** Node.js `>=22.12.0`
 
-The Commander-based CLI will use argument parsing and command composition only. All ticket operations must delegate to the same factory, issuer, verifier, policy evaluator, and redeemer as the TypeScript API.
+The CLI is a Node.js presentation adapter over the public MajikTicket SDK. Parsing, draft validation, issuance, verification, and redemption delegate to the same facade/services used by TypeScript applications. The CLI does not implement separate cryptographic, trust, or redemption logic.
 
-## 1. Command groups
+## Host provider
 
-### Draft and validation
+Verification and signing need deployment-owned dependencies. Configure a local ESM provider module with:
 
-~~~sh
+```powershell
+$env:MAJIK_TICKET_CLI_PROVIDER = ".\\majik-ticket-cli-provider.mjs"
+```
+
+The module must export `createMajikTicketCliHost()`. It returns a host implementing:
+
+- `createSdk(keyReferences)`: compose and return a configured `MajikTicket` facade, resolving any supplied opaque key references through the deployment's local Majik Key/keychain provider. Configure the issuer, verifier, and optional redeemer here.
+- `resolveVerificationContext(ticket)`: return scanner, event, holder, and caller context from independently authenticated local state. Never derive the currently served event or presenter identity from the ticket being scanned.
+- `verifierId`: the stable, provisioned identity of this scanner/verifier installation.
+
+The provider is local executable code and is part of the trusted computing base. Protect its file and the key-provider configuration. The loader accepts a local `.mjs` or `.js` path; it does not download remote provider modules.
+
+## Commands
+
+### Draft validation and inspection
+
+```sh
 mjktix draft validate ./ticket-draft.json
-mjktix draft inspect ./ticket-draft.json --json
-~~~
+mjktix draft inspect ./ticket-draft.json
+```
 
-Draft validation checks local input structure and policy completeness. It does not issue a ticket or prove that an event / issuer is trusted.
+Validation calls `MajikTicket.createDraft()` and validates the common draft/profile contract. Draft inspection only displays the supplied unsigned JSON; it does not issue a ticket or establish authority trust.
 
-### Issuance and co-signing
+### Issue
 
-~~~sh
-mjktix issue ./ticket-draft.json --authority-key <authority-key-ref> --issuer-key <issuer-key-ref> --output ./ticket.mjktix
-mjktix cosign ./ticket-pending.mjktix --key <staff-key-ref> --output ./ticket-updated.mjktix
-mjktix finalize ./ticket-pending.mjktix --authority-key <authority-key-ref> --output ./ticket-final.mjktix
-~~~
+```sh
+mjktix issue ./ticket-draft.json \
+  --authority-key-ref keychain:organizer-authority \
+  --issuer-key-ref keychain:box-office-issuer \
+  --output ./ticket.mjktix
+```
 
-The authority key and issuer key are separate required roles. Additional staff signers follow the signed policy. A ticket requiring holder acceptance remains pending until that proof is collected. Finalization revalidates every required proof before sealing and creating the authority attestation.
+The command calls the configured SDK's `createDraft()`, `issuer.issue()`, `issuer.finalize()`, and `serialize()` services. It writes the finalized ticket with exclusive-create semantics; an existing output path is not overwritten.
 
-### Inspection and verification
+The current command completes issuance in one invocation. It succeeds only when the configured provider can satisfy all mandatory proof requirements for that invocation. A ticket requiring additional staff/holder signatures cannot be finalized by this command without those proofs.
 
-~~~sh
+### Inspect
+
+```sh
 mjktix inspect ./ticket.mjktix
-mjktix inspect ./ticket.mjktix --json
-mjktix verify ./ticket.mjktix --trust-store ./authority-trust.json
-~~~
+```
 
-Inspection parses and displays untrusted claims. Verification requires independently provisioned authority trust and applicable local policy / status inputs. Inspection must never be presented as successful verification.
+Inspect parses CBOR `.mjktix` files or strict JSON `.json` representations and displays the parsed document. Output always includes:
 
-### Redemption and ledger
+- `trustState: "unverified"`
+- `verificationStatus: "not_performed"`
+- A warning that claims and embedded signer/key information are untrusted.
 
-~~~sh
-mjktix redeem ./ticket.mjktix --trust-store ./authority-trust.json --ledger ./authority-ledger.db --scanner-id north-gate
-mjktix ledger inspect ./authority-ledger.db --ticket-id <ticket-id>
-mjktix ledger export ./authority-ledger.db --output ./redemptions.json
-~~~
+Inspect never invokes the verifier and must not be described as a successful authentication check.
 
-Redemption is stateful and must use an atomic local store. It is not equivalent to verify. The command must report the ledger's coordination scope and must not claim global single-use enforcement across disconnected scanners.
+### Verify
 
-### Ticket-authority trust material
+```sh
+mjktix verify ./ticket.mjktix
+```
 
-~~~sh
-mjktix authority trust inspect ./authority-trust.json
-mjktix authority trust import ./authority-trust.json
-~~~
+Verify calls `MajikTicket.verifier.verify()` using the SDK instance supplied by the host and context returned by `resolveVerificationContext()`. The host must independently provision authority trust, status, roster, current event context, presenter identity, and any required application context. Missing or stale required evidence must fail closed through the SDK's typed verification outcome.
 
-These command names are provisional and depend on the generic authority-manifest / trust-bundle design. Event schedule amendment creation and publication belong to the MajikEvent SDK, not the generic MajikTicket CLI. Importing a bundle does not make it trusted automatically; the provenance / trust-on-first-use workflow must be explicit.
+A `valid` result is authenticity and eligibility at the verification instant; it does not consume a ticket use.
 
-### Authority-context update inspection
+### Redeem
 
-The generic CLI may verify or inspect authority-context update bundles supplied by an authority resolver. It does not own event scheduling commands. An organizer's `reschedule` operation is a MajikEvent operation that creates and signs an event schedule amendment for the existing `eventId`. It must not rewrite or re-sign issued ticket files.
+```sh
+mjktix redeem ./ticket.mjktix \
+  --attempt-file ./redemption-attempts/event-a-ticket-123.json \
+  --receipt-key-ref keychain:north-gate-receipt-key
+```
 
-A future ticket-amendment command may inspect or verify separate ticket amendment documents after that protocol is specified. No CLI command may append signatures to an existing finalized .mjktix file or imply that an event schedule update changes the ticket's expiresAt.
-## 2. Identifier presentation
+Redeem first invokes the same verification flow as `verify`. It calls `MajikTicket.redeemer.redeem()` only when the result is `valid`, a durable redeemer is configured, and the host provides the scanner's authenticated `verifierId`.
 
-The CLI displays `EventId` and `TicketId` as canonical lowercase UUIDv4 strings. Commands that look up tickets or event context reject malformed UUIDs and UUIDs with unsupported version / variant bits. The CLI does not generate a new ID when inspecting or parsing an existing ticket, and it does not allow a finalized ticket's ID to be edited.
+The required `--attempt-file` stores the stable `redemptionId` and `redeemedAt` for one logical attempt. The CLI creates it before calling the redemption store, and reuses it on later invocations. Keep it for exact retries. Use a new attempt file only for a genuinely new presentation attempt. Do not delete an attempt file while the result of the corresponding redemption is uncertain.
 
-Event IDs are displayed as UUIDv4 strings. Digest-valued fields are displayed using the `MajikHash` JSON representation, including the `alg` field. A bare hexadecimal digest without its algorithm identifier is not a complete digest representation. The CLI must not present the current `MajikKey.fingerprint` as though it were an MJKTIX `MajikHash` value.
+The CLI re-verifies the ticket on each invocation. A persisted attempt preserves store idempotency; it does not bypass current verification requirements. Redemption guarantees remain bounded by the configured store's coordination scope. Disconnected scanners with separate ledgers cannot enforce global single-use.
 
-See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
+## Commands with outstanding lifecycle support
 
-## 3. Output and exit behavior
+The following commands are registered but are not operational in the core CLI yet:
 
-The final CLI should support machine-readable JSON output where appropriate. Proposed exit behavior:
+- `cosign` and `finalize`: issuance returns opaque, process-local, one-use `PendingTicket` handles. They cannot safely be reconstructed from a path in another process. These commands return `unavailable` until a secure persistent pending-issuance workflow is designed and implemented. A programmatic extension handler may be provided, but it must preserve the SDK's one-use handle and authorization checks.
+- `ledger inspect/export` and `authority trust inspect/import`: deployment-specific file formats, authenticated import provenance, and operator workflows still need implementations. Optional programmatic extension handlers are supported.
 
-- 0: operation completed successfully.
-- 1: operation rejected or failed (invalid ticket, invalid signature, expired, policy failure, redemption exhausted, storage failure).
-- 2: command usage / argument error.
-- 3: operation unavailable because a required phase or provider is not implemented.
-- Additional stable codes may be introduced during Phase 1, but must be documented.
+Command registration is not proof that these outstanding operations are implemented.
 
-A command must not print success, report a ticket as finalized, or create a final output file unless the underlying operation completed and the output passed the required validation.
+## Key references and secret handling
 
-## 4. Key and secret handling
+Key options use opaque provider references in the form `provider:handle`, for example `keychain:organizer-authority`. The CLI rejects raw key material and values that do not match the reference syntax.
 
-- --authority-key, --issuer-key, and --key identify local Majik Key handles or provider references.
-- They are not passphrases or private-key-byte arguments.
-- Never put private keys, raw key bytes, seeds, mnemonics, recovery phrases, or passphrases in shell history or process arguments.
-- If a provider needs interactive unlock, use its supported secure prompt / UI flow rather than a command-line secret argument.
-- Verification requires public trust material, not private keys.
-- Ticket and ledger outputs may contain sensitive operational data; file permissions and output destinations must be considered.
+Never pass any of the following as command arguments or environment values:
 
-## 5. Architecture and testing
+- Private-key bytes or serialized private keys.
+- Mnemonics, seeds, recovery phrases, or passphrases.
+- Any secret intended to unlock a Majik Key.
 
-The Commander layer is a presentation adapter. It must call the same library operations as TypeScript applications and must not implement a second signing, verification, or redemption stack.
+The host provider resolves an opaque reference into a local protected key handle. Interactive unlock must use the provider's secure prompt/UI. Verification should use public trust material and must not ask for authority private keys.
 
-Command registration should be testable with injected operation handlers and I/O adapters. Tests must cover required options, command routing, JSON output, exit codes, failure behavior, and the rule that an unimplemented operation never reports success.
+## Machine-readable output
 
-No CLI command should require a cloud connection for local parsing, verification, or redemption.
+Every command emits one JSON envelope:
+
+```json
+{
+  "schema": "MJKTIX-CLI-RESULT",
+  "version": 1,
+  "status": "success",
+  "operation": "verify",
+  "data": {
+    "verification": {
+      "status": "valid",
+      "eligible": true
+    }
+  }
+}
+```
+
+The top-level `status` is one of:
+
+- `success`: the requested operation completed. For verify/redeem, the typed outcome is included in `data`.
+- `rejected`: verification or redemption returned a non-success domain outcome; no redemption is claimed.
+- `unavailable`: the operation or required host provider is not implemented/configured.
+- `error`: an operational or validation exception occurred.
+
+The domain-level status and stable MajikTicket error code remain in the result/error payload. Consumers should inspect both the envelope and operation-specific outcome instead of treating every JSON response as a successful ticket action.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Operation completed successfully. |
+| `1` | Ticket rejected or operation failed (invalid, expired, ineligible, untrusted, exhausted, storage/provider failure). |
+| `2` | Command usage or argument error. |
+| `3` | Command or required provider is unavailable/not implemented. |
+
+No command may print a success result, report a ticket finalized, or create a finalized output file until the underlying SDK operation completed successfully and output serialization completed.
+
+## Package exports and runtime checks
+
+The package exposes:
+
+- `majik-ticket`: browser-safe public SDK entry point.
+- `majik-ticket/cli`: CLI factory, host contract, and host-provider loader.
+- `majik-ticket/cbor`: deterministic-CBOR utilities.
+- `majik-ticket/node`: Node.js-specific `FileRedemptionStore`.
+
+Both `mjktix` and `majik-ticket` point to the same `dist/cli/bin.js` entry point. The package declares Node.js `>=22.12.0`; additional runtimes are not claimed.
+
+Run the package export/runtime smoke check with:
+
+```sh
+npm run test:package
+```
+
+This builds the package, checks the declared Node engine floor against the executing runtime, verifies that all declared export targets exist under `dist/`, imports the executable module entry points, and checks the binary names/shebang. `prepublishOnly` runs typecheck, the complete Vitest suite, and this package check. Before a release, maintainers must also run the full validation matrix on the declared minimum Node.js version and any additional runtime version they intend to support.
+
+## Architecture and testing
+
+The Commander layer is a presentation adapter. Every implemented operation calls the same SDK facade/services as TypeScript applications. Host providers resolve protected local key handles and supply authenticated context; they must not introduce alternate signing, verification, or redemption logic.
+
+The CLI has focused tests under `test/cli` for service delegation, unverified inspection, safe key references, redemption gating, output envelopes, and unavailable-operation behavior. It does not require a cloud service for local parsing, verification, or redemption.

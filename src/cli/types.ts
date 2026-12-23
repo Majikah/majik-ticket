@@ -1,4 +1,9 @@
-/** CLI operation identifiers; each command delegates to an injected handler. */
+import type { MajikTicket } from "../majik-ticket.js";
+import type { MajikTicketDocument } from "../domain/ticket-document.js";
+import type { TicketVerificationContext } from "../services/verifier.js";
+import type { VerifierId } from "../identity/ids.js";
+
+/** CLI operations supported by the public command surface. */
 export type TicketCliOperation =
   | "draft.validate"
   | "draft.inspect"
@@ -13,28 +18,67 @@ export type TicketCliOperation =
   | "authority.trust.inspect"
   | "authority.trust.import";
 
-/** Input passed from Commander to an application-provided operation handler. */
+/** Non-secret references resolved by an application-owned local key provider. */
+export interface TicketCliKeyReferences {
+  readonly authorityKeyRef?: string;
+  readonly issuerKeyRef?: string;
+  readonly signerKeyRef?: string;
+  readonly receiptKeyRef?: string;
+}
+
+/**
+ * Host integration for the Node CLI.
+ *
+ * The host resolves opaque key references through its local Majik Key/keychain
+ * integration and returns the same MajikTicket facade used by TypeScript apps.
+ * It is responsible for configuring independently trusted resolvers, clocks,
+ * issuance providers, durable redemption storage, and receipt signers.
+ */
+export interface TicketCliHost {
+  createSdk(keyReferences: TicketCliKeyReferences): Promise<MajikTicket> | MajikTicket;
+  /** Must obtain caller/event/holder context from authenticated local state. */
+  resolveVerificationContext(
+    ticket: MajikTicketDocument,
+  ): Promise<TicketVerificationContext> | TicketVerificationContext;
+  /** Stable identity of this scanner/verifier installation, not caller input. */
+  readonly verifierId?: VerifierId;
+}
+
+/** Contract exported by an operator-owned CLI provider module. */
+export interface TicketCliHostModule {
+  createMajikTicketCliHost(): Promise<TicketCliHost> | TicketCliHost;
+}
+
+/** Input passed to optional host-specific command handlers. */
 export interface TicketCliActionInput {
   readonly operation: TicketCliOperation;
   readonly args: readonly string[];
+  readonly options: Readonly<Record<string, string | boolean | undefined>>;
 }
 
-/** Injected command behavior; Phase 1 deliberately supplies no signing/verify implementation. */
+/** Extension point for operations that require deployment-specific behavior. */
 export type TicketCliHandler = (
   input: TicketCliActionInput,
 ) => Promise<unknown> | unknown;
 
-/** Handlers may be supplied incrementally by a consuming application. */
+/** Optional handlers for workflows not yet supplied by the core CLI. */
 export type TicketCliHandlers = Partial<Record<TicketCliOperation, TicketCliHandler>>;
 
-/** I/O port keeps command routing testable without intercepting process streams. */
+/** File boundary makes CLI workflows testable without touching the real filesystem. */
+export interface TicketCliFileSystem {
+  readFile(path: string): Promise<Uint8Array>;
+  /** Must fail rather than overwrite an existing output file. */
+  writeFileExclusive(path: string, data: Uint8Array): Promise<void>;
+}
+
+/** Output boundary keeps command behavior testable without intercepting process streams. */
 export interface TicketCliIO {
   stdout(line: string): void;
   stderr(line: string): void;
   setExitCode?(code: number): void;
 }
 
-/** Stable CLI exit-code contract documented by the CLI reference. */
+/** Stable CLI exit-code contract. */
 export const TICKET_CLI_EXIT_CODE = Object.freeze({
   SUCCESS: 0,
   FAILED: 1,

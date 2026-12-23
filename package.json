@@ -32,7 +32,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "docs": "typedoc",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run typecheck && npm test && npm run test:package",
+    "test:package": "npm run build && node scripts/verify-package-exports.mjs"
   },
   "dependencies": {
     "@majikah/majik-key": "^1.4.0",

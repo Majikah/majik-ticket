@@ -1,70 +1,476 @@
-import { Command } from "commander";
-import { MAJIK_TICKET_ERROR } from "../errors/errors.js";
-import type { TicketCliHandlers, TicketCliIO, TicketCliOperation } from "./types.js";
+import { Command, CommanderError } from "commander";
+import { readFile, writeFile } from "node:fs/promises";
+import { extname } from "node:path";
+import { MajikTicket } from "../majik-ticket.js";
+import { FinalizedTicket } from "../domain/ticket-document.js";
+import type { FinalizedTicketData, TicketDraftInput } from "../domain/types.js";
+import type { TicketRedemptionAttempt } from "../domain/results.js";
+import { parseRedemptionId } from "../identity/ids.js";
+import { assertCanonicalUtcTimestamp } from "../validation/common.js";
+import { parseStrictJsonText } from "../validation/strict-json.js";
+import { MAJIK_TICKET_ERROR, MajikTicketError } from "../errors/errors.js";
+import type {
+  TicketCliFileSystem,
+  TicketCliHandlers,
+  TicketCliHost,
+  TicketCliIO,
+  TicketCliKeyReferences,
+  TicketCliOperation,
+} from "./types.js";
 import { TICKET_CLI_EXIT_CODE } from "./types.js";
 
-const defaultIO: TicketCliIO = {
+const DEFAULT_IO: TicketCliIO = {
   stdout: (line) => console.log(line),
   stderr: (line) => console.error(line),
   setExitCode: (code) => { process.exitCode = code; },
 };
 
-/**
- * Build the Commander command shell. Missing operation handlers produce an
- * explicit not-implemented result, never a success-shaped response or file.
- */
-export function createMajikTicketCli(options: {
+const DEFAULT_FILES: TicketCliFileSystem = {
+  readFile: async (path) => Uint8Array.from(await readFile(path)),
+  writeFileExclusive: async (path, data) => {
+    await writeFile(path, data, { flag: "wx" });
+  },
+};
+
+const OUTPUT_SCHEMA = "MJKTIX-CLI-RESULT" as const;
+
+interface TicketCliEnvelope {
+  readonly schema: typeof OUTPUT_SCHEMA;
+  readonly version: 1;
+  readonly status: "success" | "rejected" | "unavailable" | "error";
+  readonly operation: TicketCliOperation | "usage";
+  readonly data?: unknown;
+  readonly error?: { readonly code: string; readonly message: string };
+}
+
+class CliUnavailableError extends Error {
+  readonly code = MAJIK_TICKET_ERROR.OPERATION_NOT_IMPLEMENTED;
+}
+
+function asKeyReference(value: unknown, field: string): string {
+  if (
+    typeof value !== "string" ||
+    !/^[a-z][a-z0-9+.-]{0,31}:[A-Za-z0-9][A-Za-z0-9._~/-]{0,255}$/.test(value)
+  ) {
+    throw new TypeError(
+      `${field} must be an opaque provider reference such as "keychain:organizer-signing-key"; raw key material and secrets are not accepted.`,
+    );
+  }
+  return value;
+}
+
+/** Validate a local provider reference; no key bytes or secret input is accepted. */
+export function parseTicketCliKeyReference(value: unknown, field = "key reference"): string {
+  return asKeyReference(value, field);
+}
+
+function envelope(
+  status: TicketCliEnvelope["status"],
+  operation: TicketCliEnvelope["operation"],
+  fields: Pick<TicketCliEnvelope, "data" | "error"> = {},
+): string {
+  return JSON.stringify({ schema: OUTPUT_SCHEMA, version: 1, status, operation, ...fields });
+}
+
+function errorDetails(error: unknown): { code: string; message: string } {
+  if (error instanceof MajikTicketError) return { code: error.code, message: error.message };
+  if (error instanceof Error) {
+    const code = "code" in error && typeof error.code === "string"
+      ? error.code
+      : "CLI_OPERATION_FAILED";
+    return { code, message: error.message };
+  }
+  return { code: "CLI_OPERATION_FAILED", message: "The command failed with an unknown error." };
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError("The JSON input must contain one object.");
+  }
+  return value as Record<string, unknown>;
+}
+
+function parseStoredAttempt(text: string): TicketRedemptionAttempt {
+  const value = asRecord(parseStrictJsonText(text));
+  const keys = Object.keys(value).sort();
+  if (keys.length !== 2 || keys[0] !== "redeemedAt" || keys[1] !== "redemptionId") {
+    throw new TypeError("A redemption attempt file must contain only redemptionId and redeemedAt.");
+  }
+  const redemptionId = parseRedemptionId(value.redemptionId);
+  if (typeof value.redeemedAt !== "string") {
+    throw new TypeError("The redemption attempt file must contain a redeemedAt timestamp.");
+  }
+  assertCanonicalUtcTimestamp(value.redeemedAt, "attempt.redeemedAt");
+  return Object.freeze({ redemptionId, redeemedAt: value.redeemedAt });
+}
+
+function isMissingFile(error: unknown): boolean {
+  return !!error && typeof error === "object" && "code" in error && error.code === "ENOENT";
+}
+
+function isExistingFile(error: unknown): boolean {
+  return !!error && typeof error === "object" && "code" in error && error.code === "EEXIST";
+}
+
+async function loadOrCreateAttempt(
+  files: TicketCliFileSystem,
+  redeemer: NonNullable<MajikTicket["redeemer"]>,
+  path: string,
+): Promise<{ readonly attempt: TicketRedemptionAttempt; readonly source: "created" | "reused" }> {
+  const readExisting = async () => {
+    const bytes = await files.readFile(path);
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return parseStoredAttempt(text);
+  };
+
+  try {
+    return { attempt: await readExisting(), source: "reused" };
+  } catch (error) {
+    if (!isMissingFile(error)) throw error;
+  }
+
+  const attempt = redeemer.createAttempt();
+  const encoded = new TextEncoder().encode(JSON.stringify(attempt) + "\n");
+  try {
+    await files.writeFileExclusive(path, encoded);
+    return { attempt, source: "created" };
+  } catch (error) {
+    if (!isExistingFile(error)) throw error;
+    return { attempt: await readExisting(), source: "reused" };
+  }
+}
+
+export interface CreateMajikTicketCliOptions {
+  readonly host?: TicketCliHost;
   readonly handlers?: TicketCliHandlers;
   readonly io?: TicketCliIO;
-} = {}): Command {
+  readonly files?: TicketCliFileSystem;
+}
+
+/**
+ * Create the production Commander CLI.
+ *
+ * Core operations use MajikTicket's public draft, issuer, verifier, parser,
+ * serializer, and redeemer services. A host module supplies deployment-owned
+ * key resolution and authenticated verification context, not duplicate
+ * cryptographic or redemption implementations.
+ */
+export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}): Command {
+  const host = options.host;
   const handlers = options.handlers ?? {};
-  const io = options.io ?? defaultIO;
+  const io = options.io ?? DEFAULT_IO;
+  const files = options.files ?? DEFAULT_FILES;
   const program = new Command()
     .name("mjktix")
     .description("MajikTicket protocol and ticket operations")
     .showHelpAfterError()
     .exitOverride();
 
-  const run = async (operation: TicketCliOperation, args: readonly string[]): Promise<void> => {
-    const handler = handlers[operation];
-    if (!handler) {
-      io.stdout(JSON.stringify({
-        status: "not_implemented",
-        operation,
-        code: MAJIK_TICKET_ERROR.OPERATION_NOT_IMPLEMENTED,
-      }));
-      io.setExitCode?.(TICKET_CLI_EXIT_CODE.NOT_IMPLEMENTED);
-      return;
+  const emit = (status: TicketCliEnvelope["status"], operation: TicketCliOperation, data?: unknown): void => {
+    io.stdout(envelope(status, operation, data === undefined ? {} : { data }));
+  };
+
+  const unavailable = (operation: TicketCliOperation, message: string): void => {
+    io.stdout(envelope("unavailable", operation, {
+      error: { code: MAJIK_TICKET_ERROR.OPERATION_NOT_IMPLEMENTED, message },
+    }));
+    io.setExitCode?.(TICKET_CLI_EXIT_CODE.NOT_IMPLEMENTED);
+  };
+
+  const fail = (operation: TicketCliOperation, error: unknown): void => {
+    const details = errorDetails(error);
+    const isUnavailable = error instanceof CliUnavailableError;
+    io.stderr(envelope(isUnavailable ? "unavailable" : "error", operation, { error: details }));
+    io.setExitCode?.(isUnavailable ? TICKET_CLI_EXIT_CODE.NOT_IMPLEMENTED : TICKET_CLI_EXIT_CODE.FAILED);
+  };
+
+  const requireHost = (): TicketCliHost => {
+    if (!host) {
+      throw new CliUnavailableError(
+        "No CLI host provider is configured. Set MAJIK_TICKET_CLI_PROVIDER to an operator-owned local ESM module.",
+      );
     }
+    return host;
+  };
+
+  const readBytes = (path: string): Promise<Uint8Array> => files.readFile(path);
+
+  const readText = async (path: string): Promise<string> => {
     try {
-      const result = await handler({ operation, args });
-      io.stdout(JSON.stringify({ status: "completed", operation, result }));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Operation failed.";
-      io.stderr(JSON.stringify({ status: "error", operation, message }));
-      io.setExitCode?.(TICKET_CLI_EXIT_CODE.FAILED);
+      return new TextDecoder("utf-8", { fatal: true }).decode(await readBytes(path));
+    } catch (cause) {
+      if (cause instanceof TypeError) throw cause;
+      throw new TypeError(`Input file "${path}" could not be read as UTF-8.`, { cause });
     }
   };
 
-  const draft = program.command("draft").description("Draft and validate ticket requests");
-  draft.command("validate <input>").action((input: string) => run("draft.validate", [input]));
-  draft.command("inspect <input>").action((input: string) => run("draft.inspect", [input]));
+  const readTicket = async (sdk: MajikTicket, path: string) => {
+    if (extname(path).toLowerCase() === ".json") return sdk.parseJSONText(await readText(path));
+    return sdk.parse(await readBytes(path));
+  };
 
-  program.command("issue <draft>").description("Issue a ticket").action((draftPath: string) => run("issue", [draftPath]));
-  program.command("cosign <ticket>").description("Collect an additional signer proof").action((ticketPath: string) => run("cosign", [ticketPath]));
-  program.command("finalize <ticket>").description("Finalize a pending ticket").action((ticketPath: string) => run("finalize", [ticketPath]));
-  program.command("inspect <ticket>").description("Inspect untrusted ticket claims").action((ticketPath: string) => run("inspect", [ticketPath]));
-  program.command("verify <ticket>").description("Verify a ticket against local trust").action((ticketPath: string) => run("verify", [ticketPath]));
-  program.command("redeem <ticket>").description("Redeem a previously verified ticket").action((ticketPath: string) => run("redeem", [ticketPath]));
+  const keyReferences = (commandOptions: Record<string, unknown>): TicketCliKeyReferences => {
+    const authorityKeyRef = commandOptions.authorityKeyRef === undefined
+      ? undefined
+      : asKeyReference(commandOptions.authorityKeyRef, "--authority-key-ref");
+    const issuerKeyRef = commandOptions.issuerKeyRef === undefined
+      ? undefined
+      : asKeyReference(commandOptions.issuerKeyRef, "--issuer-key-ref");
+    const signerKeyRef = commandOptions.signerKeyRef === undefined
+      ? undefined
+      : asKeyReference(commandOptions.signerKeyRef, "--signer-key-ref");
+    const receiptKeyRef = commandOptions.receiptKeyRef === undefined
+      ? undefined
+      : asKeyReference(commandOptions.receiptKeyRef, "--receipt-key-ref");
+    return Object.freeze({
+      ...(authorityKeyRef !== undefined ? { authorityKeyRef } : {}),
+      ...(issuerKeyRef !== undefined ? { issuerKeyRef } : {}),
+      ...(signerKeyRef !== undefined ? { signerKeyRef } : {}),
+      ...(receiptKeyRef !== undefined ? { receiptKeyRef } : {}),
+    });
+  };
+
+  const invokeExtension = async (
+    operation: TicketCliOperation,
+    args: readonly string[],
+    commandOptions: Record<string, unknown>,
+  ): Promise<void> => {
+    // Validate every option whose name denotes a key before it reaches a
+    // deployment-specific handler. Extensions receive opaque handles only.
+    keyReferences(commandOptions);
+    const handler = handlers[operation];
+    if (!handler) {
+      unavailable(
+        operation,
+        operation === "cosign" || operation === "finalize"
+          ? "PendingTicket handles are process-local and cannot currently be resumed from a file. Persistent multi-step issuance is not implemented."
+          : "This deployment-specific command is not implemented by the core CLI yet.",
+      );
+      return;
+    }
+    try {
+      const result = await handler({ operation, args, options: commandOptions });
+      emit("success", operation, result);
+      io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+    } catch (error) {
+      fail(operation, error);
+    }
+  };
+
+  const draft = program.command("draft").description("Validate and inspect ticket draft JSON");
+  draft.command("validate <input>")
+    .description("Validate a draft through MajikTicket.createDraft")
+    .action(async (input: string) => {
+      try {
+        const sdk = new MajikTicket();
+        const value = asRecord(parseStrictJsonText(await readText(input)));
+        const result = sdk.createDraft(value as unknown as TicketDraftInput);
+        emit("success", "draft.validate", {
+          status: "validated",
+          ticketId: result.ticketId,
+          authorityId: result.authorityId,
+          issuerId: result.issuerId,
+          profile: result.profile,
+          validity: result.validity,
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("draft.validate", error);
+      }
+    });
+  draft.command("inspect <input>")
+    .description("Read draft JSON without issuing or authenticating it")
+    .action(async (input: string) => {
+      try {
+        const value = asRecord(parseStrictJsonText(await readText(input)));
+        emit("success", "draft.inspect", {
+          state: "unsigned_draft",
+          trustState: "not_applicable",
+          draft: value,
+          notice: "Draft inspection does not issue a ticket or establish authority trust.",
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("draft.inspect", error);
+      }
+    });
+
+  program.command("issue <draft>")
+    .description("Issue and finalize a ticket when all required proofs can be collected in one invocation")
+    .requiredOption("--authority-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
+    .requiredOption("--issuer-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
+    .requiredOption("-o, --output <path>", "New output path; existing files are never overwritten")
+    .action(async (input: string, command: Command) => {
+      const commandOptions = command.opts() as Record<string, unknown>;
+      try {
+        const runtime = requireHost();
+        const sdk = await runtime.createSdk(keyReferences(commandOptions));
+        const value = asRecord(parseStrictJsonText(await readText(input)));
+        const draftValue = sdk.createDraft(value as unknown as TicketDraftInput);
+        const pending = await sdk.issuer.issue(draftValue);
+        const finalized = await sdk.issuer.finalize(pending);
+        const bytes = await sdk.serialize(finalized);
+        const output = String(commandOptions.output);
+        await files.writeFileExclusive(output, bytes);
+        emit("success", "issue", {
+          status: "finalized",
+          ticketId: finalized.ticketId,
+          output,
+          bytesWritten: bytes.byteLength,
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("issue", error);
+      }
+    });
+
+  program.command("cosign <pending>")
+    .description("Collect a signer proof on a pending issuance workflow")
+    .requiredOption("--signer-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
+    .action((pending: string, command: Command) =>
+      invokeExtension("cosign", [pending], command.opts()),
+    );
+
+  program.command("finalize <pending>")
+    .description("Finalize a pending issuance workflow")
+    .requiredOption("--authority-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
+    .action((pending: string, command: Command) =>
+      invokeExtension("finalize", [pending], command.opts()),
+    );
+
+  program.command("inspect <ticket>")
+    .description("Parse and display ticket claims; output is explicitly unverified")
+    .action(async (path: string) => {
+      try {
+        const sdk = host ? await host.createSdk({}) : new MajikTicket();
+        const document = await readTicket(sdk, path);
+        emit("success", "inspect", {
+          trustState: document.trustState,
+          verificationStatus: "not_performed",
+          ticket: sdk.serializeJSON(document),
+          notice: "Inspection only parses the document. Claims, signer identities, and embedded keys remain untrusted until verify succeeds.",
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("inspect", error);
+      }
+    });
+
+  program.command("verify <ticket>")
+    .description("Verify a ticket through MajikTicket.verifier and configured local trust")
+    .action(async (path: string) => {
+      try {
+        const runtime = requireHost();
+        const sdk = await runtime.createSdk({});
+        const document = await readTicket(sdk, path);
+        const context = await runtime.resolveVerificationContext(document);
+        const result = await sdk.verifier.verify(document, context);
+        if (result.status === "valid") {
+          emit("success", "verify", { verification: result });
+          io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+        } else {
+          emit("rejected", "verify", { verification: result });
+          io.setExitCode?.(TICKET_CLI_EXIT_CODE.FAILED);
+        }
+      } catch (error) {
+        fail("verify", error);
+      }
+    });
+
+  program.command("redeem <ticket>")
+    .description("Verify and then redeem through MajikTicket.redeemer")
+    .requiredOption("--attempt-file <path>", "Persist/reuse the exact redemption attempt ID for safe retries")
+    .option("--receipt-key-ref <reference>", "Opaque local receipt-signing key-provider reference")
+    .action(async (path: string, command: Command) => {
+      const commandOptions = command.opts() as Record<string, unknown>;
+      try {
+        const runtime = requireHost();
+        const sdk = await runtime.createSdk(keyReferences(commandOptions));
+        const document = await readTicket(sdk, path);
+        const context = await runtime.resolveVerificationContext(document);
+        const verification = await sdk.verifier.verify(document, context);
+        if (verification.status !== "valid") {
+          emit("rejected", "redeem", { status: "not_redeemed", verification });
+          io.setExitCode?.(TICKET_CLI_EXIT_CODE.FAILED);
+          return;
+        }
+        const redeemer = sdk.redeemer;
+        if (!redeemer) {
+          throw new CliUnavailableError("The configured MajikTicket instance has no durable redeemer.");
+        }
+        if (!runtime.verifierId) {
+          throw new CliUnavailableError("The host provider must supply the authenticated verifierId for this scanner.");
+        }
+        const finalized = new FinalizedTicket(
+          document.toData() as FinalizedTicketData,
+          sdk.profiles,
+        );
+        const attemptFile = String(commandOptions.attemptFile);
+        const selection = await loadOrCreateAttempt(files, redeemer, attemptFile);
+        const result = await redeemer.redeem(
+          finalized,
+          verification,
+          runtime.verifierId,
+          selection.attempt,
+        );
+        if (result.status === "redeemed") {
+          emit("success", "redeem", {
+            redemption: result,
+            attemptFile,
+            attemptSource: selection.source,
+          });
+          io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+        } else {
+          emit("rejected", "redeem", {
+            redemption: result,
+            attemptFile,
+            attemptSource: selection.source,
+          });
+          io.setExitCode?.(TICKET_CLI_EXIT_CODE.FAILED);
+        }
+      } catch (error) {
+        fail("redeem", error);
+      }
+    });
 
   const ledger = program.command("ledger").description("Inspect and export redemption ledgers");
-  ledger.command("inspect <store>").action((storePath: string) => run("ledger.inspect", [storePath]));
-  ledger.command("export <store>").action((storePath: string) => run("ledger.export", [storePath]));
+  ledger.command("inspect <store>").action((path: string, command: Command) =>
+    invokeExtension("ledger.inspect", [path], command.opts()),
+  );
+  ledger.command("export <store>")
+    .option("-o, --output <path>")
+    .action((path: string, command: Command) =>
+      invokeExtension("ledger.export", [path], command.opts()),
+    );
 
-  const authority = program.command("authority").description("Manage locally provisioned authority trust");
+  const authority = program.command("authority").description("Inspect locally provisioned authority trust");
   const trust = authority.command("trust").description("Inspect or import authority trust material");
-  trust.command("inspect <bundle>").action((bundlePath: string) => run("authority.trust.inspect", [bundlePath]));
-  trust.command("import <bundle>").action((bundlePath: string) => run("authority.trust.import", [bundlePath]));
+  trust.command("inspect <bundle>").action((path: string, command: Command) =>
+    invokeExtension("authority.trust.inspect", [path], command.opts()),
+  );
+  trust.command("import <bundle>").action((path: string, command: Command) =>
+    invokeExtension("authority.trust.import", [path], command.opts()),
+  );
+
+  program.configureOutput({
+    writeOut: (line) => io.stdout(line.trimEnd()),
+    writeErr: (line) => io.stderr(line.trimEnd()),
+  });
 
   return program;
+}
+
+/** Convert Commander usage errors to the stable JSON/exit-code contract. */
+export function reportTicketCliError(error: unknown, io: TicketCliIO = DEFAULT_IO): void {
+  if (error instanceof CommanderError) {
+    const code = error.exitCode === 0 ? TICKET_CLI_EXIT_CODE.SUCCESS : TICKET_CLI_EXIT_CODE.USAGE;
+    const output = envelope("error", "usage", {
+      error: { code: error.code, message: error.message },
+    });
+    (code === TICKET_CLI_EXIT_CODE.SUCCESS ? io.stdout : io.stderr)(output);
+    io.setExitCode?.(code);
+    return;
+  }
+  io.stderr(envelope("error", "usage", errorDetails(error)));
+  io.setExitCode?.(TICKET_CLI_EXIT_CODE.FAILED);
 }

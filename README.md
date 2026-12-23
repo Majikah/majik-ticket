@@ -4,7 +4,7 @@
 
 MajikTicket defines a portable ticket document and the lifecycle services for issuing, parsing, verifying, presenting, and redeeming tickets. Its common protocol supports event admission, queues, boarding, reservations, claims, access passes, and application-defined profiles.
 
-> **Project status:** Phases 0–6 are delivered. Phase 7 is in progress. Its first adversarial regression batch was merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28) on December 23, 2026. The merged coverage addresses cross-event presentation, independent organizer trust, cross-ticket payload/proof substitution, missing scanner event context, holder-key mismatch, expiry tampering, and the bearer-ticket copy boundary. Operational CLI handlers, safe provider selection, metadata-refresh execution, broader fuzz/profile coverage, and release hardening remain open. This status is not a claim of independent security certification or complete MJKTIX V1 conformance.
+> **Project status:** Phases 0–6 are delivered. Phase 7 Batch 1 regression coverage was merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28). This Phase 7 batch adds the first operational CLI workflows through the same SDK facade: draft validation, one-invocation issuance, unverified inspection, verification, and stateful redemption. The CLI requires an operator-owned local provider module for signing keys, trust, scanner context, and receipt signing. Persistent multi-step issuance, ledger/trust import/export commands, metadata-refresh execution, broader fuzz/profile coverage, and release hardening remain open. Neither merged test coverage nor the CLI constitutes an independent security certification or complete MJKTIX V1 conformance.
 
 ## What the SDK provides
 
@@ -14,6 +14,7 @@ MajikTicket defines a portable ticket document and the lifecycle services for is
 - Offline consumer verification using independently provisioned trust, authenticated signer rosters, status/revocation evidence, authority context, holder identity, and application eligibility.
 - Durable local redemption with an atomic file-backed reference store, signed receipts, idempotent retries, and checkpoint-aware restore.
 - Phase 6 authority manifests, key transitions, issuer delegation, signed status/context chains, portable trust bundles, and transport-neutral receipt reconciliation.
+- A Node.js CLI that delegates supported operations to the same public services as TypeScript applications.
 
 ## Important security boundaries
 
@@ -24,12 +25,15 @@ MajikTicket defines a portable ticket document and the lifecycle services for is
 - **Bearer tickets are copyable.** Disconnected scanners with separate local ledgers cannot guarantee globally unique redemption. Use an appropriately coordinated store, authenticated quota allocation, or later receipt reconciliation for the deployment's coordination model.
 - **Expiry is an immutable signed claim.** An authority-context or schedule update cannot extend a ticket's signed `expiresAt`. In V1, issue a replacement ticket when the entitlement must extend beyond that boundary.
 - **Trust is provisioned independently.** Public keys embedded in a ticket or trust bundle do not authenticate themselves. Root anchors and rollback checkpoints must be provisioned out of band.
+- **CLI provider modules are trusted code.** They resolve local key references and provide independently authenticated scanner/holder context. Never supply private-key bytes, seeds, mnemonics, recovery phrases, or passphrases as CLI arguments.
 
 ## Package and runtime
 
-The package manifest declares the npm package name `majik-ticket`, with version `1.0.0`, and Node.js `>=22.12.0` as its supported runtime. The root export is browser-safe; the `./node` export contains Node.js-specific storage adapters. The package registers the `mjktix` and `majik-ticket` executable names, but the CLI is still a routing shell: production command handlers and safe provider selection are Phase 7 work.
+The package manifest declares the npm package name `majik-ticket`, version `1.0.0`, and Node.js `>=22.12.0`. The root export is browser-safe; the `./node` export contains Node.js-specific storage adapters. The package registers `mjktix` as its primary executable and `majik-ticket` as an alias to the same entry point.
 
-See [API reference](docs/API_REFERENCE.md) for package exports and service composition. Do not assume the package has been published to a registry merely because its manifest contains a version.
+Supported initial CLI workflows are draft validation, single-invocation issuance, inspect, verify, and redeem. Verify and redeem are separate operations; redeem verifies first and requires an attempt file to preserve retry identity. Multi-step `cosign`/`finalize` are not available until the SDK has a persistent pending-issuance contract. Ledger/trust operational commands also remain open. See the [CLI guide](docs/CLI.md) and [API reference](docs/API_REFERENCE.md).
+
+Do not assume the package has been published to a registry merely because its manifest contains a version.
 
 ## Documentation
 
@@ -44,7 +48,7 @@ See [API reference](docs/API_REFERENCE.md) for package exports and service compo
 | [Display metadata](docs/DISPLAY_METADATA.md) | Typed metadata, validation, serialization, and safe refresh boundaries. |
 | [V1 display metadata encoding](docs/V1_DISPLAY_METADATA.md) | Exact V1 JSON/CBOR mapping, binary representations, and size limits. |
 | [Identity and hashing](docs/IDENTITY_AND_HASHING.md) | UUIDv4 identifiers, MajikHash, digest scopes, and domain separation. |
-| [CLI guide](docs/CLI.md) | Registered command surface and the operational work still required. |
+| [CLI guide](docs/CLI.md) | Provider composition, commands, output/exit contracts, and operational limitations. |
 | [Threat model](docs/THREAT_MODEL.md) | Threats, trust boundaries, mitigations, and explicit non-claims. |
 | [E2E test matrix](docs/E2E_TEST_MATRIX.md) | Regression coverage by lifecycle stage and security boundary. |
 | [Implementation history](docs/IMPLEMENTATION_HISTORY.md) | Accepted design decisions and phase delivery history. |
@@ -61,9 +65,10 @@ npm ci
 npm run typecheck
 npm test
 npm run build
+npm run test:package
 ```
 
-The package scripts are defined in `package.json`. The repository's detailed test and release gates are tracked in [CHECKLIST.md](CHECKLIST.md).
+The package scripts are defined in `package.json`. The package export smoke test runs as part of `prepublishOnly`, along with typecheck and the complete Vitest suite. See [CHECKLIST.md](CHECKLIST.md) for the remaining runtime/release gates.
 
 ## Project principles
 

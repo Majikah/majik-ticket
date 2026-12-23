@@ -37,13 +37,14 @@ MajikTicket is developed through phase-gated implementation. Changes must preser
 
 ## Validation expectations
 
-The required unit-test framework is Vitest. Run the repository's supported checks before requesting review:
+The required unit-test framework is Vitest. Run the repository's supported checks before requesting review. The package smoke test builds and imports the declared entry points, checks the executable aliases, and verifies the running Node.js version against the package engine floor:
 
 ```sh
 npm ci
 npm run typecheck
 npm test
 npm run build
+npm run test:package
 ```
 
 For a focused change, also run the directly affected test file(s). For documentation-only changes, verify internal links, current status statements, package names, command examples, and consistency between the specification, API reference, threat model, roadmap, and checklist.
