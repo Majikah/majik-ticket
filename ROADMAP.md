@@ -176,7 +176,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Implement and review concrete authenticated local-network and cloud transport adapters.
 - [x] Complete maintainer validation and merge the consolidated Phase 6 implementation (PR #26, 2026-12-23).
 
-**Exit:** the trust-record implementation and test coverage are present in the consolidated PR. Phase 6 closes after maintainer validation and review of the host-provided key-backup and sync-transport boundaries.
+**Exit:** Phase 6 is delivered in merged PR #26. Protected key backup, authenticated LAN/cloud transport, and retention enforcement remain deployment responsibilities.
 
 ## Phase 7 — CLI, integrations, and adversarial hardening
 
