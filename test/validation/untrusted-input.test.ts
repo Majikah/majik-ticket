@@ -77,6 +77,16 @@ describe("untrusted data validation helpers", () => {
     expect(() => assertJsonValue(value, "extensions[0].value")).not.toThrow();
   });
 
+  it("preserves public key IDs and fingerprints", () => {
+    const value = {
+      authorityKeyId: "authority-key-1",
+      signingKeyId: "issuer-key-1",
+      publicKeyFingerprint: "public-fingerprint",
+    };
+    expect(() => snapshotJsonValue(value)).not.toThrow();
+    expect(() => assertJsonValue(value, "extensions[0].value")).not.toThrow();
+  });
+
   it("freezes nested values even when the outer container was frozen first", () => {
     const nested = { value: 1 };
     const container = Object.freeze([nested]);
