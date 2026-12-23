@@ -118,7 +118,7 @@ const context: SignedAuthorityContextUpdate = {
     schema: "MJKTIX-AUTHORITY-CONTEXT",
     version: 1,
     authorityId,
-    profile: { id: "event", version: 1 },
+    profile: { id: "event-entry", version: 1 },
     revision: 1,
     issuedAt: "2026-12-02T00:00:00.000Z",
     effectiveAt: "2026-12-02T00:00:00.000Z",
@@ -208,7 +208,7 @@ describe("AuthorityTrustService", () => {
     const resolvedStatus = await service.resolveStatus(authorityId, ticketId, "2026-12-03T00:00:00.000Z");
     const resolvedContext = await service.resolve({
       authorityId,
-      profile: { id: "event", version: 1 },
+      profile: { id: "event-entry", version: 1 },
       revision: 1,
     });
 
