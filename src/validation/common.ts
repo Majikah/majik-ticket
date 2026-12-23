@@ -233,6 +233,7 @@ export function assertJsonValue(
       if (key === "__proto__" || key === "constructor" || key === "prototype") {
         throw new MajikTicketValidationError(`${field} contains a disallowed property name.`, field);
       }
+      assertSafePublicJsonKey(key, field + "." + key);
       visit(child, depth + 1);
     }
     ancestors.delete(current);
