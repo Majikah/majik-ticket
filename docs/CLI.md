@@ -45,7 +45,7 @@ mjktix issue ./ticket-draft.json \
 
 The command calls the configured SDK's `createDraft()`, `issuer.issue()`, `issuer.finalize()`, and `serialize()` services. It writes the finalized ticket with exclusive-create semantics; an existing output path is not overwritten.
 
-The current command completes issuance in one invocation. It succeeds only when the configured provider can satisfy all mandatory proof requirements for that invocation. A ticket requiring additional staff/holder signatures cannot be finalized by this command without those proofs.
+The current command completes issuance in one invocation. It succeeds only when the configured provider can satisfy all mandatory proof requirements for that invocation. A ticket requiring additional staff/holder signatures remains pending after the initial issue operation; the current command does not collect those extra proofs and finalization fails without them.
 
 ### Inspect
 

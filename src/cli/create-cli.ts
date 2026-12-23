@@ -208,7 +208,7 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     return sdk.parse(await readBytes(path));
   };
 
-  const keyReferences = (commandOptions: Record<string, unknown>): TicketCliKeyReferences => {
+  const keyReferences = (commandOptions: Readonly<Record<string, unknown>>): TicketCliKeyReferences => {
     const authorityKeyRef = commandOptions.authorityKeyRef === undefined
       ? undefined
       : asKeyReference(commandOptions.authorityKeyRef, "--authority-key-ref");
@@ -234,20 +234,20 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     args: readonly string[],
     commandOptions: Readonly<Record<string, string | boolean | undefined>>,
   ): Promise<void> => {
-    // Validate every option whose name denotes a key before it reaches a
-    // deployment-specific handler. Extensions receive opaque handles only.
-    keyReferences(commandOptions);
-    const handler = handlers[operation];
-    if (!handler) {
-      unavailable(
-        operation,
-        operation === "cosign" || operation === "finalize"
-          ? "PendingTicket handles are process-local and cannot currently be resumed from a file. Persistent multi-step issuance is not implemented."
-          : "This deployment-specific command is not implemented by the core CLI yet.",
-      );
-      return;
-    }
     try {
+      // Validate every option whose name denotes a key before it reaches a
+      // deployment-specific handler. Extensions receive opaque handles only.
+      keyReferences(commandOptions);
+      const handler = handlers[operation];
+      if (!handler) {
+        unavailable(
+          operation,
+          operation === "cosign" || operation === "finalize"
+            ? "PendingTicket handles are process-local and cannot currently be resumed from a file. Persistent multi-step issuance is not implemented."
+            : "This deployment-specific command is not implemented by the core CLI yet.",
+        );
+        return;
+      }
       const result = await handler({ operation, args, options: commandOptions });
       emit("success", operation, result);
       io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
