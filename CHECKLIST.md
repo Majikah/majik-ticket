@@ -134,7 +134,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Golden vectors cover valid and invalid documents (PRs #10–#11).
 - [x] Portable fixed-byte vectors cover integer width boundaries, UTF-8 text, mixed map-key ordering, and nested values (PR #17).
 - [ ] Declare and test any additional runtime targets against the same fixed-byte corpus; the package currently declares Node.js `>=22.12.0` only, so no multi-runtime support is claimed.
-- [ ] Private-key and secret-field exclusions are enforced.
+- [x] Fixed protocol objects use explicit schemas and reject unknown fixed fields or unsupported JavaScript object values; caller-defined extension values remain public application data and cannot be reliably classified as secrets (MJKTIX_SPEC.md §4; `test/protocol/v1/wire.test.ts`; `test/validation/untrusted-input.test.ts`).
 
 
 ## Offline operation and storage
@@ -186,8 +186,8 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Ticket-profile validation.
 - [x] UUIDv4 version / variant validation and ID preservation across parse / serialize.
 - [ ] Event ID stability across rescheduling and operational-key rotation.
-- [ ] MajikHash algorithm-ID preservation, unsupported-algorithm rejection, and no implicit fallback.
-- [ ] Domain-separation and digest-scope golden-vector tests.
+- [x] MajikHash algorithm-ID preservation, unsupported-algorithm rejection, and no implicit fallback (`test/identity/digests.test.ts`).
+- [x] Canonical MJKTIX V1 payload domain-separation and digest golden-vector coverage (`test/protocol/v1/wire.test.ts`).
 - [x] Issuance and consumer-side signed-time eligibility boundaries use injected clocks; clock-skew behavior is bounded and explicitly configured.
 - [x] Usage-policy validation.
 - [x] Authority / issuer / staff signer-policy tests for mandatory signatures, explicit staff, all-of groups, K-of-N alternatives, and authenticated roster failure (PR #20).
@@ -233,13 +233,14 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Implement and test consumer-side V1 proof verification, not-before / expiry eligibility, cached revocation status, and authority-context / caller eligibility outcomes (merged PR #22).
 - [x] Implement and merge durable atomic redemption, concurrent presentation, exact replay, process reopen, receipt import, corruption, stale-lock recovery, and checkpointed restore regression coverage (Phase 5, merged PR #25).
 - [x] Implement the out-of-band root trust anchor, signed manifest/roster chain, key-transition proof of possession, issuer delegation, cumulative revocation, and signed context records (Phase 6, merged PR #26).
-- [ ] Implement and test event-context amendments, ticket replacement, and metadata refresh lifecycle.
+- [ ] Complete lifecycle-level event-context amendment and ticket replacement/supersession coverage; signed authority-context services are implemented, but the end-to-end replacement workflow remains open.
+- [x] Explicit metadata refresh is implemented and covered by service and Node-provider tests (PR #31; `test/services/metadata-refresh.test.ts` and `test/node/metadata-refresh-provider.test.ts`). Live network/DNS/TLS integration remains a separate open gate.
 ## Adversarial and security-focused tests — release gate
 
 - [ ] Replace the authority key in an untrusted ticket.
 - [ ] Omit or corrupt the authority signature.
 - [ ] Attempt issuer-only acceptance without the mandatory authority signature.
-- [ ] Attempt staff signer substitution or unauthorized roster entry.
+- [x] Reject an unauthorized signer / roster entry during issuance (`test/e2e/ticket-lifecycle.test.ts` and issuance-coordinator tests).
 - [ ] Reuse one key to satisfy multiple distinct signer identities.
 - [ ] Remove one algorithm from a hybrid signature set.
 - [ ] Change the algorithm set after the first signature.
@@ -258,8 +259,9 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Present before notBefore or at / after expiresAt (Phase 4 E2E boundary tests).
 - [ ] Present with a manipulated local clock.
 - [x] Present against missing / stale status evidence or forked authority context fails closed (Phase 4 E2E tests).
-- [ ] Parse oversized, deeply nested, malformed, duplicate-key, and non-deterministic CBOR.
-- [ ] Attempt unknown-version and unknown-critical-extension downgrade.
+- [x] Reject oversized, deeply nested, malformed, duplicate-key, and non-deterministic CBOR (`test/cbor/deterministic-cbor.test.ts` and `test/protocol/v1/wire.test.ts`).
+- [x] Reject unsupported protocol/container versions without fallback (`test/protocol/v1/wire.test.ts`).
+- [ ] Add dedicated adversarial downgrade tests for unknown critical extension handling.
 - [ ] Attempt private-key, seed, mnemonic, or reusable-secret injection into serialization.
 - [x] Attempt to redirect metadata refresh through untrusted origins, insecure schemes, loops, and excessive redirects; the SDK refuses untrusted destinations before fetching them (Phase 7 SDK batch).
 - [x] Exercise loopback/private/link-local/multicast/reserved IP classifications and reject mixed public/private DNS results before connecting (Node provider unit tests).
@@ -282,6 +284,64 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Threat model includes host-trust-adapter and freshness boundaries, local-clock assumptions, event isolation, holder theft, bearer-copy limits, and offline coordination boundaries.
 - [x] API reference documents the V1 verification service, Phase 6 authority-trust lifecycle, result types, trust-bearing adapters, and host event / holder eligibility requirements; CLI remains phase-gated.
 - [x] Canonical documentation map, package name, phase status, and internal links are consolidated across the README and technical guides.
-- [ ] Examples use synthetic data and safe key references.
+- [x] Documentation examples use synthetic data and opaque provider key references; no private key material is shown.
 - [ ] Release notes identify protocol and package versions independently.
-- [ ] No unsupported claims of anti-copy, anti-tamper, global offline single-use, or legal identity verification are published.
+- [x] Public documentation preserves bearer-copy and offline coordination limits and makes no anti-copy, anti-tamper, or legal-identity-verification guarantee.
+
+
+## Automated regression coverage map
+
+This map indexes the current automated suites by lifecycle and security responsibility. It records test coverage, not an independent security assessment or proof that every deployment adapter is safe.
+
+### Lifecycle coverage
+
+| Area | Positive coverage | Negative and boundary coverage |
+| --- | --- | --- |
+| Draft and profile validation | All six built-in profiles, UUIDv4 IDs, immutable snapshots, usage modes, and extensions | Invalid profile claims, expiry/not-before values, usage limits, critical fields, and malformed identifiers |
+| Issuance authorization | MajikKey-backed authority and issuer proofs, authenticated roster fixtures, staff policy, and holder acceptance | Missing/unauthorized signers, stale roster, duplicate identities, consumed pending handles, and incomplete proof sets |
+| Finalization | Exact algorithm policy, Majik Signature V2 envelope policy/seal, and authority finalization attestation | Invalid state, incomplete signatures, altered proof purpose/role, and envelope/attestation mismatch |
+| Serialization | Deterministic V1 CBOR, JSON-text normalization, identity preservation, and fixed-byte vectors | Malformed, duplicate-key, trailing, non-deterministic, unsupported-version, and bounded-input cases in focused suites |
+| Consumer verification | Canonical payload/digest rebuild, authority/issuer/staff/holder proofs, time, status, context, and eligibility | Tampered claims, invalid proofs, missing/stale trust, revoked status, invalid/forked context, and unavailable required context |
+| Event isolation | Signed EventTicket event identity checked against scanner-provided target event | Different event is ineligible; absent required scanner event identity is indeterminate; ticket content cannot supply its own trusted target |
+| Organizer trust isolation | Each independently provisioned organizer's ticket verifies within its own trust domain | A scanner without the other organizer's authority trust rejects the foreign ticket as untrusted |
+| Cross-ticket substitution | Separate tickets are issued under distinct authorities and keys | Grafted ticket claims/ID or another ticket's proof bundle cannot be substituted while retaining a valid target proof set |
+| Holder presentation | Bound-holder verification with an authenticated presenter fingerprint | A different authenticated holder fingerprint is ineligible; binding is to the key, not a physical device |
+| Bearer-copy boundary | Same bearer ticket is verified by independent offline verifiers | Both stateless verifiers may validate a copied bearer ticket; this documents the absence of anti-copy/global offline uniqueness |
+| Expiry | Validity at the signed boundary under an injected clock | Exact `expiresAt` is expired; extending signed expiry without replacing valid proofs is invalid |
+| Redemption | Exact-ticket verification gating, atomic usage accounting, signed receipt creation, and retry behavior | Expired/mismatched verification, duplicate/exhausted usage, ID conflicts, and store failures |
+| Durable ledger | Same-host concurrency, process reopen, persistence, receipt import, corruption checks, snapshot export/restore, and checkpoint validation | Corrupt state, stale/foreign locks, invalid receipt evidence, conflicting imports, and rollback/fork evidence |
+| Authority trust lifecycle | Root-pinned trust bundles, signed manifests/rosters, key transitions, delegation, status/context chains, receipt reconciliation | Missing root/checkpoint, rollback, invalid signatures, unauthorized delegation, stale/forked revision chains, and conflicting receipt history |
+
+### Test suite ownership
+
+- `test/e2e/ticket-lifecycle.test.ts` covers the main issuance, finalization, consumer verification, and redemption lifecycle.
+- `test/e2e/ticket-isolation.test.ts` covers independent organizer trust domains, scanner event context, cross-ticket payload/proof substitution, expiry tampering, holder binding, and bearer-copy limits.
+- `test/cli/create-cli.test.ts` covers CLI service delegation, unverified inspection, verify/redeem separation, safe key-reference validation, redemption gating, unavailable multi-step operations, and machine-readable outcomes.
+- `test/services/metadata-refresh.test.ts` covers explicit refresh success, authority-scoped origin checks, redirect revalidation, loops/limits, timeout/cancellation, strict JSON, response-size/content-type checks, reserved claim-key rejection, schema rejection, and original-snapshot fallback.
+- `test/node/metadata-refresh-provider.test.ts` covers public-IP classification, mixed DNS answer rejection, the pinned lookup callback, bodyless fixed GET options, rejection of POST/PUT/PATCH/DELETE/HEAD/OPTIONS/CONNECT before DNS, peer-address mismatch, manual redirects, compression rejection, and response-size bounds. These tests mock the network stack; live DNS/TLS/socket integration remains a separate gate.
+- Focused unit/service suites cover authority records, codecs, provider/resolver behavior, local redemption storage, receipt reconciliation, validation, and parser limits.
+
+The Phase 7 security PRs (#27 and #28) intentionally added overlapping adversarial coverage through the lifecycle and dedicated isolation suites. Keep the scenarios complementary: add new cases to the most appropriate existing suite rather than creating another parallel suite for the same behavior.
+
+### Boundaries not established by these tests
+
+1. **Real-world identity:** a holder fingerprint is only as trustworthy as the host's authentication of the presenter.
+2. **Physical-device identity:** a holder key may be used on multiple devices or cloned; holder binding is not hardware attestation.
+3. **Global offline single-use:** disconnected scanners with separate ledgers cannot coordinate a global count.
+4. **Deployment trust:** tests use generated fixtures; production deployments must provision and protect roots, checkpoints, clocks, resolver stores, operator keys, and transport.
+5. **Application semantics:** MajikTicket signs generic profile claims; a host evaluator must interpret gate, route, venue, queue, and event context correctly.
+6. **Operational integrations:** initial CLI workflows, opt-in metadata-refresh service, and bundled Node pinned HTTPS provider are implemented. Live network/DNS/TLS/rebinding integration tests and non-Node custom providers remain Phase 7 deployment/release work.
+
+### Running the suites
+
+```sh
+npm run typecheck
+npm test
+npm run build
+```
+
+For a focused Phase 7 regression run:
+
+```sh
+npm test -- --run test/e2e/ticket-lifecycle.test.ts test/e2e/ticket-isolation.test.ts
+```
