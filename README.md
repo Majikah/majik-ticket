@@ -41,6 +41,9 @@ npm install @majikah/majik-key
 
 The repository's package version is not proof that a registry release is available. Check the published registry version before using these commands in a production installation.
 
+[![Full CLI guide](https://img.shields.io/badge/Read_the_Full_CLI_Guide-EA7F05?style=for-the-badge)](./CLI_README.md)
+
+
 ## Start here
 
 | I need to… | Read |
@@ -112,6 +115,28 @@ MajikTicket is a protocol and SDK. It is not a ticket marketplace, payment proce
 
 No operation should report success until its underlying operation has completed and its result has been checked.
 
+---
+
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+[Apache-2.0](LICENSE) — free for personal and commercial use.
+
+---
+
+## Author
+
+Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
+
+**Developer**: [Josef Elijah Fabian](https://github.com/jedlsf)
+**GitHub**: [https://github.com/Majikah](https://github.com/Majikah)
+**Project Repository**: [https://github.com/Majikah/majik-license](https://github.com/Majikah/majik-ticket)
+
+---
+
+## Contact
+
+- **Business Email**: [business@majikah.solutions](mailto:business@majikah.solutions)
+- **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
+- **Majikah Ecosystem**: [https://majikah.solutions](https://majikah.solutions)
+
+
