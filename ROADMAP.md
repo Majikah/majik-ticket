@@ -135,7 +135,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Execution plan:** [Phase 5 plan](docs/PHASE_5_PLAN.md)
 
-**Status:** The full Phase 5 implementation is consolidated in `feat/phase-5-durable-redemption`, pending maintainer typecheck, test, and build validation.
+**Status:** Complete — the consolidated durable offline-redemption implementation was merged in [PR #25](https://github.com/Majikah/majik-ticket/pull/25) on 2026-12-23.
 
 **Goal:** enforce one-time and limited-use policies locally and record authenticated redemption evidence.
 
@@ -148,27 +148,35 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Add receipt validation, trusted-signature verification, canonical export/import, duplicate detection, and conflicting-import outcomes.
 - [x] Add ledger hash-chain integrity, explicit checkpoint export/restore, and fail-closed corruption / stale-lock behavior.
 - [x] Document same-host coordination and disconnected / multi-host limitations.
-- [ ] Run the new concurrency, restart, retry, corruption, restore, and receipt-import tests on the maintainer environment.
+- [x] Complete maintainer validation and merge the durable implementation and regression coverage (PR #25).
 
-**Exit:** implementation and regression coverage are present in the review branch; Phase 5 validation remains pending maintainer test/typecheck/build results.
+**Exit:** implementation, regression coverage, and maintainer review are complete; Phase 5 is closed.
 
 ## Phase 6 — Authority manifests, trust lifecycle, and optional synchronization
 
+**Execution plan:** [Phase 6 plan](docs/PHASE_6_PLAN.md)
+
+**Status:** Implementation is consolidated on `feat/phase-6-authority-trust-lifecycle` for maintainer validation.
+
 **Goal:** manage ticket authority, staff roster, key rotation, revocation, and multi-device operations.
 
-- [ ] Specify the authority manifest / trust-bundle format.
-- [ ] Define authority-key generation, backup, rotation, compromise, recovery, and retirement.
-- [ ] Define authority-signed staff enrollment, role changes, and signer removal.
-- [ ] Define issuer delegation and roster-version handling.
-- [ ] Define signed revocation, cancellation, and authority-context update records.
-- [ ] Decide whether a later protocol version supports separately signed, allow-listed ticket expiry amendments or requires replacement tickets when expiry is exceeded.
-- [ ] Define freshness and stale-state policy for offline verifiers.
-- [ ] Bind trusted metadata-refresh origins to independently authenticated authority configuration; never trust the unsigned ticket URL by itself.
-- [ ] Define redemption-ledger export, merge, deduplication, and conflict handling.
-- [ ] Add optional local-network and cloud synchronization adapters without making them core dependencies.
-- [ ] Define audit and privacy-retention behavior.
+- [x] Specify deterministic-CBOR authority manifests and portable trust bundles with a pinned out-of-band root.
+- [x] Define and implement manifest revision chains, predecessor digests, external high-water checkpoints, and rollback/fork rejection.
+- [x] Define authority-key rotation with a scheduled effective time and proof of possession from the replacement key.
+- [x] Define the operational boundary for key generation, backup, root compromise, recovery, and retirement; private-key generation and backup remain the responsibility of Majik Key or the host's protected provider.
+- [x] Implement signed roster revisions for authority/staff enrollment, role changes, and removal.
+- [x] Implement authority-signed issuer delegations and enforce the `ticket.issue` scope against the ticket's signed issuance time.
+- [x] Implement signed cumulative revocation snapshots and signed profile-context updates with predecessor-linked revisions.
+- [x] Decide the V1 expiry boundary: a context update never extends a ticket's signed `expiresAt`; issue a replacement ticket when the new schedule exceeds it. No separate expiry amendment is introduced in V1.
+- [x] Implement manifest, status, and context freshness policies with explicit stale / missing / invalid outcomes.
+- [x] Bind metadata refresh to exact HTTPS origins in authenticated authority configuration; the ticket-provided URL is not trusted.
+- [x] Implement deterministic receipt reconciliation, exact-duplicate collapse, and explicit redemption-ID / ordinal / policy / validity conflicts.
+- [x] Add a transport-neutral synchronization service and store port without adding a network dependency to the core.
+- [x] Define signed audit and receipt retention policy fields; actual retention enforcement remains the host storage operator's responsibility.
+- [ ] Implement and review concrete authenticated local-network and cloud transport adapters.
+- [ ] Run maintainer typecheck, full tests, and build on the consolidated Phase 6 branch.
 
-**Exit:** organizer-controlled authority trust and status can be distributed and updated while preserving offline operation and clear staleness warnings.
+**Exit:** the trust-record implementation and test coverage are present in the consolidated PR. Phase 6 closes after maintainer validation and review of the host-provided key-backup and sync-transport boundaries.
 
 ## Phase 7 — CLI, integrations, and adversarial hardening
 

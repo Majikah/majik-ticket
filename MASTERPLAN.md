@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phases 0–4 delivered and maintainer-validated; Phase 5 durable offline redemption is implemented in consolidated PR review branch `feat/phase-5-durable-redemption`, pending maintainer typecheck, tests, and build validation. Phase 5 includes the Node.js same-host durable ledger, atomic allowance enforcement, signed redemption receipts, trusted receipt verification, import/export, integrity checks, and checkpointed restore. Phase 6 concrete authority trust/key lifecycle and Phase 7 CLI/security hardening remain open.  
+**Status:** Phases 0–5 delivered; Phase 5 durable offline redemption was merged in PR #25 on 2026-12-23. Phase 6 authority trust lifecycle is implemented in consolidated branch `feat/phase-6-authority-trust-lifecycle` pending maintainer validation; concrete LAN/cloud transports and protected key backup remain host integrations. Phase 7 CLI/security hardening remains open.  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix
@@ -200,6 +200,20 @@ The Phase 4 implementation is delivered in the consolidated review PR. Concrete 
 Each successful redemption commits a separate V1 receipt that binds the authority, ticket ID, canonical ticket payload digest, redemption ID, verifier ID, store-allocated ordinal, redemption timestamp, usage policy, signed validity snapshot, and receipt signer identity / algorithm set. The receipt transcript is domain-separated and signed with Majik Signature V2 under the dedicated `ticket-redemption-receipt` purpose. Receipt import verifies both the receipt signer and the originating ticket binding. It is not an authority countersignature and does not claim the scanner operated correctly.
 
 The reference ledger hash chain detects record alteration, truncation, and inconsistent ordinals. It cannot detect restoration of an older internally valid snapshot without an independently retained checkpoint. Checkpointed restore is explicit; corrupt existing files must be quarantined before restore. The adapter's guarantee is local and host-scoped, not global.
+
+## 5.2 Authority trust lifecycle and synchronization (Phase 6)
+
+The V1 authority-control layer is append-only and independent of the ticket file:
+
+- `AuthorityManifestPayload` binds the authority, active signer and X25519 identity, roster snapshot, issuer delegations, metadata origins, and freshness/retention policy.
+- `AuthorityTrustAnchor` is provisioned independently. A trust bundle contains signed manifests, status snapshots, and profile-context updates, but never contains the root pin that authenticates itself.
+- Manifest revisions are contiguous and predecessor-linked. Rotation requires proof of possession from the new authority key and a scheduled effective time; historical tickets resolve the exact roster revision they pinned.
+- Issuer proofs require the `ticket.issue` scope in the signed delegation associated with the exact roster revision at ticket issuance time.
+- Status snapshots preserve revocations cumulatively. Context updates are separate, profile-specific, revision-linked records and cannot change a ticket's signed expiry.
+- `AuthorityTrustService` supplies the trust, roster, status, and context resolver contracts. `MajikKeyAuthorityRecordCrypto` signs authority records; `MajikSignatureAuthorityRecordVerifier` verifies them using public trust descriptors without an authority private key.
+- Receipt reconciliation deduplicates byte-identical receipts and reports all detected history conflicts. `RedemptionSyncService` coordinates an injected `RedemptionSyncTransport`; this package does not provide an HTTP/cloud service or promise global single-use across disconnected stores.
+
+Private-key generation and backup remain with Majik Key or a host-provided protected provider. A compromised root requires an out-of-band replacement trust anchor and checkpoint; it cannot be recovered by an untrusted manifest. Concrete transport authentication, network egress controls, audit persistence, and retention enforcement are host/deployment responsibilities.
 
 ## 6. Protocol and file-format baseline
 

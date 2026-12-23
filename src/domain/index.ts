@@ -4,6 +4,7 @@ export * from "./validity.js";
 export * from "./proofs.js";
 export * from "./results.js";
 export * from "./redemption-receipt.js";
+export * from "./authority-records.js";
 export * from "./types.js";
 export * from "./draft.js";
 export * from "./ticket-document.js";

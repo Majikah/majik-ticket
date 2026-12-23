@@ -1,12 +1,12 @@
 # Phase 5 — Durable Offline Redemption
 
-**Status:** The consolidated Phase 5 implementation is on `feat/phase-5-durable-redemption` pending maintainer typecheck, test, and build validation. It includes the durable same-host file adapter, signed V1 receipt lifecycle, export/import, idempotent recovery, integrity checks, and checkpointed restore. The implementation does not provide multi-host coordination, global offline uniqueness, or Phase 6 synchronization.
+**Status:** Complete — the consolidated Phase 5 implementation and regression coverage were merged in [PR #25](https://github.com/Majikah/majik-ticket/pull/25) on 2026-12-23. It includes the durable same-host file adapter, signed V1 receipt lifecycle, export/import, idempotent recovery, integrity checks, and checkpointed restore. It does not provide multi-host coordination or global offline uniqueness; cross-ledger synchronization is Phase 6.
 
 ## 1. Goal
 
 Enforce a ticket's immutable usage allowance within an explicitly defined local coordination scope. Persist every accepted use outside the signed ticket, return auditable redemption evidence, and make retries, concurrency, recovery, and storage failures deterministic.
 
-Phase 5 completes the local redemption boundary. It does not create global single-use guarantees across disconnected scanners and does not introduce a required cloud service.
+Phase 5 completes the local redemption boundary. It does not create global single-use guarantees across disconnected scanners and does not introduce a required cloud service. Phase 6 adds conflict-aware receipt exchange, but a global quota guarantee still requires an application-level coordination or quota-allocation mechanism.
 
 ## 2. Scope and invariants
 

@@ -99,19 +99,19 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Signed issuedAt, optional notBefore, and mandatory expiresAt boundaries are checked by the consumer verifier using an injected clock.
 - [x] Issuance refuses to begin, collect additional signatures, or finalize at/after expiry using an injected clock (PR #21).
 - [x] Clock-skew tolerance is explicit and bounded (zero by default; maximum five minutes); future-dated signer timestamps beyond tolerance fail closed.
-- [ ] Single-use tickets allow one successful redemption.
-- [ ] Limited-use tickets enforce a positive maximum redemption count.
-- [ ] Unlimited-use tickets remain bounded by mandatory expiry and profile policy.
-- [ ] Redemption state is stored outside the immutable ticket document.
-- [ ] Local redemption updates are atomic.
-- [ ] Duplicate presentations are detected within the configured coordination scope.
-- [ ] Redemption receipts are bound to authority ID, ticket ID, verifier, and redemption ID.
-- [ ] Offline multi-scanner limitations are explained to deployers.
-- [ ] Event schedule updates are independently signed and validated through a monotonic predecessor-linked revision chain.
-- [ ] Synchronization merges deduplicate receipts and report conflicts rather than silently discarding them.
-- [ ] Cancellation and revocation use authenticated status evidence, not in-place ticket mutation.
-- [ ] Event schedule updates are monotonic, chained to the prior revision digest, and report offline freshness.
-- [ ] A rescheduled date outside the ticket's signed expiry is rejected unless a separately authorized ticket amendment or replacement is provided.
+- [x] Single-use tickets allow one successful redemption within the configured store coordination scope (Phase 5, merged PR #25).
+- [x] Limited-use tickets enforce a positive maximum redemption count within the configured store coordination scope (Phase 5, merged PR #25).
+- [x] Unlimited-use tickets remain bounded by mandatory expiry and profile policy (Phase 5, merged PR #25).
+- [x] Redemption state is stored outside the immutable ticket document (Phase 5, merged PR #25).
+- [x] Local redemption updates are atomic within the same-host file-store boundary (Phase 5, merged PR #25).
+- [x] Duplicate presentations are detected within the configured coordination scope (Phase 5, merged PR #25).
+- [x] Redemption receipts are signed and bound to authority ID, ticket digest/ID, verifier, ordinal, and redemption ID (Phase 5, merged PR #25).
+- [x] Offline multi-scanner limitations are explained to deployers; disconnected local ledgers do not claim global uniqueness (Phase 5, merged PR #25).
+- [x] Authority-context updates are independently signed and validated through monotonic predecessor-linked revision chains (Phase 6 implementation).
+- [x] Receipt reconciliation deduplicates exact signed receipts and reports conflicts instead of selecting a winner (Phase 6 implementation).
+- [x] Cancellation and revocation use authenticated status/context evidence, not in-place ticket mutation (Phase 6 implementation).
+- [x] Authority-context updates are monotonic, chained to the prior revision digest, and report offline freshness (Phase 6 implementation).
+- [x] A rescheduled date outside the ticket's signed expiry requires a replacement ticket in V1; context updates cannot extend the signed expiry (Phase 0 decision, retained in Phase 6).
 - [x] Missing, stale, invalid, revoked, or unavailable ticket-status evidence and stale trust / context are reflected in typed verification results.
 
 ## MJKTIX and CBOR serialization
@@ -142,9 +142,25 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Storage interface defines store-first idempotency, atomic allowance checks, ordinal allocation, receipt persistence, and its explicit coordination scope.
 - [x] Storage rollback / restore behavior is defined with SHA3-512 chain integrity and independently retained checkpoints; corrupt ledgers fail closed.
 - [x] Scanner identity and local clock / validity checks are explicit.
-- [ ] Trust bundles can be provisioned without a cloud account.
-- [ ] Online synchronization is an optional adapter, not a required dependency.
+- [x] Trust bundles can be serialized and provisioned offline; the root anchor is installed separately (Phase 6 implementation).
+- [x] Online/local synchronization is an injected optional transport port and service, not a core network dependency (Phase 6 implementation).
 - [x] Stale or missing trust / revocation data is reported as indeterminate rather than silently treated as current.
+
+## Phase 6 — Authority trust lifecycle and synchronization
+
+- [x] Deterministic-CBOR authority manifest, signed status/context records, and portable trust-bundle serializers/parsers.
+- [x] Out-of-band root signer and X25519 authority identity pinning; bundle cannot self-authenticate its root.
+- [x] Manifest predecessor links, monotonic revisions, signature verification, and independent rollback checkpoints.
+- [x] Scheduled authority-key transition with proof of possession from the replacement key.
+- [x] Historical roster and authority-key resolution for tickets pinned to earlier manifest revisions.
+- [x] Authority-signed issuer delegation enforcement at the ticket's signed issuance time.
+- [x] Cumulative immutable revocation snapshots and profile-scoped context revision chains.
+- [x] Manifest/status/context freshness policy and authenticated HTTPS origin allowlists.
+- [x] Majik Key authority record signing and public-key-only Majik Signature verification.
+- [x] Receipt-history reconciliation with exact duplicate collapse and explicit conflict outcomes.
+- [x] Transport-neutral receipt synchronization service and store port.
+- [ ] Maintainer typecheck, full Vitest suite, and production build pass on the consolidated Phase 6 PR.
+- [ ] Concrete authenticated LAN/cloud transports, protected key backup/recovery workflows, and audit-retention enforcement are supplied and reviewed by each deployment.
 
 ## CLI and packaging
 
@@ -204,8 +220,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Exercise verifier façade delegation and explicit failure when no verifier implementation is configured.
 - [x] Exercise redemption-store request mapping, same-ticket verification gating, duplicate/exhausted outcomes, and persistence-error mapping.
 - [x] Implement and test consumer-side V1 proof verification, not-before / expiry eligibility, cached revocation status, and authority-context / caller eligibility outcomes (merged PR #22).
-- [ ] Run and validate durable atomic redemption, concurrent presentation, exact replay, process reopen, receipt import, corruption, stale-lock recovery, and checkpointed restore tests (Phase 5 implementation and tests are present in review branch).
-- [ ] Implement and test authenticated root trust, roster signature verification, key transition, delegation, retirement, compromise, and revocation lifecycle (Phase 6).
+- [x] Implement and merge durable atomic redemption, concurrent presentation, exact replay, process reopen, receipt import, corruption, stale-lock recovery, and checkpointed restore regression coverage (Phase 5, merged PR #25).
+- [x] Implement the out-of-band root trust anchor, signed manifest/roster chain, key-transition proof of possession, issuer delegation, cumulative revocation, and signed context records (Phase 6 implementation; maintainer validation pending).
 - [ ] Implement and test event-context amendments, ticket replacement, and metadata refresh lifecycle.
 ## Adversarial and security-focused tests — release gate
 

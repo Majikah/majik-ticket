@@ -25,6 +25,7 @@ import type {
   TicketProofBundle,
   TicketSignerProofReference,
 } from "../domain/proofs.js";
+import { TICKET_ISSUANCE_SCOPE } from "../domain/authority-records.js";
 import type { MajikTicketDocument } from "../domain/ticket-document.js";
 import {
   MAJIK_TICKET_ERROR,
@@ -766,7 +767,23 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
   ): Promise<{ readonly authority: TicketAuthorityIdentity } | TicketVerificationResult> {
     let resolution;
     try {
-      resolution = await this.#trustResolver.resolveAuthority(ticket.authorityId);
+      const authorityReference = ticket.proofs?.signerProofs.find((entry) => entry.role === "authority");
+      if (!authorityReference) {
+        return failed(
+          ticket.ticketId,
+          verifiedAt,
+          "invalid",
+          MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+          "The ticket does not contain its mandatory authority signer reference.",
+        );
+      }
+      resolution = await this.#trustResolver.resolveAuthority(ticket.authorityId, {
+        signerId: ticket.signingPolicy.authoritySignerId,
+        keyId: ticket.signingPolicy.authorityKeyId,
+        publicKeyFingerprint: authorityReference.keyFingerprint,
+        roster: ticket.signingPolicy.roster,
+        authorizedAt: ticket.validity.issuedAt,
+      });
     } catch (cause) {
       return indeterminate(
         ticket.ticketId,
@@ -1015,7 +1032,15 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
     } else {
       let resolution;
       try {
-        resolution = await this.#trustResolver.resolveSigner(ticket.authorityId, reference.signerId);
+        resolution = await this.#trustResolver.resolveSigner(
+          ticket.authorityId,
+          reference.signerId,
+          ticket.signingPolicy.roster,
+          {
+            role: reference.role,
+            ...(reference.role === "issuer" ? { principalId: ticket.issuerId, requiredScope: TICKET_ISSUANCE_SCOPE, authorizedAt: ticket.validity.issuedAt } : {}),
+          },
+        );
       } catch (cause) {
         return indeterminate(
           ticket.ticketId,

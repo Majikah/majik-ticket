@@ -138,6 +138,17 @@ The ledger's SHA3-512 hash chain detects altered records, broken links, invalid 
 | In-place signature append / reseal | Keep the finalized ticket immutable; reject unexpected proof-bundle changes and verify the exact finalization attestation. | Application-level copies may still confuse users unless update status is shown clearly. |
 
 
+### Phase 6 authority and synchronization controls
+
+- A trust bundle cannot bootstrap its own root: the trust anchor and any rollback checkpoint must be retained independently.
+- Manifest revisions must be contiguous and predecessor-linked. A missing revision, fork, or checkpoint rollback fails closed.
+- A scheduled authority-key rotation requires a proof of possession signed by the replacement key. A compromised root cannot authorize its own recovery; the replacement anchor must be reprovisioned out of band.
+- Historical tickets resolve the exact manifest/roster revision they pinned. Issuer-role proofs are additionally checked against the `ticket.issue` delegation in that revision at the ticket's signed issuance time.
+- Revocation snapshots are cumulative and immutable. Context updates are separately scoped and cannot extend the ticket's signed expiry.
+- Metadata origin allowlisting is not sufficient by itself to prevent SSRF or DNS rebinding. Any future fetch adapter must validate each redirect and resolved destination, reject loopback/private/link-local/reserved ranges, cap response sizes and timeouts, and avoid credential forwarding.
+- Receipt sync is conflict-aware but transport-neutral. A transport must authenticate peers, protect data in transit, scope each exchange to authorized authorities, and reject replayed/oversized batches. Two disconnected local ledgers still cannot enforce a global quota without an explicit coordination or quota-allocation mechanism.
+- Manifest retention fields are signed operational policy requests. The host's ledger/audit implementation remains responsible for retention, deletion, legal holds, and access controls.
+
 ## 10. Security review gates
 
 Before V1 is frozen, review:

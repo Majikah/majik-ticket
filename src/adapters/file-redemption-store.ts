@@ -22,6 +22,7 @@ import {
   MajikTicketValidationError,
   TicketRedemptionError,
 } from "../errors/errors.js";
+import type { RedemptionReceiptSyncStore } from "../ports/redemption-sync.js";
 import type {
   RedemptionConsumeRequest,
   RedemptionReceiptFactory,
@@ -105,7 +106,7 @@ export interface FileRedemptionStoreImportOptions {
  * same-directory replacement writes. It is intended for local filesystems,
  * not arbitrary network shares or multi-host distributed coordination.
  */
-export class FileRedemptionStore implements RedemptionStore {
+export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSyncStore {
   readonly filePath: string;
   readonly lockPath: string;
   readonly #lockTimeoutMs: number;
@@ -219,6 +220,14 @@ export class FileRedemptionStore implements RedemptionStore {
     });
   }
 
+  /** Return detached canonical bytes for every committed signed receipt. */
+  async listReceipts(): Promise<readonly Uint8Array[]> {
+    return this.#withLock(async (state) => ({
+      value: Object.freeze(state.records.map((record) => Uint8Array.from(Buffer.from(record.receipt, "base64")))),
+      next: state,
+      dirty: false,
+    }));
+  }
   /** Return and validate the receipt for one committed redemption. */
   async getReceipt(redemptionId: string): Promise<TicketRedemptionReceipt | undefined> {
     const bytes = await this.exportReceipt(redemptionId);
