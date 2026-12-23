@@ -1,6 +1,6 @@
 # MajikTicket Issuance, Presentation, and Redemption Lifecycle
 
-**Status:** V1 issuance (PRs #18–#20), consumer verification (PR #22), durable local redemption (PR #25), and the Phase 6 authority-trust lifecycle (PR #26) are implemented. Phase 7 Batch 1 added cross-event, cross-organizer, holder, substitution, and expiry regression coverage (PRs #27–#28). Operational CLI handlers and deployment-specific transports remain outside the delivered core.
+**Status:** V1 issuance (PRs #18–#20), consumer verification (PR #22), durable local redemption (PR #25), and the Phase 6 authority-trust lifecycle (PR #26) are implemented. Phase 7 regression coverage (PRs #27–#28), the initial SDK-backed CLI workflows (PR #30), and the explicit metadata-refresh service with its Node HTTPS provider (PR #31) are also merged. Production host-provider configuration, persistent multi-step issuance, ledger/trust CLI operations, live network/DNS integration, and remaining release coverage remain open.
 
 ## 1. Lifecycle at a glance
 
@@ -207,4 +207,4 @@ A cancellation is a separate signed event-status update, not a schedule amendmen
 
 ## Identifier and digest handling
 
-A UUIDv4 ticket ID is generated once from a CSPRNG before the canonical payload is signed; parsing and re-serialization preserve it. Replacements receive new UUIDv4 ticket IDs. Event IDs are also UUIDv4 values and survive ordinary schedule amendments and operational-key rotation. Payload, roster, envelope, amendment, and document digests use `MajikHash` with an explicit algorithm identifier and domain-separated canonical bytes. See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
+A UUIDv4 ticket ID is generated once from a CSPRNG before the canonical payload is signed; parsing and re-serialization preserve it. Replacements receive new UUIDv4 ticket IDs. Event IDs are also UUIDv4 values and survive ordinary schedule amendments and operational-key rotation. Payload, roster, envelope, amendment, and document digests use `MajikHash` with an explicit algorithm identifier and domain-separated canonical bytes. See the normative [MJKTIX specification](../MJKTIX_SPEC.md), §§5.1, 7.8, and 9.5–9.6.
