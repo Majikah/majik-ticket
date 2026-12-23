@@ -309,7 +309,10 @@ export class MajikTicketMetadataRefreshService {
             location.length === 0 ||
             location.length > 2_048 ||
             location.trim() !== location ||
-            /[\\u0000-\\u001f\\u007f]/.test(location)
+            location.split("").some((character) => {
+              const code = character.charCodeAt(0);
+              return code <= 0x1f || code === 0x7f;
+            })
           ) fail("redirect-invalid");
           let nextUrl: URL;
           try {
