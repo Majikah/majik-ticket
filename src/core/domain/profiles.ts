@@ -86,7 +86,7 @@ export type EventTicketEntitlementProfileData =
     readonly partySize: number;
   };
 
-/**/** Queue entitlement claims. */
+/** Queue entitlement claims. */
 export interface QueueTicketProfileData {
   readonly queueId: string;
   readonly serviceId: string;
