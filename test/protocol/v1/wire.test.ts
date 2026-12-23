@@ -10,7 +10,6 @@ import {
   parseMajikTicketV1, serializeMajikTicketV1,
 } from "../../../src/protocol/v1/wire.js";
 import { decodeDeterministicCbor, encodeDeterministicCbor } from "../../../src/cbor/deterministic-cbor.js";
-import type { DeterministicCborValue } from "../../../src/cbor/deterministic-cbor.js";
 import { MAJIK_TICKET_ERROR } from "../../../src/errors/errors.js";
 
 const data = (): TicketDocumentData<"event-entry"> => ({
@@ -97,12 +96,12 @@ describe("MJKTIX V1 wire mapping", () => {
     const domain = new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload");
     const prefix = new Uint8Array(domain.byteLength + 1);
     prefix.set(domain);
-    const payload = decodeDeterministicCbor(transcript.slice(prefix.byteLength)) as Map<number, DeterministicCborValue>;
-    const extensionMap = (payload.get(11) as Array<Map<number, DeterministicCborValue>>)[0]!;
+    const payload = decodeDeterministicCbor(transcript.slice(prefix.byteLength)) as Map<number, unknown>;
+    const extensionMap = (payload.get(11) as Array<Map<number, unknown>>)[0]!;
 
-    const nonCriticalPayload = encodeDeterministicCbor(payload);
+    const nonCriticalPayload = encodeDeterministicCbor(payload as never);
     extensionMap.set(2, true);
-    const criticalPayload = encodeDeterministicCbor(payload);
+    const criticalPayload = encodeDeterministicCbor(payload as never);
     expect(criticalPayload).not.toEqual(nonCriticalPayload);
 
     const criticalTranscript = new Uint8Array(prefix.byteLength + criticalPayload.byteLength);
@@ -112,7 +111,7 @@ describe("MJKTIX V1 wire mapping", () => {
     expect(criticalDigest.toJSON()).not.toEqual(buildCanonicalTicketPayloadDigest(document).toJSON());
 
     extensionMap.set(2, false);
-    expect(encodeDeterministicCbor(payload)).toEqual(nonCriticalPayload);
+    expect(encodeDeterministicCbor(payload as never)).toEqual(nonCriticalPayload);
     expect(() => buildCanonicalTicketPayloadBytes({
       ...document,
       extensions: [{ ...extension, critical: true }],
