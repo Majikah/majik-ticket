@@ -25,6 +25,7 @@ import type {
   TicketProofBundle,
   TicketSignerProofReference,
 } from "../domain/proofs.js";
+import { TICKET_ISSUANCE_SCOPE } from "../domain/authority-records.js";
 import type { MajikTicketDocument } from "../domain/ticket-document.js";
 import {
   MAJIK_TICKET_ERROR,
