@@ -100,7 +100,7 @@ The shared PRNG is test-only and non-cryptographic. These tests exercise parsing
 
 ### Metadata refresh
 
-- Add live HTTPS/DNS integration tests for actual DNS pinning and rebinding resistance, TLS hostname/certificate validation, connected-peer checks, environment-proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+- Add live HTTPS/DNS integration tests for actual DNS pinning and rebinding resistance, TLS hostname/certificate validation, connected-peer checks, environment-proxy bypass, cancellation, redirect boundaries, and streamed response limits (planned as PR 5 in the pre-release final SDK wave above).
 - Keep allowlisted origins dedicated to safe read-only JSON metadata; the current authority manifest allowlist is origin-scoped, not path-scoped.
 - Keep refresh separate from parse, verify, and redeem. Refreshed display data must never change signed claims or authorization decisions.
 
@@ -112,13 +112,43 @@ The shared PRNG is test-only and non-cryptographic. These tests exercise parsing
 - Review dependency health, package contents, exports, the declared runtime minimum, and any additional runtime compatibility claims.
 - Publish operational guidance for root provisioning, key backup/recovery, checkpoint protection, authenticated transport, and retention.
 
-### Next batches after PR #36
+### Pre-release final SDK wave — planned PRs 1–6
 
-1. **Network integration:** add live local HTTPS tests for DNS pinning/rebinding, TLS hostname and peer verification, proxy bypass, cancellation, redirect boundaries, and streamed response limits.
-2. **Extended fuzzing:** broaden the bounded PR #36 campaigns with multiple seeds, deeper nested mutations, and longer maintainer-run sessions before release.
-3. **Release validation:** run typecheck, the complete test suite, build, and package checks on Node.js 22.12.0.
+The maintainer-approved final SDK engineering wave is organized into six independently reviewable PRs. The detailed designs and implementation plans are recorded in the merged planning PR [#37](https://github.com/Majikah/majik-ticket/pull/37).
 
-These are maintainer-run validation tasks. No CI workflows will be added.
+| PR | Scope | Dependency / completion gate |
+| --- | --- | --- |
+| 1 | Physical `src/core` relocation, dependency rewrites, and import compatibility | First; preserve root, CLI, CBOR, and Node package entry points. |
+| 2 | Shared pure primitives and DRY consolidation | After PR 1; preserve each existing validation, protocol, and error contract. |
+| 3 | Public `src/core/utils` API, `majik-ticket/utils` package export, and developer convenience functions | After PRs 1–2; delegate to existing SDK services and keep inspection explicitly unverified. |
+| 4 | Simplification of oversized services and protocol modules where justified | After PRs 1–3; extract only cohesive responsibilities or proven duplication, with no behavior change. |
+| 5 | Live HTTPS integration and security testing | After the core refactor; exercise real local sockets/TLS and streaming without weakening production transport defaults. |
+| 6 | Documentation, API reference, architecture, and complete checklist updates | Final; document the implemented result and evidence from PRs 1–5, not planned behavior. |
+
+The sequence is deliberate: relocate the portable core before extracting shared primitives; build the convenience API on the consolidated implementation; simplify the large modules only after shared behavior is centralized; then validate the Node transport against live local infrastructure; finally reconcile all documentation and release checklists against the merged code.
+
+#### Per-PR validation
+
+- PRs 1–4: `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:package`.
+- PR 5: the same commands plus `npm run test:integration`; the live suite must cover DNS pinning/rebinding, TLS hostname/certificate/peer checks, proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+- PR 6: verify documentation links, package paths, code examples, architecture diagrams, and every checklist status against the merged implementation. Re-run the package validation commands after documentation/API-reference changes.
+
+The package engine remains Node.js `>=22.12.0`. Because Node's `https.Agent({ proxyEnv })` support begins in `22.21.0`, the proxy-environment behavior assertion runs on Node.js `22.21.0` or newer without raising the package engine floor.
+
+#### Scope boundary and remaining release gates
+
+This six-PR wave closes the planned SDK-internal organization, developer-experience, maintainability, and bundled Node transport-integration work. It does **not** by itself establish stable-release readiness or complete deployment-owned Phase 7 work.
+
+The following remain separately tracked release/deployment gates unless a later approved scope explicitly brings them into this wave:
+
+- Production host-provider modules and deployment-specific local key, signer, trust, status, holder, scanner, and durable-store integrations.
+- Root-pinned authority-trust import/export and checkpoint advancement against independently provisioned roots, including an independently retained monotonic authority-context checkpoint.
+- Broader multi-seed/long-running fuzz campaigns and additional profile-specific adversarial/application-eligibility coverage.
+- Downstream application tests for how unsigned display metadata is presented.
+- Deployment operational procedures for root provisioning, key backup/recovery, checkpoint protection, authenticated transport, and audit retention.
+- Independent security and interoperability review, V1 conformance decisions, and the separate Phase 8 stable-release gates.
+
+No item is marked complete by this plan. Each checklist item is checked only after the relevant implementation or review evidence is merged.
 
 ## 9. Security invariants
 
