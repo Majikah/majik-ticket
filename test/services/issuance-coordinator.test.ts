@@ -506,10 +506,18 @@ describe("MajikTicketIssuanceCoordinator", () => {
       },
     ];
     const next = createSeededRandom(0x1a5510ca);
+    const attackOrder = attacks.map((_, index) => index);
+    for (let index = attackOrder.length - 1; index > 0; index -= 1) {
+      const swapIndex = next() % (index + 1);
+      const current = attackOrder[index]!;
+      attackOrder[index] = attackOrder[swapIndex]!;
+      attackOrder[swapIndex] = current;
+    }
 
     for (let sample = 0; sample < 40; sample += 1) {
       const candidate = JSON.parse(JSON.stringify(session)) as Record<string, unknown>;
-      attacks[next() % attacks.length]!(candidate, sample);
+      const attackIndex = attackOrder[sample % attackOrder.length]!;
+      attacks[attackIndex]!(candidate, sample);
       await expect(first.coordinator.restorePending(candidate)).rejects.toBeInstanceOf(MajikTicketError);
     }
   });
