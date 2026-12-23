@@ -60,6 +60,8 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 **Adversarial serialization — PR #35:** Makes unknown critical application-defined extensions fail closed because the SDK has no registered handlers, confirms that extension criticality is bound into the canonical signed payload digest, and rejects high-confidence reusable-secret property names across JSON parsing, extension/profile data, and metadata serialization. Arbitrary text values are not scanned or claimed to be secret-detected.
 
+**Bounded seeded adversarial campaigns — PR #36:** Adds reproducible, fixed-seed tests for strict-JSON mutations, hostile JavaScript object shapes, malformed issuance-session checkpoints, and single-bit mutations of signed authority trust bundles. Accepted mutated trust bundles must round-trip byte-identically; rejected candidates must fail through typed SDK errors. The campaigns are deliberately bounded and are not exhaustive fuzzing or a security audit.
+
 **Remaining work:**
 
 - Provide and validate production host-provider modules for actual deployments, including local key resolution, independent root/checkpoint provisioning, authenticated scanner/event/holder context, durable redemption store, receipt signing, and scanner identity.
@@ -67,7 +69,7 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 - Implement authority-trust import/export and checkpoint advancement against deployment-owned roots. Structural bundle inspection is implemented but does not authenticate trust.
 - Add live HTTPS integration tests for DNS pinning/rebinding, TLS hostname and peer validation, environment-proxy bypass, cancellation, redirect boundaries, and streamed response limits; retain equivalent requirements for any custom non-Node provider.
 - Keep metadata allowlisted origins dedicated to safe read-only JSON resources; the current manifest model is origin-scoped rather than path-scoped.
-- Expand seeded fuzzing for strict JSON, hostile objects, issuance sessions, and signed authority-record chains. PR #35 establishes deterministic regression coverage for critical-extension handling and high-confidence secret-bearing property names; longer-running seeded campaigns remain separate work.
+- Extend the initial bounded campaigns from PR #36 with broader multi-seed and longer-running fuzz sessions before release; prioritize deeper Unicode/JSON grammar cases, additional hostile proxy/object shapes, nested checkpoint mutations, and authority-record sequence mutations.
 - Extend profile-specific adversarial and application-eligibility tests beyond the common all-profile issue/finalize/serialization round trips.
 - Run typecheck, the full Vitest suite, build, and package-export smoke tests on Node.js 22.12.0; review package contents, dependencies, and any additional claimed runtime compatibility. These are maintainer-run checks; no CI workflow is planned.
 - Complete deployment operational guidance, root/key recovery and retention reviews, independent security/interoperability review, and release hardening.
