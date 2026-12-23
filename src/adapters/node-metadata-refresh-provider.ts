@@ -12,6 +12,7 @@ const MAX_METADATA_TIMEOUT_MS = 30_000;
 const MAX_METADATA_URL_LENGTH = 2_048;
 const MAX_METADATA_HEADER_BYTES = 8_192;
 const MAX_METADATA_HEADER_COUNT = 32;
+const EMPTY_PROXY_ENV = Object.freeze(Object.create(null) as NodeJS.ProcessEnv);
 
 const deniedIpv4 = new BlockList();
 for (const [subnet, prefix] of [
@@ -204,7 +205,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
         request.destroy(abortError(signal));
       };
 
-      const agent = new Agent({ keepAlive: false, maxSockets: 1, maxFreeSockets: 0, proxyEnv: null });
+      const agent = new Agent({ keepAlive: false, maxSockets: 1, maxFreeSockets: 0, proxyEnv: EMPTY_PROXY_ENV });
       const requestOptions: RequestOptions = Object.freeze({
         method: "GET",
         agent,
