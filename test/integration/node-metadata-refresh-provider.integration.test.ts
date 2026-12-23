@@ -215,7 +215,10 @@ describe("NodeMetadataRefreshProvider live HTTPS transport", () => {
       response.end('{"ok":true}');
     });
     server.on("secureConnection", (socket) => {
-      serverName = socket.servername;
+      const negotiatedServerName = socket.servername;
+      serverName = typeof negotiatedServerName === "string"
+        ? negotiatedServerName
+        : undefined;
     });
 
     try {
@@ -452,7 +455,11 @@ describe("NodeMetadataRefreshProvider live HTTPS transport", () => {
       );
 
       expect(response.status).toBe(200);
-      expect(Buffer.from(response.body)).toEqual(body);
+      const responseBody = response.body;
+      if (responseBody === undefined) {
+        throw new Error("Successful metadata response did not include a body.");
+      }
+      expect(Buffer.from(responseBody)).toEqual(body);
     } finally {
       await closeServer(server);
     }
