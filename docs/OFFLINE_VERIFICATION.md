@@ -2,13 +2,13 @@
 
 ## What the SDK verifies
 
-Construct MajikTicketVerificationService and inject it through MajikTicketVerifier. The service accepts a parsed, finalized MJKTIX V1 document and performs no network access itself. It rebuilds the signed canonical payload and digest, verifies each Majik Signature V2 signer record against independently resolved public keys, validates the envelope seal and authority finalization attestation, and then evaluates time, cached status, referenced authority context, holder binding, and caller eligibility.
+Construct MajikTicketVerificationService and inject it through MajikTicketVerifier. The service accepts a parsed, finalized MJKTIX V1 document and performs no network access itself. The package import name is `majik-ticket`, as declared in `package.json`. It rebuilds the signed canonical payload and digest, verifies each Majik Signature V2 signer record against independently resolved public keys, validates the envelope seal and authority finalization attestation, and then evaluates time, cached status, referenced authority context, holder binding, and caller eligibility.
 
 A successful result means the ticket is cryptographically authentic and eligible at the verification instant according to configured local evidence. It does not mean the ticket has not already been redeemed.
 
 ## Minimal composition
 
-    import { MajikTicket, MajikTicketVerifier, MajikTicketVerificationService } from "@majikah/majik-ticket";
+    import { MajikTicket, MajikTicketVerifier, MajikTicketVerificationService } from "majik-ticket";
 
     const verifier = new MajikTicketVerificationService({
       trustResolver,

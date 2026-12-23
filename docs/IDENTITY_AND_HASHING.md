@@ -1,6 +1,6 @@
 # Identity, Identifiers, and Crypto-Agile Hashing
 
-**Status:** Approved Phase 0 design decision baseline. These semantics guide the Phase 1 API and Phase 2 wire-format work; they do not claim that the runtime implementation or MJKTIX V1 wire format is complete.
+**Status:** These accepted identity and hashing decisions are implemented in the typed API and MJKTIX V1 representation. The guide records the invariants and separates library guarantees from event-application responsibilities. The specification and release checklist remain authoritative for V1 conformance status.
 
 This document distinguishes UUID identifiers from cryptographic digests. Both `eventId` and `ticketId` use UUIDv4. Digest-valued fields reuse Majik Signature's `MajikHash` abstraction; MajikTicket does not define a parallel digest format.
 
@@ -30,7 +30,7 @@ type EventId = string & { readonly __brand: "EventId" };
 type TicketId = string & { readonly __brand: "TicketId" };
 ```
 
-The exact TypeScript branding and UUID validation utility are Phase 1 API decisions. A parser MUST validate the UUID structure, version 4 bits, and RFC variant; it MUST reject malformed values and other UUID versions unless a future protocol version explicitly permits them.
+The TypeScript branded types and UUIDv4 validation/generation are implemented. A parser MUST validate the UUID structure, version 4 bits, and RFC variant; it MUST reject malformed values and other UUID versions unless a future protocol version explicitly permits them.
 
 **JSON and CLI representation:** canonical lowercase UUID text in the 8-4-4-4-12 form, for example `xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx` where `y` is an RFC variant nibble. No braces, URN prefix, or uppercase alternative is used in normalized output.
 
@@ -138,7 +138,7 @@ A document must not contain a digest of its own complete bytes as a field inside
 
 Every protocol digest must hash a domain-separated, canonical byte sequence. Use a distinct fixed label for each semantic purpose (for example, `MJKTIX:authority-key:v1`, `MJKTIX:ticket-payload:v1`, `MJKTIX:signature-envelope:v1`, and `MJKTIX:authority-update:v1`).
 
-The exact prefix framing and canonical CBOR structures are Phase 2 decisions. Labels must be versioned, unambiguous, and included in conformance vectors. Never hash a plain `JSON.stringify()` result, locale-dependent text, or ambiguous field concatenation.
+MJKTIX V1 defines the canonical CBOR structures and versioned digest scopes. Labels must remain unambiguous and represented in conformance vectors; see [the normative specification](../MJKTIX_SPEC.md). Never hash a plain `JSON.stringify()` result, locale-dependent text, or ambiguous field concatenation.
 
 Hash algorithm agility does not mean a verifier accepts every registered algorithm automatically. The protocol version and authority policy define the accepted algorithm set. Unsupported, disallowed, or unknown critical identifiers fail closed. No downgrade retry or digest-algorithm inference is allowed.
 
@@ -151,27 +151,16 @@ Hash algorithm agility does not mean a verifier accepts every registered algorit
 - A valid content digest detects a mismatch only when the expected digest is obtained from a trusted or authenticated source.
 - Retain old algorithm identifiers and verification support for the intended archival period; do not rewrite historical digests just because a newer algorithm is added.
 
-## 6. Phase gates and required tests
+## 6. Implemented invariants and integration responsibilities
 
-**Phase 1**
-- Confirm the targeted Majik Signature package version, public `MajikHash` export, registry constants, constructors, and JSON / CBOR behavior.
-- Define branded `EventId`, `TicketId`, `AuthorityId`, key IDs, and digest-bearing types.
-- Define a CSPRNG-backed UUIDv4 provider and deterministic test injection.
+The library and MJKTIX V1 implementation provide branded UUIDv4 identifiers, CSPRNG-backed ticket-ID generation, UUID validation, canonical 16-byte CBOR mapping, lowercase UUID JSON representation, MajikHash-based digest values, explicit algorithm identifiers, and purpose-specific canonical digest scopes.
 
-**Phase 2**
-- Freeze UUID validation and CBOR byte-order / mapping rules.
-- Freeze digest domain-separation labels, prefix framing, digest scopes, and CBOR mappings.
-- Publish golden vectors for UUID encoding, key fingerprints, payload digest, envelope digest, and update-chain predecessor digest.
-- Verify that digest algorithm identifiers survive JSON / CBOR round trips and are never inferred from length.
+The following remain application or release responsibilities:
 
-**Required tests**
-- Event and ticket IDs are UUIDv4 values with correct version and variant bits.
-- Production ID generation uses a CSPRNG; deterministic generators are only injected by tests.
-- Ticket IDs are generated before signing and remain unchanged when signature algorithms or signer order change.
-- Event IDs remain stable across rescheduling and operational-key rotation.
-- Separate event occurrences and ticket drafts receive independent IDs; duplicate database IDs are surfaced rather than overwritten.
-- UUID JSON and CBOR representations round-trip to the same 16 bytes.
-- Digest algorithm identifiers are preserved; unknown and disallowed algorithms fail closed.
-- Each digest uses the correct domain and canonical input; cross-domain substitution fails.
-- Payload, envelope, amendment, and complete-document digest scopes cannot be confused or become self-referential.
-- SHA3-512 is selected explicitly for the initial digest profile; no implicit fallback to a library default occurs.
+- MajikEvent must create and retain an event's UUIDv4 `eventId` across ordinary rescheduling and operational-key rotation. MajikTicket can validate and authenticate the identifier in a ticket; it does not own event storage or lifecycle.
+- Event and ticket databases must handle duplicate identifier conflicts rather than overwrite records.
+- Hosts must provision trust independently; an identifier or digest is not itself an authorization proof.
+- Additional runtime targets must be declared and validated against the same fixed-byte corpus before support is claimed.
+- V1 conformance is not frozen until the specification's open items and the release checklist are closed.
+
+The implementation and test inventory is maintained in [CHECKLIST.md](../CHECKLIST.md) and [E2E_TEST_MATRIX.md](E2E_TEST_MATRIX.md).

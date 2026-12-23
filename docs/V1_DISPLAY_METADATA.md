@@ -1,5 +1,7 @@
 # MJKTIX V1 display metadata encoding
 
+This document defines the exact V1 JSON/CBOR representation and parser limits. For the wider metadata type model, field semantics, and refresh trust boundary, see [Display Metadata and EventMetadata](DISPLAY_METADATA.md).
+
 MJKTIX V1 display metadata is an optional, unsigned outer-document map. It is not part of the authenticated payload, canonical payload digest, or canonical document digest. Changing this metadata does not change the signed ticket claims or either digest scope.
 
 The in-memory domain model may contain `MajikMoney`, `Uint8Array`, and the typed `EventImage` union. The JSON inspection form and deterministic CBOR form use explicit representations so parsing never guesses the meaning of an arbitrary string or byte string.

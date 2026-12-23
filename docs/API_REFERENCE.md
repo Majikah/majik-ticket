@@ -1,17 +1,17 @@
 # MajikTicket API Reference — V1 Issuance, Verification, Redemption, and Phase 6 Authority Trust
 
-**Status:** V1 issuance, consumer-side verification, and durable local redemption are implemented (PRs #22 and #25). Phase 6 adds signed authority-record codecs, root-pinned manifest-chain validation, issuer delegation, status/context chains, and transport-neutral receipt synchronization. The package still does not ship a cloud/LAN transport or a production key-backup service; the CLI remains a later phase.
+**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 Batch 1 security regression coverage was merged in PRs #27–#28. The package does not include a production cloud/LAN transport, protected key-backup service, or completed operational CLI handlers; those remain deployment or Phase 7 responsibilities.
 
 ## Public entry point
 
-Import `MajikTicket` from `@majikah/majik-ticket`. Import the Node.js file adapter from `@majikah/majik-ticket/node`; Node-only storage is intentionally excluded from the browser-safe root entry. The orchestrator parses the declared format / protocol / container version through one exact handler and never retries another version after failure.
+Import `MajikTicket` from `majik-ticket`. Import the Node.js file adapter from `majik-ticket/node`; Node-only storage is intentionally excluded from the browser-safe root entry. The orchestrator parses the declared format / protocol / container version through one exact handler and never retries another version after failure.
 
 ```ts
 import {
   MajikTicket,
   MajikTicketVerifier,
   MajikTicketVerificationService,
-} from "@majikah/majik-ticket";
+} from "majik-ticket";
 
 const implementation = new MajikTicketVerificationService({
   trustResolver,                // provisioned independently of ticket bytes
@@ -107,8 +107,8 @@ Issuer proofs require the authority-signed `ticket.issue` delegation in the exac
 Verification is stateless and does not establish unused redemption allowance. Configure a `MajikTicketRedeemer` with a `RedemptionStore` and a required local `TicketRedemptionReceiptSigner`, then use only a `valid` result for the exact ticket:
 
 ```ts
-import { MajikTicketRedeemer, MajikKeyRedemptionReceiptSigner } from "@majikah/majik-ticket";
-import { FileRedemptionStore } from "@majikah/majik-ticket/node";
+import { MajikTicketRedeemer, MajikKeyRedemptionReceiptSigner } from "majik-ticket";
+import { FileRedemptionStore } from "majik-ticket/node";
 
 // Configure receiptSigner with a locally unlocked MajikKey and its public identity.
 const store = new FileRedemptionStore({ filePath: "./data/redemptions.ledger" });
@@ -131,7 +131,7 @@ The redeemer recomputes the canonical V1 SHA3-512 payload digest and compares it
 
 The store request binds `authorityId`, `ticketId`, canonical `ticketDigest`, stable `redemptionId`, verifier identity, signed usage policy, exact validity snapshot, and attempt timestamp. A store must atomically allocate a one-based ordinal and enforce the usage allowance. Reusing the exact persisted attempt is idempotent and returns the original ordinal with `replayed: true`; the per-call `checkedAt` changes and is excluded from the attempt identity. Reusing its ID with different stable request content returns `conflict` and `REDEMPTION_ID_CONFLICT`. A different attempt that cannot consume another use returns `duplicate` or `exhausted`.
 
-For custom profile types, construct the redeemer with the same `TicketProfileRegistry` used by the verifier. This contract does not yet provide a concrete durable store or receipt-signing implementation; those are subsequent implementation batches. Coordination is limited to the store's documented shared-state boundary.
+For custom profile types, construct the redeemer with the same `TicketProfileRegistry` used by the verifier. The Node.js package entry provides the durable `FileRedemptionStore`; the root package provides the Majik Key-backed receipt signer. Other runtimes may provide their own transactional `RedemptionStore`. All guarantees are limited to the configured store's documented coordination boundary.
 
 ## Domain values and profile views
 
@@ -143,4 +143,4 @@ For custom profile types, construct the redeemer with the same `TicketProfileReg
 
 ## Errors and CLI
 
-`MajikTicketError` exposes stable library error codes. `mjktix` and `majik-ticket` are Commander command shells that require injected handlers; missing handlers return a JSON `not_implemented` outcome and exit code 3. Operational CLI verification is not included in Phase 4.
+`MajikTicketError` exposes stable library error codes. The package registers the `mjktix` and `majik-ticket` executable names, and the Commander routing shell requires injected handlers; missing handlers return a JSON `not_implemented` outcome and exit code 3. Production command handlers, safe provider selection, and complete JSON/exit-code behavior remain Phase 7 work; see [CLI guide](CLI.md).

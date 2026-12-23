@@ -1,6 +1,6 @@
 # MajikTicket Architecture and Design
 
-**Status:** Phases 1–6 core services are delivered. Phase 3 provides Majik Key signing and multi-party issuance; Phase 4 provides consumer verification and eligibility; Phase 5 provides durable same-host redemption; Phase 6 provides root-pinned authority trust records, key transitions, issuer delegation, signed status/context, and transport-neutral receipt synchronization (merged PR #26). Phase 7 covers operational CLI handlers, optional metadata refresh, application integrations, and adversarial hardening.
+**Status:** Phases 1–6 core services are delivered. Phase 3 provides Majik Key signing and multi-party issuance; Phase 4 provides consumer verification and eligibility; Phase 5 provides durable same-host redemption; Phase 6 provides root-pinned authority trust records, key transitions, issuer delegation, signed status/context, and transport-neutral receipt synchronization (PR #26). Phase 7 Batch 1 security-boundary tests were merged in PRs #27–#28. Operational CLI handlers, optional metadata refresh, application integrations, and further adversarial hardening remain open.
 
 ## 1. Architectural objectives
 

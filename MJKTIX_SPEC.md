@@ -7,7 +7,7 @@
 **Proposed current protocol:** MJKTIX V1  
 **Proposed payload schema:** 1  
 **Proposed container version:** 1  
-**Status:** Phase 2 V1 implementation candidate delivered and maintainer-validated on the currently declared Node.js `>=22.12.0` runtime. The logical schema, deterministic-CBOR codec, binary mapper/dispatcher, JSON normalization, profile/policy payload-digest matrix, typed display metadata, immutable replacement, and portable fixed-byte vectors are implemented. No additional JavaScript runtimes are declared or claimed. The V1 issuance coordinator, signer-proof collection, envelope policy/seal, and separate authority finalization attestation are implemented in Phase 3. Consumer-side authenticity verification and the concrete authority trust-store / manifest-verification lifecycle remain Phase 4 / host integration work. Do not claim full MJKTIX V1 conformance until the specification is frozen and the complete conformance suite passes.
+**Status:** MJKTIX V1's schema, deterministic-CBOR codec, strict version dispatcher, JSON normalization, digest vectors, typed display metadata, immutable metadata replacement, and portable fixed-byte vectors are implemented for the declared Node.js `>=22.12.0` runtime. Phase 3 issuance, Phase 4 consumer verification, Phase 5 durable local redemption, and Phase 6 authority trust records are also implemented. Phase 7 adversarial regression coverage was extended in merged PRs #27–#28. No additional JavaScript runtimes are declared or claimed. This document remains a V1 implementation-candidate specification: do not claim full conformance or a frozen protocol until the open items in Section 16 and the release checklist are closed and the complete conformance suite has been reviewed.
 
 ## 1. Purpose and scope
 

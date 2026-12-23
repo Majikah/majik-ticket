@@ -1,6 +1,6 @@
 # MajikTicket Issuance, Presentation, and Redemption Lifecycle
 
-**Status:** V1 issuance is implemented through PRs #18–#20, and consumer-side verification / eligibility is delivered in merged PR #22. Durable redemption is the next Phase 5 implementation; concrete authority trust provisioning and key lifecycle remain Phase 6 work.
+**Status:** V1 issuance (PRs #18–#20), consumer verification (PR #22), durable local redemption (PR #25), and the Phase 6 authority-trust lifecycle (PR #26) are implemented. Phase 7 Batch 1 added cross-event, cross-organizer, holder, substitution, and expiry regression coverage (PRs #27–#28). Operational CLI handlers and deployment-specific transports remain outside the delivered core.
 
 ## 1. Lifecycle at a glance
 
@@ -150,7 +150,7 @@ The Phase 4 verifier then checks:
 
 The verifier returns structured outcomes: valid, invalid, ineligible, not-yet-valid, expired, revoked, untrusted, policy-incomplete, or indeterminate. Stale or missing trust/status/context data never becomes a pass. The verifier does not claim to establish unused redemption allowance.
 
-The host must authenticate roster manifests, status/revocation records, holder identity, and authority-context revision chains; the current Phase 4 SDK enforces those adapter contracts and recomputes the roster digest but does not implement a concrete root-trust or key-transition system.
+The host must install the root anchor and rollback checkpoint independently and authenticate roster manifests, status/revocation records, holder identity, and authority-context revision chains. Phase 6 supplies authority-record codecs and trust-lifecycle validation; it does not automatically provision the host's root, protect its private keys, fetch updates, or authenticate a remote transport.
 
 ## 9. Redemption and local usage state
 
@@ -158,14 +158,13 @@ Redemption is a separate stateful operation. Given a verified ticket, the redeem
 1. Load the current count for the ticket ID and coordination scope.
 2. Reject an already-consumed single-use ticket or an exhausted limited-use ticket.
 3. Confirm the ticket remains within its validity window and any required current policy.
-4. Record the next redemption ordinal and a unique redemption ID.
-5. Allocate a one-based ordinal inside the atomic store operation.
+4. Atomically allocate the next one-based ordinal and record a unique redemption ID.
 5. Sign a domain-separated receipt with the configured local redemption-operator key.
-6. Persist the receipt and ledger entry in the same atomic replacement before reporting success.
+6. Persist the receipt and ledger entry in the same atomic operation before reporting success.
 
 The signed ticket itself is not modified. The redeemer returns the signed receipt only after the store has durably committed it. An exact retry with the same persisted attempt returns the original receipt without consuming another use or signing a replacement receipt. Receipt import must authenticate both the receipt signer and its binding to the original ticket.
 
-The reference `FileRedemptionStore` enforces the limit among cooperating processes on the same host and local filesystem. It uses a same-host lock file and atomic ledger replacement; it is not intended for arbitrary network shares or multi-host coordination. Two disconnected scanners may each accept the same copied ticket once. If global use limits are required, deployers must use a correctly coordinated shared transactional backend or wait for Phase 6 quota allocation / synchronization.
+The reference `FileRedemptionStore` enforces the limit among cooperating processes on the same host and local filesystem. It uses a same-host lock file and atomic ledger replacement; it is not intended for arbitrary network shares or multi-host coordination. Two disconnected scanners may each accept the same copied ticket once. If global use limits are required, deployers must use a correctly coordinated shared transactional backend or an explicitly designed authenticated quota-allocation model. Phase 6 receipt reconciliation can identify conflicts after exchange; it does not retroactively prevent two disconnected scanners from accepting a copy.
 
 ## 10. Expiry, revocation, and replacement
 
@@ -193,7 +192,7 @@ If the rescheduled event remains within the ticket's signed validity window, exi
 A cancellation is a separate signed event-status update, not a schedule amendment and not a ticket rewrite.
 
 
-## 11. Failure and immutability rules
+## 12. Failure and immutability rules
 
 - Missing authority signature: reject finalization and verification.
 - Missing issuer signature: reject finalization and verification.
