@@ -289,7 +289,7 @@ const signerProviderWithStaff = new MajikKeySigningProvider({
 });
 ~~~
 
-Do not use one MajikKey fingerprint for multiple signer IDs or roles. The authority roster, key IDs, public fingerprints, principal IDs, scopes, and algorithm capabilities must agree with the configured provider.
+Do not use one MajikKey fingerprint for multiple signer IDs or roles. The authority roster, key IDs, public fingerprints, principal IDs, scopes, and algorithm capabilities must agree with the configured provider. For a two-staff policy, define two distinct staff signer IDs, two distinct key IDs, and two independent MajikKey handles; add both bindings to the provider. The single staff binding above is a template to repeat, not a shared key for multiple people.
 
 **Important for staff issuance:** adding staff to the local provider is not enough. First publish a new authority manifest revision whose signed roster includes those staff identities, then distribute the updated bundle and checkpoint to issuers/scanners. Rebuild the issuance runtime against that current trust bundle. The ticket signing policy must pin the updated roster version and digest.
 
@@ -361,7 +361,7 @@ This adapter signs authority manifests, key transitions, ticket-status updates, 
 
 ### 7.3 Create the initial signer roster
 
-The roster is the authority-approved list of public signer identities. It should include the authority signer, every issuer signer, and any staff or holder signers the authority authorizes.
+The roster is the authority-approved list of public signer identities. It should include the authority signer, every issuer signer, and any staff or holder signers the authority authorizes. The short example below contains only the two mandatory roles; add every staff/holder descriptor before calculating the digest and signing the manifest. A signed roster is immutable: when membership changes, create a new roster version and a new authority manifest revision rather than editing an existing snapshot.
 
 ~~~ts
 import {
@@ -1087,6 +1087,7 @@ import {
   FinalizedTicket,
   MajikTicket,
   MajikTicketRedeemer,
+  MajikTicketVerifier,
   type FinalizedTicketData,
   type TicketRedemptionReceiptSigner,
 } from "majik-ticket";
@@ -1150,7 +1151,7 @@ if (redemption.status !== "redeemed") {
   return;
 }
 
-await attemptStore.markCommitted(ticket.ticketId, redemption.redemptionId);
+await attemptStore.markCommitted(finalizedTicket.ticketId, redemption.redemptionId);
 confirmAdmission(redemption.receipt);
 ~~~
 
