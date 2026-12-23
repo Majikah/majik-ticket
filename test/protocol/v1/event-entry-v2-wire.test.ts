@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { KeyId } from "@majikah/majik-key";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import type { TicketDocumentData } from "../../../src/core/domain/types.js";
 import {
@@ -42,7 +43,7 @@ const v2Document = (): TicketDocumentData<"event-entry", never, 2> => ({
     authorityKeyId: parseAuthorityKeyId("authority-key"),
     issuerKeyId: parseAuthorityKeyId("issuer-key"),
     roster: { version: "roster-v2", digest: MajikHash.digest("roster-v2", HASH_ALGORITHM_ID.SHA3_512) },
-    requiredAlgorithms: ["classic:ed25519", "pq:ml-dsa-87"],
+    requiredAlgorithms: [KeyId.ED25519, KeyId.ML_DSA_87],
     staff: { mode: "none" },
   },
   holderPolicy: { mode: "bearer", acceptance: "none" },
