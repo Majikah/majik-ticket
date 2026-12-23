@@ -95,7 +95,13 @@ export interface MajikTicketMetadataRefreshOptions {
 const MAX_METADATA_RESPONSE_BYTES = 65_536;
 const MAX_METADATA_TIMEOUT_MS = 30_000;
 const MAX_METADATA_REDIRECTS = 3;
-const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const REDIRECT_STATUSES: readonly number[] = Object.freeze([301, 302, 303, 307, 308]);
+const FORBIDDEN_METADATA_RESPONSE_KEYS = new Set([
+  "format", "protocolVersion", "ticketId", "authorityId", "issuerId",
+  "profile", "profileData", "validity", "usage", "signingPolicy",
+  "holderPolicy", "extensions", "proofs", "trustState", "eligible",
+  "eligibility", "revoked", "redemption", "verificationStatus",
+]);
 
 class MetadataRefreshFailure extends Error {
   constructor(readonly reason: MetadataRefreshUnchangedReason) {
@@ -232,7 +238,8 @@ export class MajikTicketMetadataRefreshService {
     if (refreshUrlValue === undefined) return unchanged("missing-refresh-url");
     if (typeof refreshUrlValue !== "string") return unchanged("invalid-refresh-url");
     const sourceUrl = parseHttpsUrl(refreshUrlValue);
-    if (!sourceUrl) return unchanged("invalid-refresh-url");
+    if (!sourceUrl || sourceUrl.search.length > 0) return unchanged("invalid-refresh-url");
+
     if (options.signal?.aborted) return unchanged("aborted");
 
     const controller = new AbortController();
@@ -276,15 +283,28 @@ export class MajikTicketMetadataRefreshService {
           this.#fetchOne(new URL(currentUrl.href), requestOptions),
           controller.signal,
         );
+        if (!isPlainRecord(response)) fail("provider-error");
 
-        if (REDIRECT_STATUSES.has(response.status)) {
+        const status = response.status;
+        const contentType = response.contentType;
+        const location = response.location;
+        const responseBody = response.body;
+        if (!Number.isSafeInteger(status) || (status as number) < 100 || (status as number) > 599) {
+          fail("provider-error");
+        }
+
+        if (REDIRECT_STATUSES.includes(status as number)) {
           if (redirectsFollowed >= this.#maxRedirects) fail("redirect-limit");
-          if (typeof response.location !== "string" || response.location.trim().length === 0) {
-            fail("redirect-invalid");
-          }
+          if (
+            typeof location !== "string" ||
+            location.length === 0 ||
+            location.length > 2_048 ||
+            location.trim() !== location ||
+            /[\\u0000-\\u001f\\u007f]/.test(location)
+          ) fail("redirect-invalid");
           let nextUrl: URL;
           try {
-            nextUrl = new URL(response.location, currentUrl);
+            nextUrl = new URL(location, currentUrl);
           } catch {
             fail("redirect-invalid");
           }
@@ -295,17 +315,18 @@ export class MajikTicketMetadataRefreshService {
           continue;
         }
 
-        if (response.status !== 200) fail("http-error");
-        if (!isJsonContentType(response.contentType)) fail("invalid-content-type");
+        if (status !== 200) fail("http-error");
+        if (!isJsonContentType(typeof contentType === "string" ? contentType : undefined)) fail("invalid-content-type");
         if (
-          !(response.body instanceof Uint8Array) ||
-          Object.getPrototypeOf(response.body) !== Uint8Array.prototype
+          !(responseBody instanceof Uint8Array) ||
+          Object.getPrototypeOf(responseBody) !== Uint8Array.prototype
         ) fail("invalid-metadata");
-        if (response.body.byteLength > this.#maxResponseBytes) fail("response-too-large");
+        if (responseBody.byteLength > this.#maxResponseBytes) fail("response-too-large");
+        const boundedBody = Uint8Array.from(responseBody);
 
         let jsonText: string;
         try {
-          jsonText = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(response.body));
+          jsonText = new TextDecoder("utf-8", { fatal: true }).decode(boundedBody);
         } catch {
           fail("invalid-utf8");
         }
@@ -318,6 +339,9 @@ export class MajikTicketMetadataRefreshService {
           fail("invalid-json");
         }
         if (!isPlainRecord(parsed)) fail("invalid-metadata");
+        for (const key of Object.keys(parsed)) {
+          if (FORBIDDEN_METADATA_RESPONSE_KEYS.has(key)) fail("invalid-metadata");
+        }
 
         // The refresh endpoint is an unsigned source hint. A response cannot
         // silently retarget future refreshes to another endpoint.
