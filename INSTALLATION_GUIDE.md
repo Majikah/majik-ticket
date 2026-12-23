@@ -317,7 +317,7 @@ const pending = await sdk.issueInPersonEvent({
   authorityId,
   issuerId,
   validity: {
-    expiresAt: "2027-04-02T23:59:59.999Z",
+    expiresAt: "2027-04-02T15:59:59.999Z",
   },
   usage: { mode: "single" },
   signingPolicy,
@@ -337,8 +337,8 @@ const pending = await sdk.issueInPersonEvent({
   },
   metadata: {
     name: "Majikah Live",
-    startsAt: "2027-04-02T19:00:00.000Z",
-    endsAt: "2027-04-02T22:00:00.000Z",
+    startsAt: "2027-04-02T11:00:00.000Z",
+    endsAt: "2027-04-02T14:00:00.000Z",
     timeZone: "Asia/Manila",
     venue: "Main Hall",
     displayReference: "Seat B-12",
@@ -362,7 +362,7 @@ const pending = await sdk.issueOnlineEvent({
   authorityId,
   issuerId,
   validity: {
-    expiresAt: "2027-05-18T23:59:59.999Z",
+    expiresAt: "2027-05-18T15:59:59.999Z",
   },
   usage: { mode: "single" },
   signingPolicy,
@@ -377,8 +377,8 @@ const pending = await sdk.issueOnlineEvent({
   },
   metadata: {
     name: "Majikah Online Summit",
-    startsAt: "2027-05-18T09:00:00.000Z",
-    endsAt: "2027-05-18T17:00:00.000Z",
+    startsAt: "2027-05-18T01:00:00.000Z",
+    endsAt: "2027-05-18T09:00:00.000Z",
     timeZone: "Asia/Manila",
     venue: "online",
   },
@@ -402,7 +402,7 @@ const pending = await sdk.issueInPersonEvent({
   authorityId,
   issuerId,
   validity: {
-    expiresAt: "2027-06-12T23:59:59.999Z",
+    expiresAt: "2027-06-12T15:59:59.999Z",
   },
   usage: {
     mode: "limited",
@@ -422,8 +422,8 @@ const pending = await sdk.issueInPersonEvent({
   },
   metadata: {
     name: "Three-Day Festival Pass",
-    startsAt: "2027-06-10T08:00:00.000Z",
-    endsAt: "2027-06-12T23:00:00.000Z",
+    startsAt: "2027-06-10T00:00:00.000Z",
+    endsAt: "2027-06-12T15:00:00.000Z",
     timeZone: "Asia/Manila",
     venue: "Festival Grounds",
   },
@@ -510,7 +510,7 @@ const staffSigningPolicy = {
 let pending = await staffSdk.issueInPersonEvent({
   authorityId,
   issuerId,
-  validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
+  validity: { expiresAt: "2027-04-02T15:59:59.999Z" },
   usage: { mode: "single" },
   signingPolicy: staffSigningPolicy,
   profileData: {
@@ -563,7 +563,7 @@ const holderPolicy = {
 let holderPending = await sdk.issueInPersonEvent({
   authorityId,
   issuerId,
-  validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
+  validity: { expiresAt: "2027-04-02T15:59:59.999Z" },
   usage: { mode: "single" },
   signingPolicy,
   holderPolicy,
