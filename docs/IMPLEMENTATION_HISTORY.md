@@ -16,6 +16,8 @@ The historical phase plans were consolidated here to avoid maintaining multiple 
 | 5 — Durable redemption | [PR #25](https://github.com/Majikah/majik-ticket/pull/25) | Durable same-host file ledger, atomic usage accounting, signed receipts, exact-retry idempotency, receipt import/export, integrity validation, and checkpoint-aware restore. |
 | 6 — Authority trust lifecycle | [PR #26](https://github.com/Majikah/majik-ticket/pull/26) | Root-pinned trust bundles, signed manifests and status/context records, roster/key history, scheduled key transitions, issuer delegation, and transport-neutral receipt reconciliation. |
 | 7 — Adversarial security batch 1 | [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28) | Event/organizer isolation, missing scanner context behavior, cross-ticket payload/proof substitution, holder-key mismatch, exact expiry/tampering, and documented bearer-copy limits. |
+| 7 — SDK-backed CLI workflows | [PR #30](https://github.com/Majikah/majik-ticket/pull/30) | Draft validation, single-invocation issuance, explicitly unverified inspection, service-backed verification/redemption, host-provider contract, stable output/exit behavior, redemption-attempt persistence, and package export/runtime smoke tests. |
+| 7 — Explicit metadata refresh | [PR #31](https://github.com/Majikah/majik-ticket/pull/31) | Authority-scoped explicit refresh service, strict metadata-response validation, original-snapshot fallback, and Node-only pinned HTTPS GET transport with DNS/TLS/response-bound controls. |
 
 ## Accepted design decisions
 
@@ -39,7 +41,7 @@ MajikTicket defines generic authority, roster, holder, status, context, and trus
 - Digest-valued fields and public-key fingerprints use Majik Signature's algorithm-tagged `MajikHash` representation; a MajikKey fingerprint is not silently reinterpreted as a MajikHash.
 - Digest scopes use canonical bytes and purpose-specific domain separation. A complete-document digest must not be embedded in the document it hashes.
 
-See [Identity and hashing](IDENTITY_AND_HASHING.md) and the normative [MJKTIX specification](../MJKTIX_SPEC.md).
+See the normative [MJKTIX specification](../MJKTIX_SPEC.md), especially §§5.1, 7.8, and 9.5–9.6, for the accepted identity, fingerprint, and digest rules.
 
 ### Immutable ticket claims and definite expiry
 
