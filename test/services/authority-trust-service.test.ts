@@ -235,7 +235,9 @@ describe("AuthorityTrustService", () => {
       anchor,
       bundle: { ...bundle, contextUpdates: [context, revision2, revision3] },
       signatureVerifier,
-      clock: { now: () => new Date("2026-12-04T12:00:00.000Z") },
+      // Revision 3 is effective, and the fixed clock remains within the
+      // manifest's one-day context freshness window.
+      clock: { now: () => new Date("2026-12-02T03:00:00.000Z") },
     });
 
     expect(revision2.payload.previousDigest?.equals(revision1Digest)).toBe(true);
