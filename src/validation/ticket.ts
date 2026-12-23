@@ -1,5 +1,5 @@
 import { assertTicketDigest } from "../identity/digests.js";
-import { MAJIK_TICKET_ERROR, MajikTicketValidationError } from "../errors/errors.js";
+import { MAJIK_TICKET_ERROR, MajikTicketValidationError, UnsupportedExtensionError } from "../errors/errors.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
@@ -67,6 +67,14 @@ export function validateTicketExtension(
     throw new MajikTicketValidationError(
       `${field}.critical must be a boolean.`,
       `${field}.critical`,
+    );
+  }
+  // The current SDK has no registered application-defined critical-extension handlers.
+  if (extension.critical) {
+    throw new UnsupportedExtensionError(
+      extension.namespace,
+      extension.name,
+      extension.version ?? 1,
     );
   }
   assertJsonValue(
