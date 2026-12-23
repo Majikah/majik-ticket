@@ -26,13 +26,13 @@ Use Node.js **22.12.0 or newer** for the Node.js adapters and CLI.
 After the MajikTicket release is available in the npm registry:
 
 ~~~sh
-npm install majik-ticket @majikah/majik-key
+npm install @majikah/majik-ticket @majikah/majik-key
 ~~~
 
 For the command-line tools:
 
 ~~~sh
-npm install --global majik-ticket
+npm install --global @majikah/majik-ticket
 mjktix --help
 ~~~
 
@@ -115,7 +115,7 @@ MajikTicket does not invent these trust records from a ticket or create an autho
 import {
   AuthorityTrustService,
   MajikSignatureAuthorityRecordVerifier,
-} from "majik-ticket";
+} from "@majikah/majik-ticket";
 
 // Load these values from the authority's signed provisioning process.
 // They are not values to copy from a ticket supplied by an attendee.
@@ -433,7 +433,7 @@ const pass = await sdk.issuer.finalize(pending);
 await ticketStorage.write("three-day-pass.mjktix", await sdk.serialize(pass));
 ~~~
 
-Use your event schedule to calculate the exact UTC expiry and keep the named time zone consistent. If the application needs one admission per date, its eligibility rules must also compare the current event-local date with the signed access dates.
+Use your event schedule to calculate the exact UTC expiry and keep the named time zone consistent. The V1 store enforces the ticket-wide `maxRedemptions` allowance; it does not track a separate use count for each date. If the application needs exactly one admission per date, its own atomic transaction model must enforce per-date uniqueness in addition to checking the signed date allowlist.
 
 ## 9. Issue a ticket that requires multiple staff members
 
@@ -724,7 +724,7 @@ If your admission model enforces single-use or limited-use tickets, record the u
 For a local Node.js deployment, FileRedemptionStore can provide same-host atomic storage:
 
 ~~~ts
-import { FileRedemptionStore } from "majik-ticket/node";
+import { FileRedemptionStore } from "@majikah/majik-ticket/node";
 
 const redemptionStore = new FileRedemptionStore({
   filePath: "./data/event-redemptions.json",

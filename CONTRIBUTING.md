@@ -12,13 +12,13 @@ Thank you for helping improve MajikTicket.
 
 ## Local development
 
-Use Node.js 22.12.0 or newer.
+Use Node.js 22.12.0 or newer. The published package is `@majikah/majik-ticket`; preserve the scoped import paths and the unscoped CLI command names.
 
 ~~~sh
 npm ci
 npm run typecheck
 npm test
-npm run build
+npm run test:integration
 npm run test:package
 ~~~
 

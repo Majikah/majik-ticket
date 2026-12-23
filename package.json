@@ -38,8 +38,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "docs": "typedoc",
-    "prepublishOnly": "npm run typecheck && npm test && npm run test:package",
-    "test:package": "npm run build && node scripts/verify-package-exports.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run test:integration && npm run test:package",
+    "test:package": "npm run build && node scripts/verify-package-exports.mjs && npm pack --dry-run --json",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
