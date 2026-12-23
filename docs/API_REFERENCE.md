@@ -171,14 +171,14 @@ The store request binds `authorityId`, `ticketId`, canonical `ticketDigest`, sta
 
 For custom profile types, construct the redeemer with the same `TicketProfileRegistry` used by the verifier. The Node.js package entry provides the durable `FileRedemptionStore`; the root package provides the Majik Key-backed receipt signer. Other runtimes may provide their own transactional `RedemptionStore`. All guarantees are limited to the configured store's documented coordination boundary.
 
-## Event-entry profile versions
+## Event-entry entitlements
 
 The built-in `event-entry` profile uses descriptor version `1`. It accepts the original basic event claims and can also carry a complete signed admission entitlement: attendance mode, an explicit date/session access allowlist, party size, optional seat assignments, and item inclusions. The entitlement fields are treated as one group: when any are supplied, attendance mode, access, and party size are all required.
 
 ```ts
 import type { EventTicketEntitlementProfileData } from "majik-ticket";
 
-const profileData: EventTicketProfileDataV2 = {
+const profileData: EventTicketEntitlementProfileData = {
   eventId,
   scheduleRevisionAtIssue: 4,
   attendanceMode: "hybrid",
