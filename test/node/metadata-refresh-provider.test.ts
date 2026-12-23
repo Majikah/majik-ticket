@@ -123,6 +123,8 @@ describe("NodeMetadataRefreshProvider", () => {
     const provider = new NodeMetadataRefreshProvider();
 
     expect(Object.isFrozen(provider)).toBe(true);
+    expect(Object.isFrozen(NodeMetadataRefreshProvider.prototype)).toBe(true);
+    expect(Object.isFrozen(NodeMetadataRefreshProvider)).toBe(true);
 
     const response = await provider.fetchOne(
       new URL("https://metadata.example.test/events/one"),
@@ -291,5 +293,16 @@ describe("NodeMetadataRefreshProvider", () => {
     expect(mocks.dnsLookup).toHaveBeenCalledTimes(1);
     expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
     expect((mocks.httpsRequest.mock.calls[0]![1] as RequestOptions).method).toBe("GET");
+    await expect(provider.fetchOne(
+      new URL("https://metadata.example.test/events/one"),
+      {
+        method: "POST",
+        redirect: "manual",
+        timeoutMs: 5_000,
+        maxResponseBytes: 65_536,
+        signal: new AbortController().signal,
+      } as unknown as Parameters<NodeMetadataRefreshProvider["fetchOne"]>[1],
+    )).rejects.toThrow(/GET-only|manual redirects/);
+    expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
   });
 });
