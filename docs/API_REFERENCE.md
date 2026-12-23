@@ -1,6 +1,6 @@
 # MajikTicket API Reference — V1 Issuance, Verification, Redemption, and Phase 6 Authority Trust
 
-**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 Batch 1 security regression coverage was merged in PRs #27–#28. The package does not include a production cloud/LAN transport or protected key-backup service. The initial Phase 7 CLI batch now implements draft validation, one-invocation issuance, unverified inspection, verification, and verify-then-redeem through the shared SDK facade. Deployment-owned provider configuration, persistent multi-step issuance, ledger/trust command workflows, and metadata refresh remain open.
+**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 security regression coverage was merged in PRs #27–#28, and the initial SDK-backed CLI workflows were merged in PR #30. The public API also exports MajikTicketMetadataRefreshService for explicit display-metadata refresh. A production-grade DNS/IP-pinned network provider, deployment-owned host configuration, persistent multi-step issuance, and ledger/trust CLI workflows remain open.
 
 ## Public entry point
 
@@ -101,6 +101,41 @@ The public entry point exports:
 - `RedemptionSyncService`: conflict-aware receipt synchronization over an application-provided `RedemptionSyncTransport`. The transport must authenticate peers, protect the channel, authorize requested authorities, and implement bounded paging.
 
 Issuer proofs require the authority-signed `ticket.issue` delegation in the exact manifest/roster revision pinned by the ticket and evaluate that grant at the signed `issuedAt`. Root-key compromise requires out-of-band re-provisioning; a new manifest signed by the compromised key is not a recovery mechanism.
+
+## Explicit metadata refresh
+
+The metadataRefreshUrl field is an unsigned display-metadata hint. It is not trusted because it appears in a presented ticket. The SDK exports MajikTicketMetadataRefreshService for an explicit caller-invoked refresh. It is not called during parsing, serialization, verification, or redemption.
+
+The service uses the authenticated origin resolver from AuthorityTrustService and a host-supplied single-hop transport:
+
+```ts
+import { AuthorityTrustService, MajikTicketMetadataRefreshService } from "majik-ticket";
+
+// authorityTrustService must use an independently provisioned root trust anchor.
+const refreshService = new MajikTicketMetadataRefreshService({
+  trustResolver: authorityTrustService,
+  provider: metadataRefreshProvider,
+  timeoutMs: 5_000,
+  maxResponseBytes: 65_536,
+  maxRedirects: 3,
+});
+
+const result = await refreshService.refresh(ticket);
+if (result.status === "updated") {
+  ticket = result.document; // new immutable display snapshot
+} else {
+  // Original document instance and cached metadata remain unchanged.
+  console.info("Metadata refresh skipped:", result.reason);
+}
+```
+
+MetadataRefreshProvider.fetchOne() receives a URL and options containing redirect: manual, timeoutMs, maxResponseBytes, and an AbortSignal. It returns the status, content type, optional redirect location, and a plain Uint8Array body. Convert a Node Buffer to a plain Uint8Array before returning it.
+
+The provider is part of the trusted computing base. It must resolve all DNS answers immediately before connecting; reject loopback, private, link-local, multicast, and reserved destinations; pin the outbound connection to a validated public address; verify the connected peer; preserve TLS hostname validation; avoid untrusted proxy routing; enforce timeout and response-byte limits while streaming; and return redirects without automatically following them. The service rechecks every redirect through the authenticated origin resolver, but it cannot compensate for a transport that connects to an unchecked IP or buffers an unbounded response before returning it. This package batch does not ship a production network transport.
+
+The service requires HTTPS, rejects credentials and URL fragments, checks each hop origin independently, accepts only successful JSON responses, parses strict JSON including duplicate-key rejection, and validates replacement metadata through MajikTicketDocument.withMetadata(). The original metadataRefreshUrl is preserved and cannot be silently replaced by the response. On untrusted origins, invalid redirects, loops, timeout, cancellation, invalid content type/UTF-8/JSON/schema, provider failure, or response-limit failure, it returns status unchanged with the exact original document instance.
+
+A successful refresh returns status updated with the new immutable profile-projected document, source URL, resolved URL, and redirect count. The document retains the same ticket ID, signed claims, validity, usage policy, signer policy, proofs, and authority context; only unsigned display metadata changes. Refresh metadata must never decide validity, expiry, signer authorization, revocation, eligibility, or redemption.
 
 ## Stateful redemption
 
