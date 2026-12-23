@@ -123,7 +123,7 @@ describe("MJKTIX V1 JSON normalization", () => {
     });
   });
 
-  it("round-trips extension schema versions through the MJKTIX JSON inspection API", () => {
+  it("round-trips non-critical extension schema versions through the MJKTIX JSON inspection API", () => {
     const sdk = new MajikTicket();
     const input = makeJson();
     input.payload.extensions = [
@@ -138,7 +138,7 @@ describe("MJKTIX V1 JSON normalization", () => {
         namespace: "example.org",
         name: "next-v2",
         version: 2,
-        critical: true,
+        critical: false,
         value: { enabled: false },
       },
     ];
@@ -168,6 +168,42 @@ describe("MJKTIX V1 JSON normalization", () => {
     }];
 
     expect(() => sdk.parseJSON(input)).toThrow(
+      expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_JSON }),
+    );
+  });
+
+  it("rejects unknown critical extensions before JSON normalization can downgrade them", () => {
+    const sdk = new MajikTicket();
+    const input = makeJson();
+    input.payload.extensions = [{
+      namespace: "vendor.example",
+      name: "gate-policy",
+      critical: true,
+      value: { requiresScan: true },
+    }];
+
+    expect(() => sdk.parseJSON(input)).toThrow(
+      expect.objectContaining({ code: MAJIK_TICKET_ERROR.UNSUPPORTED_EXTENSION }),
+    );
+
+    input.payload.extensions = [{
+      namespace: "vendor.example",
+      name: "gate-policy",
+      critical: false,
+      value: { requiresScan: true },
+    }];
+    expect(sdk.parseJSON(input).extensions[0]?.critical).toBe(false);
+  });
+
+  it("rejects reusable-secret property names before interpreting a JSON ticket", () => {
+    const sdk = new MajikTicket();
+    const input = makeJson();
+    input.metadata = { poster: { apiKey: "test-only-placeholder" } };
+
+    expect(() => sdk.parseJSON(input)).toThrow(
+      expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_JSON }),
+    );
+    expect(() => sdk.parseJSONText(JSON.stringify(input))).toThrow(
       expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_JSON }),
     );
   });
