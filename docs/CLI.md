@@ -32,7 +32,7 @@ mjktix draft validate ./ticket-draft.json
 mjktix draft inspect ./ticket-draft.json
 ```
 
-Validation calls `MajikTicket.createDraft()` and validates the common draft/profile contract. Draft inspection only displays the supplied unsigned JSON; it does not issue a ticket or establish authority trust.
+Validation calls `MajikTicket.createDraft()` and validates the common draft/profile contract. Draft inspection validates and displays the normalized unsigned draft; it does not issue a ticket or establish authority trust.
 
 ### Issue
 
