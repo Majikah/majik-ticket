@@ -305,7 +305,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
 
               const contentLengthHeader = incoming.headers["content-length"];
               if (contentLengthHeader !== undefined) {
-                if (!/^\\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > maxResponseBytes) {
+                if (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > maxResponseBytes) {
                   incoming.destroy();
                   finish(new Error("Metadata response exceeds the configured response-size limit."));
                   return;
