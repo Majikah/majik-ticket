@@ -30,6 +30,7 @@ import type { LedgerState } from "./file-redemption-ledger.js";
 import {
   MAX_LEDGER_BYTES,
   appendRecord,
+  assertImportedRequestTimeWindow,
   assertNewRequestTimeWindow,
   assertReceiptMatchesRequest,
   assertTicketLedgerConsistency,
