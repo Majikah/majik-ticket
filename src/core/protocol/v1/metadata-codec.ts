@@ -162,7 +162,8 @@ function encodeImageCbor(value: unknown, field: string): DeterministicCborValue 
 }
 
 function encodeVenueCbor(value: unknown, field: string, cbor = false): DeterministicCborValue {
-  if (!isPlainRecord(value)) invalid(field, field + " must be a plain venue object.", cbor);
+  if (value === "online") return value;
+  if (!isPlainRecord(value)) invalid(field, field + " must be a plain address object or the literal \"online\".", cbor);
   const output = new Map<string, DeterministicCborValue>();
   for (const [key, child] of Object.entries(value)) {
     if (child === undefined) continue;
@@ -245,6 +246,7 @@ function decodeImageCbor(value: unknown, field: string): unknown {
 }
 
 function decodeVenueCbor(value: unknown, field: string): unknown {
+  if (value === "online") return value;
   const entries = asStringMap(value, field, true);
   const output: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
   for (const [key, child] of entries) {

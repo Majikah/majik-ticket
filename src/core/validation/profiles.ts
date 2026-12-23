@@ -5,6 +5,7 @@ import type {
   BoardingPassProfileData,
   ClaimTicketProfileData,
   EventTicketProfileData,
+  EventTicketProfileDataV2,
   QueueTicketProfileData,
   ReservationTicketProfileData,
 } from "../domain/profiles.js";
@@ -48,6 +49,221 @@ export function validateEventTicketProfileData(value: unknown): asserts value is
   for (const key of ["admissionClass", "section", "seat", "gateId"] as const) {
     if (data[key] !== undefined) assertNonEmptyString(data[key], `profileData.${key}`, 256);
   }
+}
+
+const MAX_EVENT_ACCESS_DATES = 3_660;
+const MAX_EVENT_SESSION_IDS = 4_096;
+const MAX_EVENT_PARTY_SIZE = 10_000;
+const MAX_EVENT_SEAT_ASSIGNMENTS = 10_000;
+const MAX_EVENT_INCLUSIONS = 128;
+const MAX_EVENT_INCLUSION_QUANTITY = 1_000_000;
+
+function invalidProfile(field: string, message: string): never {
+  throw new MajikTicketValidationError(message, field, MAJIK_TICKET_ERROR.INVALID_PROFILE_DATA);
+}
+
+function compareUtf8(left: string, right: string): number {
+  const encoder = new TextEncoder();
+  const a = encoder.encode(left);
+  const b = encoder.encode(right);
+  const length = Math.min(a.length, b.length);
+  for (let index = 0; index < length; index += 1) {
+    if (a[index] !== b[index]) return a[index]! - b[index]!;
+  }
+  return a.length - b.length;
+}
+
+function validateStringList(
+  value: unknown,
+  field: string,
+  maximum: number,
+  maximumLength: number,
+  requireSorted: boolean,
+): readonly string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > maximum) {
+    invalidProfile(field, `${field} must contain between 1 and ${maximum} values.`);
+  }
+  const seen = new Set<string>();
+  let previous: string | undefined;
+  for (const [index, item] of value.entries()) {
+    assertNonEmptyString(item, `${field}[${index}]`, maximumLength);
+    if (seen.has(item)) invalidProfile(field, `${field} values must be unique.`);
+    if (requireSorted && previous !== undefined && compareUtf8(previous, item) >= 0) {
+      invalidProfile(field, `${field} values must be sorted in ascending UTF-8 order.`);
+    }
+    seen.add(item);
+    previous = item;
+  }
+  return value as readonly string[];
+}
+
+function validateEventCalendarDate(value: unknown, field: string): asserts value is string {
+  assertNonEmptyString(value, field, 10);
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) invalidProfile(field, `${field} must use YYYY-MM-DD calendar-date form.`);
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  if (year < 1 || month < 1 || month > 12 || day < 1) {
+    invalidProfile(field, `${field} is not a valid Gregorian calendar date.`);
+  }
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const monthLengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+  if (day > monthLengths[month - 1]!) {
+    invalidProfile(field, `${field} is not a valid Gregorian calendar date.`);
+  }
+}
+
+function validateEventDateList(value: unknown, field: string): readonly string[] {
+  const dates = validateStringList(value, field, MAX_EVENT_ACCESS_DATES, 10, true);
+  dates.forEach((date, index) => validateEventCalendarDate(date, `${field}[${index}]`));
+  return dates;
+}
+
+function validateEventTimeZone(value: unknown, field: string): asserts value is string {
+  assertNonEmptyString(value, field, 128);
+  try {
+    const resolved = new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions().timeZone;
+    if (!resolved) invalidProfile(field, `${field} must be a valid IANA time-zone identifier.`);
+  } catch {
+    invalidProfile(field, `${field} must be a valid IANA time-zone identifier.`);
+  }
+}
+
+function validateEventAccess(value: unknown, field: string): { mode: "dates"; dates: readonly string[] } | { mode: "sessions"; sessionIds: readonly string[] } {
+  const access = record(value, field);
+  if (access.mode === "dates") {
+    assertExactKeys(access, ["mode", "timeZone", "dates"], field);
+    validateEventTimeZone(access.timeZone, field + ".timeZone");
+    return { mode: "dates", dates: validateEventDateList(access.dates, field + ".dates") };
+  }
+  if (access.mode === "sessions") {
+    assertExactKeys(access, ["mode", "sessionIds"], field);
+    return {
+      mode: "sessions",
+      sessionIds: validateStringList(access.sessionIds, field + ".sessionIds", MAX_EVENT_SESSION_IDS, 256, true),
+    };
+  }
+  invalidProfile(field + ".mode", `${field}.mode must be dates or sessions.`);
+}
+
+function validateEventInclusionSource(value: unknown, field: string): void {
+  const source = record(value, field);
+  if (source.mode === "included") {
+    assertExactKeys(source, ["mode"], field);
+    return;
+  }
+  if (source.mode === "giveaway") {
+    assertExactKeys(source, ["mode", "campaignRef"], field);
+    if (source.campaignRef !== undefined) assertNonEmptyString(source.campaignRef, field + ".campaignRef", 512);
+    return;
+  }
+  if (source.mode === "paid-addon") {
+    assertExactKeys(source, ["mode", "purchaseRef"], field);
+    assertNonEmptyString(source.purchaseRef, field + ".purchaseRef", 512);
+    return;
+  }
+  invalidProfile(field + ".mode", `${field}.mode must be included, giveaway, or paid-addon.`);
+}
+
+function validateEventInclusionRedemption(
+  value: unknown,
+  field: string,
+  access: { mode: "dates"; dates: readonly string[] } | { mode: "sessions"; sessionIds: readonly string[] },
+): void {
+  const redemption = record(value, field);
+  if (redemption.mode === "once") {
+    assertExactKeys(redemption, ["mode"], field);
+    return;
+  }
+  if (redemption.mode === "per-date") {
+    assertExactKeys(redemption, ["mode", "dates"], field);
+    if (access.mode !== "dates") {
+      invalidProfile(field, "per-date inclusion redemption requires date-based event access.");
+    }
+    const dates = validateEventDateList(redemption.dates, field + ".dates");
+    const allowed = new Set(access.dates);
+    if (dates.some((date) => !allowed.has(date))) {
+      invalidProfile(field + ".dates", "Inclusion dates must be a subset of the signed event access dates.");
+    }
+    return;
+  }
+  if (redemption.mode === "per-session") {
+    assertExactKeys(redemption, ["mode", "sessionIds"], field);
+    if (access.mode !== "sessions") {
+      invalidProfile(field, "per-session inclusion redemption requires session-based event access.");
+    }
+    const sessionIds = validateStringList(redemption.sessionIds, field + ".sessionIds", MAX_EVENT_SESSION_IDS, 256, true);
+    const allowed = new Set(access.sessionIds);
+    if (sessionIds.some((sessionId) => !allowed.has(sessionId))) {
+      invalidProfile(field + ".sessionIds", "Inclusion sessions must be a subset of the signed event access sessions.");
+    }
+    return;
+  }
+  invalidProfile(field + ".mode", `${field}.mode must be once, per-date, or per-session.`);
+}
+
+function validateEventInclusions(
+  value: unknown,
+  field: string,
+  access: { mode: "dates"; dates: readonly string[] } | { mode: "sessions"; sessionIds: readonly string[] },
+): void {
+  if (!Array.isArray(value) || value.length > MAX_EVENT_INCLUSIONS) {
+    invalidProfile(field, `${field} must contain at most ${MAX_EVENT_INCLUSIONS} inclusions.`);
+  }
+  const ids = new Set<string>();
+  for (const [index, item] of value.entries()) {
+    const inclusionField = `${field}[${index}]`;
+    const inclusion = record(item, inclusionField);
+    assertExactKeys(inclusion, ["inclusionId", "itemRef", "quantity", "source", "redemption"], inclusionField);
+    assertNonEmptyString(inclusion.inclusionId, inclusionField + ".inclusionId", 128);
+    if (ids.has(inclusion.inclusionId)) invalidProfile(inclusionField + ".inclusionId", "Inclusion IDs must be unique within a ticket.");
+    ids.add(inclusion.inclusionId);
+    assertNonEmptyString(inclusion.itemRef, inclusionField + ".itemRef", 512);
+    assertPositiveInteger(inclusion.quantity, inclusionField + ".quantity");
+    if (inclusion.quantity > MAX_EVENT_INCLUSION_QUANTITY) {
+      invalidProfile(inclusionField + ".quantity", `Inclusion quantity must not exceed ${MAX_EVENT_INCLUSION_QUANTITY}.`);
+    }
+    validateEventInclusionSource(inclusion.source, inclusionField + ".source");
+    validateEventInclusionRedemption(inclusion.redemption, inclusionField + ".redemption", access);
+  }
+}
+
+/** Validate signed event-entry@2 admission and inclusion claims. */
+export function validateEventTicketProfileDataV2(value: unknown): asserts value is EventTicketProfileDataV2 {
+  const data = record(value, "profileData");
+  assertExactKeys(
+    data,
+    ["eventId", "scheduleRevisionAtIssue", "admissionClass", "section", "gateId", "attendanceMode", "access", "partySize", "seatAssignments", "inclusions"],
+    "profileData",
+  );
+  parseEventId(data.eventId);
+  assertPositiveInteger(data.scheduleRevisionAtIssue, "profileData.scheduleRevisionAtIssue");
+  for (const key of ["admissionClass", "section", "gateId"] as const) {
+    if (data[key] !== undefined) assertNonEmptyString(data[key], `profileData.${key}`, 256);
+  }
+  if (data.attendanceMode !== "in-person" && data.attendanceMode !== "online" && data.attendanceMode !== "hybrid") {
+    invalidProfile("profileData.attendanceMode", "attendanceMode must be in-person, online, or hybrid.");
+  }
+  const access = validateEventAccess(data.access, "profileData.access");
+  assertPositiveInteger(data.partySize, "profileData.partySize");
+  if (data.partySize > MAX_EVENT_PARTY_SIZE) {
+    invalidProfile("profileData.partySize", `partySize must not exceed ${MAX_EVENT_PARTY_SIZE}.`);
+  }
+  if (data.seatAssignments !== undefined) {
+    if (!Array.isArray(data.seatAssignments) ||
+        data.seatAssignments.length !== data.partySize ||
+        data.seatAssignments.length > MAX_EVENT_SEAT_ASSIGNMENTS) {
+      invalidProfile("profileData.seatAssignments", "seatAssignments must contain exactly partySize unique seat references.");
+    }
+    const seats = new Set<string>();
+    for (const [index, seat] of data.seatAssignments.entries()) {
+      assertNonEmptyString(seat, `profileData.seatAssignments[${index}]`, 128);
+      if (seats.has(seat)) invalidProfile("profileData.seatAssignments", "Seat assignments must be unique.");
+      seats.add(seat);
+    }
+  }
+  if (data.inclusions !== undefined) validateEventInclusions(data.inclusions, "profileData.inclusions", access);
 }
 
 /** Validate queue entitlement claims. */

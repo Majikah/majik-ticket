@@ -172,7 +172,8 @@ function assertCoordinate(value: unknown, field: string, min: number, max: numbe
 }
 
 function validateVenue(value: unknown, field: string): void {
-  if (!isPlainRecord(value)) invalid(field, field + " must be a plain object.");
+  if (value === "online") return;
+  if (!isPlainRecord(value)) invalid(field, field + " must be a plain address object or the literal \"online\".");
   const allowed = new Set([
     "name", "street", "area", "city", "state", "postalCode", "country",
     "countryCode", "latitude", "longitude",
