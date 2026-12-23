@@ -182,7 +182,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Execution plan:** [Phase 7 plan](docs/PHASE_7_PLAN.md)
 
-**Status:** In progress — Batch 1 adds multi-organizer event isolation, event-scoped eligibility, cross-ticket payload/proof substitution, expiry tampering, holder/device binding, and explicit bearer-copy limitation tests in PR #27.
+**Status:** In progress — Batch 1 adds multi-organizer event isolation, event-scoped eligibility, cross-ticket payload/proof substitution, expiry tampering, holder/device binding, and explicit bearer-copy limitation tests in PR #28.
 
 **Goal:** operationalize the shared API through Commander and validate the system against realistic misuse.
 

@@ -1,6 +1,6 @@
 # Phase 7 — CLI, Integrations, and Adversarial Hardening
 
-**Status:** In progress. Batch 1 introduces focused event-owner, event-ID, payload-substitution, expiry, and holder-presentation E2E coverage in PR #27. Maintainer typecheck, test, and build validation remains outstanding for this batch.
+**Status:** In progress. Batch 1 introduces focused event-owner, event-ID, payload-substitution, expiry, and holder-presentation E2E coverage in PR #28. Maintainer typecheck, test, and build validation remains outstanding for this batch.
 
 ## 1. Goal
 
