@@ -1,8 +1,12 @@
-import { readFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { createServer as createHttpsServer, type Server as HttpsServer } from "node:https";
 import type { TLSSocket } from "node:tls";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isPublicMetadataAddress } from "../../src/adapters/node-metadata-refresh-provider.js";
 import {
   createNodeMetadataRefreshProviderForTesting,
@@ -14,7 +18,9 @@ type LookupAll = (hostname: string) => Promise<readonly DnsAnswer[]>;
 
 const hostname = "metadata-refresh.test";
 const endpoint = new URL("https://metadata-refresh.test/events/one");
-const fixtureDirectory = new URL("../fixtures/tls/", import.meta.url);
+const execFileAsync = promisify(execFile);
+let tlsDirectory: string;
+let opensslExecutable: string;
 
 let trustedCa: Buffer;
 let trustedServerCertificate: Buffer;
@@ -110,20 +116,97 @@ function httpsServer(
 }
 
 beforeAll(async () => {
-  [
-    trustedCa,
-    trustedServerCertificate,
-    trustedServerKey,
-    untrustedServerCertificate,
-    untrustedServerKey,
-  ] = await Promise.all([
-    readFile(new URL("metadata-test-ca.pem", fixtureDirectory)),
-    readFile(new URL("metadata-test-server-cert.pem", fixtureDirectory)),
-    readFile(new URL("metadata-test-server-key.pem", fixtureDirectory)),
-    readFile(new URL("metadata-untrusted-server-cert.pem", fixtureDirectory)),
-    readFile(new URL("metadata-untrusted-server-key.pem", fixtureDirectory)),
-  ]);
+  const windowsCandidates = process.platform === "win32"
+    ? [
+        join(process.env.ProgramFiles ?? "C:\\Program Files", "Git", "usr", "bin", "openssl.exe"),
+        join(process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)", "Git", "usr", "bin", "openssl.exe"),
+      ]
+    : [];
+  const candidates = [process.env.OPENSSL_BIN, ...windowsCandidates, "openssl"]
+    .filter((candidate): candidate is string => Boolean(candidate));
+  for (const candidate of candidates) {
+    try {
+      await execFileAsync(candidate, ["version"], { windowsHide: true });
+      opensslExecutable = candidate;
+      break;
+    } catch {
+      // Try the next conventional OpenSSL location.
+    }
+  }
+  if (!opensslExecutable) {
+    throw new Error(
+      "The live HTTPS integration suite requires OpenSSL 1.1.1+; set OPENSSL_BIN or add openssl to PATH.",
+    );
+  }
+
+  tlsDirectory = await mkdtemp(join(tmpdir(), "majik-ticket-live-https-"));
+  const trusted = await generateLocalCertificateAuthority("trusted");
+  const untrusted = await generateLocalCertificateAuthority("untrusted");
+  trustedCa = trusted.ca;
+  trustedServerCertificate = trusted.certificate;
+  trustedServerKey = trusted.key;
+  untrustedServerCertificate = untrusted.certificate;
+  untrustedServerKey = untrusted.key;
+}, 60_000);
+
+afterAll(async () => {
+  if (tlsDirectory) await rm(tlsDirectory, { recursive: true, force: true });
 });
+
+async function generateLocalCertificateAuthority(name: string): Promise<{
+  readonly ca: Buffer;
+  readonly certificate: Buffer;
+  readonly key: Buffer;
+}> {
+  const path = (suffix: string): string => join(tlsDirectory, name + "-" + suffix);
+  const caKey = path("ca-key.pem");
+  const caCertificate = path("ca.pem");
+  const serverKey = path("server-key.pem");
+  const request = path("server.csr");
+  const serverCertificate = path("server.pem");
+  const extensions = path("server.ext");
+
+  await writeFile(
+    extensions,
+    [
+      "basicConstraints=critical,CA:FALSE",
+      "keyUsage=critical,digitalSignature,keyEncipherment",
+      "extendedKeyUsage=serverAuth",
+      "subjectAltName=DNS:metadata-refresh.test",
+      "",
+    ].join("\\n"),
+    "utf8",
+  );
+
+  const runOpenSsl = async (args: string[]): Promise<void> => {
+    await execFileAsync(opensslExecutable, args, { windowsHide: true });
+  };
+
+  await runOpenSsl([
+    "req", "-x509", "-newkey", "rsa:2048", "-nodes",
+    "-keyout", caKey, "-out", caCertificate, "-days", "2",
+    "-subj", "/CN=MajikTicket " + name + " Integration CA",
+    "-addext", "basicConstraints=critical,CA:TRUE",
+    "-addext", "keyUsage=critical,keyCertSign,cRLSign",
+  ]);
+  await runOpenSsl([
+    "req", "-newkey", "rsa:2048", "-nodes",
+    "-keyout", serverKey, "-out", request,
+    "-subj", "/CN=metadata-refresh.test",
+  ]);
+  await runOpenSsl([
+    "x509", "-req", "-in", request,
+    "-CA", caCertificate, "-CAkey", caKey, "-CAcreateserial",
+    "-out", serverCertificate, "-days", "2", "-sha256",
+    "-extfile", extensions,
+  ]);
+
+  return {
+    ca: await readFile(caCertificate),
+    certificate: await readFile(serverCertificate),
+    key: await readFile(serverKey),
+  };
+}
 
 describe("NodeMetadataRefreshProvider live HTTPS transport", () => {
   it("pins the first DNS answer and completes a trusted TLS request with the original SNI", async () => {
