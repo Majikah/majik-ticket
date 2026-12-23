@@ -1,6 +1,6 @@
-# MajikTicket API Reference — V1 Issuance and Phase 4 Verification
+# MajikTicket API Reference — V1 Issuance, Verification, Redemption, and Phase 6 Authority Trust
 
-**Status:** The V1 document / issuance surface and Phase 4 consumer-side verifier are implemented; Phase 4 was merged in PR #22. The verifier is offline-capable when its injected trust, roster, status, context, and eligibility adapters use locally provisioned data. This reference does not claim a concrete authority root-trust store, manifest-signature lifecycle, durable redemption database, or operational CLI handlers.
+**Status:** V1 issuance, consumer-side verification, and durable local redemption are implemented (PRs #22 and #25). Phase 6 adds signed authority-record codecs, root-pinned manifest-chain validation, issuer delegation, status/context chains, and transport-neutral receipt synchronization. The package still does not ship a cloud/LAN transport or a production key-backup service; the CLI remains a later phase.
 
 ## Public entry point
 
@@ -86,6 +86,19 @@ The core verifier performs no fetch, HTTP, synchronization, or database operatio
 - `indeterminate`: current trust, status, authority context, holder identity, or profile eligibility cannot be established from available local evidence.
 
 Every failure is non-eligible. A verifier must not convert `indeterminate` into a pass. The redeemer remains a separate operation that consumes a valid result and delegates atomic usage accounting to a `RedemptionStore`.
+
+## Authority trust lifecycle and synchronization (Phase 6)
+
+The public entry point exports:
+
+- `AuthorityTrustService`: implements the trust, signer-roster, ticket-status, and authority-context resolver contracts using an independently provisioned `AuthorityTrustAnchor`, a portable `AuthorityTrustBundle`, a Majik Signature public verifier, an injected clock, and an optional external manifest checkpoint.
+- `MajikKeyAuthorityRecordCrypto`: signs authority manifests, key transitions, status snapshots, and context updates using a configured Majik Key handle. `createTicketAuthorityIdentity()` derives the public X25519 authority identity; it does not export private material.
+- `MajikSignatureAuthorityRecordVerifier`: verifies those records using public signer descriptors only; scanners do not need the authority private key.
+- `signAuthorityManifest()`, `createAuthorityKeyTransition()`, `signTicketStatusUpdate()`, and `signAuthorityContextUpdate()`: helpers for creating purpose-separated signed records.
+- `serializeAuthorityTrustBundle()` / `parseAuthorityTrustBundle()`: deterministic-CBOR portable trust-bundle encoding. The root trust anchor and monotonic checkpoint are provisioned separately.
+- `RedemptionSyncService`: conflict-aware receipt synchronization over an application-provided `RedemptionSyncTransport`. The transport must authenticate peers, protect the channel, authorize requested authorities, and implement bounded paging.
+
+Issuer proofs require the authority-signed `ticket.issue` delegation in the exact manifest/roster revision pinned by the ticket and evaluate that grant at the signed `issuedAt`. Root-key compromise requires out-of-band re-provisioning; a new manifest signed by the compromised key is not a recovery mechanism.
 
 ## Stateful redemption
 

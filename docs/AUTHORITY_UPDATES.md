@@ -1,6 +1,6 @@
 # Authority Updates and Ticket Amendments
 
-**Status:** Phase 0-approved architectural direction. The document records the boundary between authority-context changes, immutable ticket documents, and future ticket-scoped amendments. Wire schemas, chain validation details, and API signatures remain phase-gated.
+**Status:** Phase 0-approved direction with Phase 6 V1 record formats and validation implemented in the consolidated Phase 6 branch. The document records the boundary between authority-context changes, immutable ticket documents, and future ticket-scoped amendments.
 
 ## 1. Design decision
 
@@ -80,6 +80,21 @@ An event-entry ticket should identify the stable `eventId` and `scheduleRevision
 A disconnected scanner cannot know about a reschedule it has not received. Offline deployments must provision updated event context before gates open and show staleness rather than silently assuming the cached date is current.
 
 A reschedule of the same event is appropriate when the underlying event, entitlement, organizer authority, and ticket promise remain the same. A genuinely different event or independent occurrence should receive a new event identity and, where necessary, replacement tickets.
+
+## Phase 6 implementation notes
+
+The Phase 6 V1 authority record layer uses deterministic CBOR and purpose-separated Majik Signature V2 records:
+
+- An authority manifest carries its revision and predecessor digest, active authority signer and X25519 identity, signed roster snapshot, issuer delegations, exact allowed metadata origins, freshness policy, and requested retention periods.
+- The first manifest is trusted only through an independently provisioned root signer / authority identity. The bundle cannot bootstrap its own root.
+- Later manifests require contiguous revisions, predecessor-digest continuity, signatures by the authority key active at issue time, and an external checkpoint where rollback detection is required.
+- A key transition is scheduled with an `effectiveAt` value and proof of possession from the replacement authority key. The next manifest must use the new key after that effective time.
+- Issuer-role proofs are checked against the authority-signed `ticket.issue` delegation in the exact roster/manifest revision pinned by the ticket, evaluated at the ticket's signed issuance time.
+- Status snapshots are cumulative and revocations are terminal/immutable. Authority-context updates are separately signed, revision-linked, profile-scoped records; cancellation is explicit context state and is not conflated with ticket revocation.
+- The trust service exposes exact HTTPS origin authorization, but does not perform network fetches. A future refresh adapter must independently enforce redirect, DNS/IP, private-network, timeout, content-type, and response-size restrictions.
+- Receipt reconciliation collapses exact duplicates and reports identity, ordinal, digest, usage, validity, and history-gap conflicts. The sync service depends on an injected authenticated transport; MajikTicket does not ship a cloud endpoint or LAN protocol.
+
+Key generation and backup are handled by Majik Key or a host-provided protected key manager. Private keys, seeds, mnemonics, and recovery phrases are never serialized into authority records. A compromised root key cannot authorize its own recovery: operators must re-provision a replacement trust anchor and checkpoint out of band. Existing offline scanners remain exposed until they receive the new trust state.
 
 ## 4. The expiry boundary
 

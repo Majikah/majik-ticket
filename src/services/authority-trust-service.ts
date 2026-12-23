@@ -12,7 +12,7 @@ import type {
 } from "../ports/authority-manifest.js";
 import type { AuthorityRecordSignatureVerifier } from "../ports/authority-record-crypto.js";
 import type { TicketStatusResolver, TicketStatusResolution } from "../ports/ticket-status.js";
-import type { AuthorityTrustResolution, SignerTrustResolution, TrustResolver, AuthorityTrustReference, TicketTrustReference } from "../ports/trust.js";
+import type { AuthorityTrustResolution, SignerTrustResolution, TrustResolver, AuthorityTrustReference, TicketTrustReference, SignerAuthorizationReference } from "../ports/trust.js";
 import type {
   AuthorityIssuerAuthorization,
   AuthorityManifestCheckpoint,
@@ -42,6 +42,7 @@ import {
   validateTicketStatusUpdatePayload,
 } from "../protocol/v1/authority-records.js";
 import type { AuthorityContextFreshness } from "../domain/results.js";
+import { TICKET_ISSUANCE_SCOPE } from "../domain/authority-records.js";
 
 export type AuthorityTrustBundleVerificationResult =
   | {
@@ -142,7 +143,12 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
   }
 
   /** Resolve a signer only from the exact roster revision pinned by the ticket. */
-  async resolveSigner(authorityId: import("../identity/ids.js").AuthorityId, signerId: import("../identity/ids.js").SignerId, expectedRoster?: TicketTrustReference): Promise<SignerTrustResolution> {
+  async resolveSigner(
+    authorityId: import("../identity/ids.js").AuthorityId,
+    signerId: import("../identity/ids.js").SignerId,
+    expectedRoster?: TicketTrustReference,
+    authorization?: SignerAuthorizationReference,
+  ): Promise<SignerTrustResolution> {
     if (authorityId !== this.#anchor.authorityId) return { status: "invalid", reason: "Requested authority does not match the out-of-band trust anchor." };
     const verification = await this.verifyBundle();
     if (verification.status === "invalid") return { status: "invalid", reason: verification.reason };
@@ -151,6 +157,22 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     if (!manifest) return { status: "missing", reason: "The ticket-pinned authenticated signer roster is unavailable." };
     const signer = manifest.payload.roster.signers.find((entry) => entry.signerId === signerId);
     if (!signer) return { status: "missing", reason: "Signer is not enrolled in the ticket-pinned authority roster." };
+    if (authorization?.role !== undefined && signer.role !== authorization.role) {
+      return { status: "unauthorized", reason: "The roster signer role does not match the ticket proof role." };
+    }
+    if (signer.role === "issuer") {
+      const issuerId = authorization?.principalId;
+      const requiredScope = authorization?.requiredScope ?? TICKET_ISSUANCE_SCOPE;
+      const authorizedAt = authorization?.authorizedAt;
+      if (!issuerId || !authorizedAt) return { status: "unauthorized", reason: "Issuer signer resolution requires the issuer principal and signed issuance timestamp." };
+      assertCanonicalUtcTimestamp(authorizedAt, "signerAuthorization.authorizedAt");
+      const delegation = manifest.payload.issuerDelegations.find((entry) => entry.signerId === signerId && entry.issuerId === issuerId);
+      if (!delegation || !delegation.scopes.includes(requiredScope) || Date.parse(authorizedAt) < Date.parse(delegation.notBefore) || Date.parse(authorizedAt) >= Date.parse(delegation.expiresAt)) {
+        return { status: "unauthorized", reason: "No authority-signed issuer delegation grants this signer the required scope at ticket issuance time." };
+      }
+    } else if (authorization?.principalId !== undefined && signer.principalId !== authorization.principalId) {
+      return { status: "unauthorized", reason: "The roster signer principal does not match the expected ticket principal." };
+    }
     return { status: "trusted", signer };
   }
 
@@ -229,6 +251,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
       return { status: "invalid", reason: "The resolved context digest does not match the ticket-pinned reference." };
     }
     const nowMs = this.#clock.now().getTime();
+    if (Date.parse(pinned.payload.effectiveAt) > nowMs) return { status: "missing", reason: "The authority-context revision referenced by this ticket is not effective yet." };
     const effective = updates.filter((entry) => Date.parse(entry.payload.effectiveAt) <= nowMs);
     if (effective.length === 0) return { status: "missing", reason: "No authority-context revision is effective yet." };
     const latest = effective[effective.length - 1]!;
@@ -371,7 +394,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
         throw new Error("Ticket status revisions are not a contiguous predecessor-linked chain.");
       }
       const issuedAt = Date.parse(payload.issuedAt);
-      if (issuedAt < previousIssuedAt || issuedAt > nowMs + 300_000) throw new Error("Ticket status update timestamps are not monotonic or are future-dated.");
+      if (issuedAt < previousIssuedAt || issuedAt > nowMs + this.#bundle.manifests[this.#bundle.manifests.length - 1]!.payload.policy.maxClockSkewMs) throw new Error("Ticket status update timestamps are not monotonic or are future-dated.");
       const signer = signerAt(keyTimeline, issuedAt);
       if (!sameSignerIdentity(payload.signer, signer)) throw new Error("Ticket status update was not signed by the active authority key at issue time.");
       const valid = await this.#signatureVerifier.verify({

@@ -104,10 +104,10 @@ Reads only the version discriminator fields needed for safe dispatch, bounds the
 
 - **Majik Key adapter:** `MajikKeySigningProvider` resolves detached public verification-key descriptors and authority identities and delegates selected-algorithm signing through Majik Signature V2. The adapter does not export private key bytes; it can resolve a bound holder by application reference and fingerprint (PRs #18/#20).
 - **Majik Signature adapter:** owns V2 signature records, exact multi-algorithm signing/verification, envelope policy, seal, and MajikHash primitives. The coordinator uses signed purpose markers and V2 envelope operations; it never reimplements the cryptographic formats (PR #20).
-- **Trust adapter:** local authority trust anchors, authority manifests / roster snapshots, delegation, and cached status data.
+- **Authority trust service:** `AuthorityTrustService` validates the out-of-band root pin, contiguous signed manifest chain, key-transition proofs, exact historical rosters, issuer delegations, signed status snapshots, and profile-context chains. It implements the resolver ports without network I/O.
 - **Authority-context resolver:** supplies authenticated, versioned profile context (for example, the latest event schedule amendment) and reports freshness / completeness. MajikEvent implements the event-specific resolver.
-- **Storage adapter:** `FileRedemptionStore` provides same-host durable atomic redemption, receipt persistence, export/import, hash-chain validation, and checkpointed restore. Other runtimes should provide a transactional `RedemptionStore`; Phase 6 owns multi-ledger synchronization and conflict resolution.
-- **Receipt signer / verifier:** `MajikKeyRedemptionReceiptSigner` signs a purpose-separated canonical receipt payload through Majik Signature V2; `MajikTicketRedemptionReceiptVerifier` checks the receipt signature against independently configured signer trust.
+- **Storage adapter:** `FileRedemptionStore` provides same-host durable atomic redemption, receipt persistence, export/import, hash-chain validation, checkpointed restore, and receipt enumeration. Other runtimes provide a transactional store through `RedemptionStore` / `RedemptionReceiptSyncStore`.
+- **Receipt signer / verifier:** `MajikKeyRedemptionReceiptSigner` signs redemption receipts; `MajikTicketRedemptionReceiptVerifier` validates them against independent trust. Authority-control records use `MajikKeyAuthorityRecordCrypto` for signing and `MajikSignatureAuthorityRecordVerifier` for public-key-only verification.
 - **Clock adapter:** current-time source and explicit skew configuration.
 
 ### Identifier and digest handling
@@ -143,6 +143,12 @@ The time check uses an injected clock. Clock-skew tolerance defaults to zero and
 Offline redemption adds state. A local store can prevent duplicate use on that device or among scanners sharing that store. Independent disconnected stores cannot coordinate a global count. The API and CLI must report the coordination scope and avoid implying otherwise.
 
 Optional synchronization can exchange authority manifests, status records, authority-context amendments, redemption receipts, and ledger deltas. It remains a Phase 6 adapter layered above the core and must define conflict handling, receipt deduplication, authenticated quota allocation, rollback protection, and stale-state behavior. The reference file adapter does not coordinate multiple hosts.
+
+## 7.1 Authority trust and synchronization implementation
+
+Authority manifests, status snapshots, and context updates are deterministic-CBOR signed records with separate signature purposes. The root trust anchor is never embedded in its own trust bundle. Roster and delegation revisions are append-only; historical tickets resolve the exact roster digest they signed against. Key rotation is scheduled and requires replacement-key proof of possession.
+
+Receipt synchronization sits above the store through an injected transport port. The coordinator validates and reconciles receipt history before import, reports conflicts instead of choosing a last-write-wins result, and sends bounded batches. MajikTicket supplies no HTTP service or LAN discovery. A deployment remains responsible for peer authentication, transport confidentiality/integrity, authorization, rate limits, and network egress restrictions.
 
 ## 8. Authority-context updates and event rescheduling
 

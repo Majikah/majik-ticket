@@ -1034,6 +1034,10 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
           ticket.authorityId,
           reference.signerId,
           ticket.signingPolicy.roster,
+          {
+            role: reference.role,
+            ...(reference.role === "issuer" ? { principalId: ticket.issuerId, requiredScope: TICKET_ISSUANCE_SCOPE, authorizedAt: ticket.validity.issuedAt } : {}),
+          },
         );
       } catch (cause) {
         return indeterminate(

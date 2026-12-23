@@ -15,6 +15,7 @@ import { digestSignedAuthorityManifest } from "../../src/protocol/v1/authority-r
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
+  parseIssuerId,
   parseMajikKeyFingerprint,
   parseSignerId,
   parseTicketId,
@@ -22,6 +23,7 @@ import {
 
 const authorityId = parseAuthorityId("authority-trust-fixture");
 const keyId = parseAuthorityKeyId("authority-trust-root-key");
+const issuerId = parseIssuerId("authority-trust-issuer");
 const fingerprint = parseMajikKeyFingerprint(btoa(String.fromCharCode(...new Uint8Array(32).fill(3))));
 const algorithms = ["classic:ed25519", "pq:ml-dsa-87"] as TicketSignerIdentity["algorithmCapabilities"];
 const publicKey = btoa(String.fromCharCode(...new Uint8Array(32).fill(4)));
@@ -31,6 +33,15 @@ const signer: TicketSignerIdentity = Object.freeze({
   keyId,
   publicKeyFingerprint: fingerprint,
   principalId: authorityId,
+  algorithmCapabilities: algorithms,
+  verificationKeys: algorithms.map((id) => ({ id, publicKey })),
+});
+const issuerSigner: TicketSignerIdentity = Object.freeze({
+  signerId: parseSignerId("authority-trust-issuer-signer"),
+  role: "issuer",
+  keyId: parseAuthorityKeyId("authority-trust-issuer-key"),
+  publicKeyFingerprint: parseMajikKeyFingerprint(btoa(String.fromCharCode(...new Uint8Array(32).fill(8)))),
+  principalId: issuerId,
   algorithmCapabilities: algorithms,
   verificationKeys: algorithms.map((id) => ({ id, publicKey })),
 });
@@ -46,7 +57,7 @@ const rosterBase = {
   version: "trust-roster-1",
   issuedAt: "2026-12-01T00:00:00.000Z",
   expiresAt: "2027-12-01T00:00:00.000Z",
-  signers: [signer],
+  signers: [signer, issuerSigner],
   groups: [],
 };
 const roster = Object.freeze({ ...rosterBase, digest: createAuthoritySignerRosterDigest(rosterBase) });
@@ -66,7 +77,13 @@ const manifest: SignedAuthorityManifest = {
     signer,
     authority,
     roster,
-    issuerDelegations: [],
+    issuerDelegations: [{
+      issuerId,
+      signerId: issuerSigner.signerId,
+      scopes: ["ticket.issue"],
+      notBefore: "2026-12-01T00:00:00.000Z",
+      expiresAt: "2027-01-01T00:00:00.000Z",
+    }],
     metadataOrigins: ["https://authority.example.org"],
     policy: {
       manifestMaxAgeMs: 31_536_000_000,
@@ -160,6 +177,23 @@ describe("AuthorityTrustService", () => {
     expect(resolvedRoster).toMatchObject({ status: "authenticated", roster: { version: roster.version } });
   });
 
+  it("authorizes issuer proofs only when the pinned manifest grants ticket.issue at issuance time", async () => {
+    const service = new AuthorityTrustService({ anchor, bundle, signatureVerifier, clock });
+    const allowed = await service.resolveSigner(authorityId, issuerSigner.signerId, { version: roster.version, digest: roster.digest }, {
+      role: "issuer",
+      principalId: issuerId,
+      requiredScope: "ticket.issue",
+      authorizedAt: "2026-12-02T12:00:00.000Z",
+    });
+    const outsideWindow = await service.resolveSigner(authorityId, issuerSigner.signerId, { version: roster.version, digest: roster.digest }, {
+      role: "issuer",
+      principalId: issuerId,
+      requiredScope: "ticket.issue",
+      authorizedAt: "2027-01-01T00:00:00.000Z",
+    });
+    expect(allowed).toMatchObject({ status: "trusted" });
+    expect(outsideWindow).toMatchObject({ status: "unauthorized" });
+  });
   it("returns authenticated revocation and current profile context", async () => {
     const service = new AuthorityTrustService({ anchor, bundle, signatureVerifier, clock });
     const ticketId = status.payload.revokedTickets[0]!.ticketId;

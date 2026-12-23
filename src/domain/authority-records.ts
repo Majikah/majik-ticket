@@ -157,6 +157,8 @@ export interface SignedAuthorityContextUpdate {
 }
 
 /** Cryptographic purpose identifiers are distinct from ticket and receipt signatures. */
+export const TICKET_ISSUANCE_SCOPE = "ticket.issue" as const;
+
 export type AuthorityRecordPurpose =
   | "authority-manifest-v1"
   | "authority-key-transition-v1"

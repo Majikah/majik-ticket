@@ -51,8 +51,6 @@ export function createTicketAuthorityIdentity(
   });
 }
 
-export { authorityRecordContentType } from "../domain/authority-records.js";
-
 /**
  * Majik Key-backed signer and verifier for authority manifests, key transitions,
  * ticket-status snapshots, and authority-context updates.

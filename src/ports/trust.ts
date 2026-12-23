@@ -34,6 +34,12 @@ export type SignerTrustResolution =
  * Implementations should honor the optional ticket-pinned roster selection;
  * this permits old finalized tickets to remain verifiable after a key rotation.
  */
+export interface SignerAuthorizationReference {
+  readonly role: TicketSignerIdentity["role"];
+  readonly principalId?: string;
+  readonly requiredScope?: string;
+  readonly authorizedAt?: string;
+}
 export interface TrustResolver {
   resolveAuthority(
     authorityId: AuthorityId,
@@ -43,5 +49,6 @@ export interface TrustResolver {
     authorityId: AuthorityId,
     signerId: SignerId,
     expectedRoster?: TicketTrustReference,
+    authorization?: SignerAuthorizationReference,
   ): Promise<SignerTrustResolution>;
 }
