@@ -48,7 +48,6 @@ export async function createAuthorityKeyTransition(input: {
   readonly manifestIssuedAt: string;
   readonly previousManifestRevision: number;
 }): Promise<AuthorityKeyTransition> {
-  assertSameAuthoritySigner(input.nextSigner.identity, input.nextSigner.identity);
   assertAuthorityIdentity(input.nextSigner.identity, input.nextAuthority, input.authorityId);
   const proofOfPossession = await input.nextSigner.sign({
     purpose: "authority-key-transition-v1",

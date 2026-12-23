@@ -8,7 +8,7 @@ import {
 } from "@majikah/majik-signature";
 import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../domain/types.js";
-import type { AuthorityRecordSignatureRequest } from "../domain/authority-records.js";
+import { authorityRecordContentType, type AuthorityRecordSignatureRequest } from "../domain/authority-records.js";
 import type { AuthorityRecordSigner, AuthorityRecordSignatureVerifier } from "../ports/authority-record-crypto.js";
 import { ProviderUnavailableError, MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
 import { bytesToBase64 } from "@majikah/majik-signature";
@@ -51,10 +51,7 @@ export function createTicketAuthorityIdentity(
   });
 }
 
-/** Majik Signature V2 content type for one authority-control record purpose. */
-export function authorityRecordContentType(purpose: AuthorityRecordSignatureRequest["purpose"]): string {
-  return "application/vnd.majikah.mjktix; purpose=" + purpose;
-}
+export { authorityRecordContentType } from "../domain/authority-records.js";
 
 /**
  * Majik Key-backed signer and verifier for authority manifests, key transitions,

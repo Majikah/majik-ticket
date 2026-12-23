@@ -164,6 +164,11 @@ export type AuthorityRecordPurpose =
   | "authority-context-update-v1";
 
 /** Shared request used by signing and verification adapters. */
+/** Majik Signature V2 purpose-separated content type for authority-control records. */
+export function authorityRecordContentType(purpose: AuthorityRecordPurpose): string {
+  return "application/vnd.majikah.mjktix; purpose=" + purpose;
+}
+
 export interface AuthorityRecordSignatureRequest {
   readonly purpose: AuthorityRecordPurpose;
   readonly payload: Uint8Array;

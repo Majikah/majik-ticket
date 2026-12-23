@@ -7,7 +7,7 @@ import type { KeyId } from "@majikah/majik-key";
 import type { AuthorityRecordSignatureRequest } from "../domain/authority-records.js";
 import type { OpaqueSignatureArtifact } from "../domain/proofs.js";
 import type { AuthorityRecordSignatureVerifier } from "../ports/authority-record-crypto.js";
-import { authorityRecordContentType } from "./majik-key-authority-record-crypto.js";
+import { authorityRecordContentType } from "../domain/authority-records.js";
 import { assertCanonicalUtcTimestamp } from "../validation/common.js";
 
 /**

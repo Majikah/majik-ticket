@@ -221,17 +221,18 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
       entry.payload.profile.id === reference.profile.id && entry.payload.profile.version === reference.profile.version,
     ).sort((left, right) => left.payload.revision - right.payload.revision);
     if (updates.length === 0) return { status: "missing", reason: "No authenticated authority-context snapshot is provisioned for this profile." };
+    const pinned = updates.find((entry) => entry.payload.revision === reference.revision);
+    if (!pinned) {
+      return { status: "incomplete", reason: "The trust bundle does not contain the context revision referenced by this ticket.", missingRevisions: [reference.revision] };
+    }
+    if (reference.digest !== undefined && !digestSignedAuthorityContextUpdate(pinned).equals(reference.digest)) {
+      return { status: "invalid", reason: "The resolved context digest does not match the ticket-pinned reference." };
+    }
     const nowMs = this.#clock.now().getTime();
     const effective = updates.filter((entry) => Date.parse(entry.payload.effectiveAt) <= nowMs);
     if (effective.length === 0) return { status: "missing", reason: "No authority-context revision is effective yet." };
     const latest = effective[effective.length - 1]!;
-    if (latest.payload.revision < reference.revision) {
-      return { status: "incomplete", reason: "The trust bundle does not contain the context revision referenced by this ticket.", missingRevisions: [reference.revision] };
-    }
     const digest = digestSignedAuthorityContextUpdate(latest);
-    if (latest.payload.revision === reference.revision && reference.digest !== undefined && !digest.equals(reference.digest)) {
-      return { status: "invalid", reason: "The resolved context digest does not match the ticket-pinned reference." };
-    }
     const age = nowMs - Date.parse(latest.payload.issuedAt);
     const fresh = Date.parse(latest.payload.validUntil) > nowMs && age <= verification.manifest.policy.contextMaxAgeMs;
     const snapshot: AuthorityContextSnapshot = Object.freeze({
@@ -395,7 +396,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     }
   }
 
-  async #verifyContextChains(keyTimeline: readonly { readonly effectiveAt: number; readonly signer: TicketSignerIdentity }[], nowMs: number): Promise<void> {
+  async #verifyContextChains(keyTimeline: readonly AuthorityKeyTimelineEntry[], nowMs: number): Promise<void> {
     const groups = new Map<string, SignedAuthorityContextUpdate[]>();
     for (const update of this.#bundle.contextUpdates) {
       const key = update.payload.profile.id + "@" + update.payload.profile.version;
