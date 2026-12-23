@@ -262,6 +262,30 @@ describe("MajikTicket metadata refresh service", () => {
     expect(loopResult.document).toBe(loop.document);
   });
 
+  it("rejects query-bearing and control-character redirect locations", async () => {
+    const queryRedirect = createHarness({
+      fetchOne: async () => ({
+        status: 302,
+        location: "https://cdn.example.test/events/one?next=https://attacker.example.test",
+      }),
+      trustedOrigins: ["https://metadata.example.test", "https://cdn.example.test"],
+    });
+    const queryResult = await queryRedirect.service.refresh(queryRedirect.document);
+    expect(queryResult).toMatchObject({ status: "unchanged", reason: "redirect-invalid" });
+    expect(queryRedirect.provider.fetchOne).toHaveBeenCalledTimes(1);
+
+    const controlCharacterRedirect = createHarness({
+      fetchOne: async () => ({
+        status: 302,
+        location: "https://cdn.example.test/events/one\\nX-Injected: yes",
+      }),
+      trustedOrigins: ["https://metadata.example.test", "https://cdn.example.test"],
+    });
+    const controlResult = await controlCharacterRedirect.service.refresh(controlCharacterRedirect.document);
+    expect(controlResult).toMatchObject({ status: "unchanged", reason: "redirect-invalid" });
+    expect(controlCharacterRedirect.provider.fetchOne).toHaveBeenCalledTimes(1);
+  });
+
   it("enforces the configured redirect ceiling", async () => {
     let sequence = 0;
     const h = createHarness({
