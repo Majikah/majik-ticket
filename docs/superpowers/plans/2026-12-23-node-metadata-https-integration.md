@@ -9,15 +9,12 @@
 
 ## Global Constraints
 
-- Preserve all existing ticket features, protocol behavior, cryptographic requirements, error semantics, and security boundaries.
-- MJKTIX V1 canonical CBOR and JSON compatibility must not change.
-- Core must not import adapters, CLI, Node-only modules, or runtime-specific dependencies.
-- Shared behavior must have one authoritative implementation; utility APIs must delegate rather than duplicate.
-- Preserve root and existing `./cli`, `./cbor`, and `./node` package entry points.
-- New `./utils` export targets must be exactly `./dist/core/utils/index.d.ts` and `./dist/core/utils/index.js` for types/import/default.
-- Public inspection must state that verification was not performed and the document remains unverified.
-- Do not add pretend migration/upgrade support while only MJKTIX V1 is implemented.
-- Node HTTPS production security defaults must not be weakened to make local integration tests possible.
+- Preserve the package Node.js engine floor of `>=22.12.0`.
+- Keep `NodeMetadataRefreshProvider.fetchOne` and its public constructor contract unchanged.
+- Production must retain public-address filtering, DNS pinning, TLS hostname/certificate validation, connected-peer checks, direct routing, manual redirects, bounded streaming, and cancellation.
+- Test-only seams must not be exported through package entry points and must not be configurable by ordinary consumers.
+- No external internet dependency in the integration suite; use local loopback infrastructure only.
+- Node's `https.Agent({ proxyEnv })` support begins in Node.js `22.21.0`; the proxy-environment assertion must run on `22.21.0+`, without raising the package engine floor.
 
 ## Review Focus
 
