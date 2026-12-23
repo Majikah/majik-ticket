@@ -35,6 +35,7 @@ export interface MetadataRefreshProvider {
   fetchOne(
     url: URL,
     options: {
+      readonly method: "GET";
       readonly redirect: "manual";
       readonly timeoutMs: number;
       readonly maxResponseBytes: number;
@@ -263,6 +264,7 @@ export class MajikTicketMetadataRefreshService {
 
         const response = await waitForAbortable(
           this.#provider.fetchOne(currentUrl, {
+            method: "GET",
             redirect: "manual",
             timeoutMs: this.#timeoutMs,
             maxResponseBytes: this.#maxResponseBytes,
