@@ -13,13 +13,13 @@ import {
 import { buildCanonicalTicketPayloadBytes } from "../../../src/core/protocol/v1/wire.js";
 import { decodeDeterministicCbor } from "../../../src/core/cbor/deterministic-cbor.js";
 
-const v2Document = (): TicketDocumentData<"event-entry", never, 2> => ({
+const v2Document = (): TicketDocumentData<"event-entry", never> => ({
   format: "MJKTIX",
   protocolVersion: 1,
   ticketId: parseTicketId("123e4567-e89b-42d3-a456-426614174010"),
   authorityId: parseAuthorityId("authority-v2"),
   issuerId: parseIssuerId("issuer-v2"),
-  profile: { id: "event-entry", version: 2 },
+  profile: { id: "event-entry", version: 1 },
   profileData: {
     eventId: parseEventId("123e4567-e89b-42d3-a456-426614174011"),
     scheduleRevisionAtIssue: 4,
@@ -51,7 +51,7 @@ const v2Document = (): TicketDocumentData<"event-entry", never, 2> => ({
   transferPolicy: { mode: "non-transferable" },
 });
 
-describe("event-entry@2 canonical profile mapping", () => {
+describe("event-entry@1 entitlement profile mapping", () => {
   it("keeps eventId UUID bytes and deterministically encodes nested entitlements", () => {
     const transcript = buildCanonicalTicketPayloadBytes(v2Document());
     const prefix = new Uint8Array([...new TextEncoder().encode("MajikTicket/MJKTIX/V1/payload"), 0]);
