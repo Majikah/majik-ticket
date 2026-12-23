@@ -108,7 +108,7 @@ The first `./utils` release should expose a small set of clear workflows:
 - Strict JSON-text parsing: `parseTicketJSONText(text, ticketOptions?, parserOptions?)`.
 - Binary serialization: `serializeTicket(document, ticketOptions?)`.
 - JSON inspection serialization: `serializeTicketJSON(document, ticketOptions?)`.
-- Structural inspection: `inspectTicket(document)` and `inspectTicketBytes(bytes, ticketOptions?)`.
+- Structural inspection: `inspectTicket(document)` and `inspectTicketBytes(bytes, ticketOptions?)`. In-memory documents expose their protocol version; container version is included only when inspecting a serialized input whose header has been detected.
 - Canonical V1 payload builders: typed wrappers or carefully named re-exports of the existing canonical payload bytes/digest functions.
 
 Inspection is explicitly structural. It must state that verification was not performed and trust remains unverified. It must never infer authenticity, eligibility, revocation status, or redemption availability.
