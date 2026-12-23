@@ -2,6 +2,13 @@
 
 **A CBOR-first, offline-first ticket protocol and TypeScript SDK for cryptographically verifiable tickets.**
 
+[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+
+![npm](https://img.shields.io/npm/v/@majikah/majik-ticket) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-ticket) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-ticket)](https://badge.socket.dev/npm/package/@majikah/majik-ticket) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+
+[![IANA MJKTIX](https://img.shields.io/badge/IANA-vnd.majikah.mjktix-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjktix)
+
+
 MajikTicket provides a portable ticket format and the building blocks to issue, verify, present, and redeem tickets. It is designed for event admission and other applications that need signed, portable entitlements without making the ticket format depend on one ticketing platform.
 
 The SDK supports event-entry, queue, boarding, reservation, claim, and access-pass profiles. Applications can add their own versioned profiles while keeping protocol parsing and validation separate from application-specific decisions.
@@ -34,6 +41,9 @@ npm install @majikah/majik-key
 
 The repository's package version is not proof that a registry release is available. Check the published registry version before using these commands in a production installation.
 
+[![Full CLI guide](https://img.shields.io/badge/Read_the_Full_CLI_Guide-EA7F05?style=for-the-badge)](./CLI_README.md)
+
+
 ## Start here
 
 | I need to… | Read |
@@ -43,6 +53,7 @@ The repository's package version is not proof that a registry release is availab
 | Configure and operate the command-line tools | [CLI guide](CLI_README.md) |
 | Understand security assumptions and report a vulnerability | [Security policy](SECURITY.md) |
 | Read the normative ticket format and protocol rules | [MJKTIX specification](MJKTIX_SPEC.md) |
+| Integrate event-domain libraries such as MajikEvent | [MajikEvent integration guide](MAJIK_EVENT_README.md) |
 | Contribute changes | [Contributing](CONTRIBUTING.md) |
 
 ## A small example
@@ -104,6 +115,28 @@ MajikTicket is a protocol and SDK. It is not a ticket marketplace, payment proce
 
 No operation should report success until its underlying operation has completed and its result has been checked.
 
+---
+
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE).
+[Apache-2.0](LICENSE) — free for personal and commercial use.
+
+---
+
+## Author
+
+Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
+
+**Developer**: [Josef Elijah Fabian](https://github.com/jedlsf)
+**GitHub**: [https://github.com/Majikah](https://github.com/Majikah)
+**Project Repository**: [https://github.com/Majikah/majik-license](https://github.com/Majikah/majik-ticket)
+
+---
+
+## Contact
+
+- **Business Email**: [business@majikah.solutions](mailto:business@majikah.solutions)
+- **Official Website**: [https://www.thezelijah.world](https://www.thezelijah.world)
+- **Majikah Ecosystem**: [https://majikah.solutions](https://majikah.solutions)
+
+
