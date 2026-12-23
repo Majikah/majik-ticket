@@ -86,7 +86,7 @@ interface LedgerState {
 export interface FileRedemptionStoreOptions {
   /** Absolute or relative path to the private local ledger file. */
   readonly filePath: string;
-  /** Maximum time to wait for a same-host process lock. Defaults to 10 seconds. */
+  /** Maximum time to wait for a same-host process lock. Defaults to 30 seconds. */
   readonly lockTimeoutMs?: number;
   /** Lock retry interval. Defaults to 25 ms. */
   readonly lockPollIntervalMs?: number;
@@ -116,7 +116,7 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
     if (!options || typeof options.filePath !== "string" || options.filePath.trim().length === 0) {
       throw new TypeError("FileRedemptionStore requires a non-empty filePath.");
     }
-    const timeout = options.lockTimeoutMs ?? 10_000;
+    const timeout = options.lockTimeoutMs ?? 30_000;
     const poll = options.lockPollIntervalMs ?? 25;
     if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 120_000) {
       throw new RangeError("lockTimeoutMs must be between 1 and 120000.");
@@ -497,7 +497,7 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
           }
         };
       } catch (error) {
-        if (!isNodeError(error) || error.code !== "EEXIST") {
+        if (!await isLockContentionError(error, this.lockPath)) {
           throw storageError("Unable to acquire redemption lock.", error);
         }
         await delay(this.#lockPollIntervalMs);
@@ -544,6 +544,27 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
       try { await fs.unlink(temporaryPath); } catch { /* best-effort cleanup */ }
       throw storageError("Atomic redemption-ledger replacement failed.", error);
     }
+  }
+}
+
+async function isLockContentionError(error: unknown, lockPath: string): Promise<boolean> {
+  if (!isNodeError(error)) return false;
+  if (error.code === "EEXIST") return true;
+
+  // Windows may report an existing exclusively-created file as EPERM/EACCES
+  // instead of EEXIST. Confirm that the lock path is present before treating
+  // those platform-specific errors as ordinary contention.
+  if (
+    process.platform !== "win32" ||
+    (error.code !== "EPERM" && error.code !== "EACCES")
+  ) return false;
+
+  try {
+    await fs.lstat(lockPath);
+    return true;
+  } catch (inspectionError) {
+    if (isNodeError(inspectionError) && inspectionError.code === "ENOENT") return false;
+    throw storageError("Unable to inspect redemption lock while handling Windows file-lock contention.", inspectionError);
   }
 }
 
