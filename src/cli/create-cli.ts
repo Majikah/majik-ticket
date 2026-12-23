@@ -201,7 +201,9 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
   const fail = (operation: TicketCliOperation, error: unknown): void => {
     const details = errorDetails(error);
     const isUnavailable = error instanceof CliUnavailableError;
-    io.stderr(envelope(isUnavailable ? "unavailable" : "error", operation, { error: details }));
+    const serialized = envelope(isUnavailable ? "unavailable" : "error", operation, { error: details });
+    if (isUnavailable) io.stdout(serialized);
+    else io.stderr(serialized);
     io.setExitCode?.(isUnavailable ? TICKET_CLI_EXIT_CODE.NOT_IMPLEMENTED : TICKET_CLI_EXIT_CODE.FAILED);
   };
 
@@ -340,8 +342,7 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     .requiredOption("--authority-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
     .requiredOption("--issuer-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
     .requiredOption("-o, --output <path>", "New output path; existing files are never overwritten")
-    .action(async (input: string, command: Command) => {
-      const commandOptions = command.opts() as Record<string, unknown>;
+    .action(async (input: string, commandOptions: Record<string, unknown>) => {
       try {
         const runtime = requireHost();
         const sdk = await runtime.createSdk(keyReferences(commandOptions));
@@ -367,15 +368,15 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
   program.command("cosign <pending>")
     .description("Collect a signer proof on a pending issuance workflow")
     .requiredOption("--signer-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
-    .action((pending: string, command: Command) =>
-      invokeExtension("cosign", [pending], command.opts()),
+    .action((pending: string, commandOptions: Record<string, unknown>) =>
+      invokeExtension("cosign", [pending], commandOptions),
     );
 
   program.command("finalize <pending>")
     .description("Finalize a pending issuance workflow")
     .requiredOption("--authority-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
-    .action((pending: string, command: Command) =>
-      invokeExtension("finalize", [pending], command.opts()),
+    .action((pending: string, commandOptions: Record<string, unknown>) =>
+      invokeExtension("finalize", [pending], commandOptions),
     );
 
   program.command("inspect <ticket>")
@@ -421,8 +422,7 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     .description("Verify and then redeem through MajikTicket.redeemer")
     .requiredOption("--attempt-file <path>", "Persist/reuse the exact redemption attempt ID for safe retries")
     .option("--receipt-key-ref <reference>", "Opaque local receipt-signing key-provider reference")
-    .action(async (path: string, command: Command) => {
-      const commandOptions = command.opts() as Record<string, unknown>;
+    .action(async (path: string, commandOptions: Record<string, unknown>) => {
       try {
         const runtime = requireHost();
         const sdk = await runtime.createSdk(keyReferences(commandOptions));
@@ -474,22 +474,22 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     });
 
   const ledger = program.command("ledger").description("Inspect and export redemption ledgers");
-  ledger.command("inspect <store>").action((path: string, command: Command) =>
-    invokeExtension("ledger.inspect", [path], command.opts()),
+  ledger.command("inspect <store>").action((path: string, commandOptions: Record<string, unknown>) =>
+    invokeExtension("ledger.inspect", [path], commandOptions),
   );
   ledger.command("export <store>")
     .option("-o, --output <path>")
-    .action((path: string, command: Command) =>
-      invokeExtension("ledger.export", [path], command.opts()),
+    .action((path: string, commandOptions: Record<string, unknown>) =>
+      invokeExtension("ledger.export", [path], commandOptions),
     );
 
   const authority = program.command("authority").description("Inspect locally provisioned authority trust");
   const trust = authority.command("trust").description("Inspect or import authority trust material");
-  trust.command("inspect <bundle>").action((path: string, command: Command) =>
-    invokeExtension("authority.trust.inspect", [path], command.opts()),
+  trust.command("inspect <bundle>").action((path: string, commandOptions: Record<string, unknown>) =>
+    invokeExtension("authority.trust.inspect", [path], commandOptions),
   );
-  trust.command("import <bundle>").action((path: string, command: Command) =>
-    invokeExtension("authority.trust.import", [path], command.opts()),
+  trust.command("import <bundle>").action((path: string, commandOptions: Record<string, unknown>) =>
+    invokeExtension("authority.trust.import", [path], commandOptions),
   );
 
   program.configureOutput({
@@ -514,6 +514,6 @@ export function reportTicketCliError(error: unknown, io: TicketCliIO = DEFAULT_I
     io.setExitCode?.(TICKET_CLI_EXIT_CODE.USAGE);
     return;
   }
-  io.stderr(envelope("error", "usage", errorDetails(error)));
+  io.stderr(envelope("error", "usage", { error: errorDetails(error) }));
   io.setExitCode?.(TICKET_CLI_EXIT_CODE.FAILED);
 }
