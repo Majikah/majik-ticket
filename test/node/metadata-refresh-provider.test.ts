@@ -11,17 +11,13 @@ vi.mock("node:dns/promises", () => ({
   lookup: mocks.dnsLookup,
 }));
 
-vi.mock("node:https", () => ({
-  Agent: class MockAgent {
-    readonly options: Record<string, unknown>;
-    readonly destroy = vi.fn();
-
-    constructor(options: Record<string, unknown>) {
-      this.options = options;
-    }
-  },
-  request: mocks.httpsRequest,
-}));
+vi.mock("node:https", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:https")>();
+  return {
+    ...actual,
+    request: mocks.httpsRequest,
+  };
+});
 
 import {
   NodeMetadataRefreshProvider,
