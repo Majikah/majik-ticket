@@ -142,16 +142,16 @@ The wire payload keeps `authorityId` and `issuerId` distinct. Authority/issuer s
 
 The profile identifier and version select the profile validator. The `critical` flag is encoded explicitly in V1; when absent in a compatible authoring object, it normalizes to `true`. Event-entry `profileData.eventId` is encoded as a 16-byte CBOR byte string. Other profile data follows the profile's typed schema and the generic bounded JSON-value rules.
 
-### 5.0.1 Event-entry profile versions
+### 5.0.1 Event-entry@1 claims
 
-The built-in `event-entry` profile has two independent schemas. A profile descriptor with version `1` selects the original schema; version `2` selects the event-entitlement schema below. Parsers and validators MUST select the exact `(id, version)` pair. They MUST NOT infer a version from the claim keys or retry with another version.
+The built-in `event-entry` profile uses descriptor version `1`. This SDK is not yet released, so the event entitlements in this section are included in the existing profile version; no `event-entry@2` handler or profile-version type parameter is introduced. Parsers and validators MUST select the exact `(id, version)` pair and MUST NOT infer a version from claim keys or retry with another version.
 
-**Event-entry@1** remains unchanged:
+The profile accepts the existing basic claim shape:
 - `eventId`: UUIDv4;
 - `scheduleRevisionAtIssue`: positive safe integer;
-- optional `admissionClass`, `section`, `seat`, and `gateId`.
+- optional `admissionClass`, `section`, legacy `seat`, and `gateId`.
 
-**Event-entry@2** has the following strict profile claims:
+A ticket may instead carry a complete explicit admission-entitlement shape in the same profile version. When any entitlement field is supplied, `attendanceMode`, `access`, and `partySize` are all required, and the legacy singular `seat` field MUST NOT be present:
 - `eventId`: UUIDv4, encoded using the existing 16-byte event-ID CBOR representation;
 - `scheduleRevisionAtIssue`: positive safe integer;
 - `attendanceMode`: exactly `in-person`, `online`, or `hybrid`;
@@ -177,7 +177,7 @@ The redemption schedule is exactly one of:
 
 A quantity is fulfilled atomically once per permitted inclusion scope. The profile does not represent partial fulfilment. The `purchaseRef` links the signed grant to a host-owned order line; it is not payment evidence. MajikEvent MUST independently confirm payment settlement before requesting issuance of a paid-add-on grant.
 
-V2 rejects unknown claim keys, duplicate identifiers, duplicate/unsorted date or session arrays, malformed date/time-zone values, and scope values outside the signed access allowlist. The existing 1 MiB encoded `profileData` limit remains in force. Event-entry@1's validator and schema are not widened by these V2 fields.
+The validator rejects unknown claim keys, partial entitlement shapes, duplicate identifiers, duplicate/unsorted date or session arrays, malformed date/time-zone values, and scope values outside the signed access allowlist. The existing 1 MiB encoded `profileData` limit remains in force. Basic event-entry@1 claims remain accepted, and all event claims continue to use the same profile descriptor version.
 
 ### 5.0.2 Event venue metadata
 
