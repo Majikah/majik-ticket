@@ -1,4 +1,5 @@
 import { MajikTicket } from "../majik-ticket.js";
+import { copyBytes } from "./primitives/bytes.js";
 import type { MajikTicketOptions } from "../majik-ticket.js";
 import type { MajikTicketDocument } from "../domain/ticket-document.js";
 import type { TicketId, AuthorityId, IssuerId } from "../identity/ids.js";
@@ -60,7 +61,9 @@ export async function inspectTicketBytes(
   options: MajikTicketOptions = {},
 ): Promise<TicketInspection> {
   const ticket = new MajikTicket(options);
-  const descriptor = ticket.detectProtocol(input);
-  const document = await ticket.parse(input);
+  // Detection and parsing must use the same detached byte snapshot.
+  const snapshot = copyBytes(input);
+  const descriptor = ticket.detectProtocol(snapshot);
+  const document = await ticket.parse(snapshot);
   return createInspection(document, descriptor.containerVersion);
 }

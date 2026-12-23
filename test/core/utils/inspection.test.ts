@@ -41,13 +41,18 @@ describe("curated structural ticket inspection", () => {
       format: "MJKTIX",
       version: 7,
       containerVersion: 3,
-      parse: () => document,
+      parse: (input) => {
+        (input as Uint8Array)[0] = 0;
+        return document;
+      },
       serialize: () => new Uint8Array(),
     };
     const bytes = encodeDeterministicCbor(new Map<number, string | number>([
       [0, "MJKTIX"], [1, 7], [2, 3],
     ]));
+    const original = Uint8Array.from(bytes);
     const result = await inspectTicketBytes(bytes, { protocols: [handler] });
+    expect(bytes).toEqual(original);
     expect(result).toEqual({ ...expectedStructuralFields, containerVersion: 3 });
     expect(result.trustState).toBe("unverified");
     expect(result.verificationStatus).toBe("not_performed");
