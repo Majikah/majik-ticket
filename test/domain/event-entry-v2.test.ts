@@ -3,13 +3,12 @@ import { parseEventId } from "../../src/core/identity/ids.js";
 import { createDefaultTicketProfileRegistry } from "../../src/core/profiles/registry.js";
 import {
   validateEventTicketProfileData,
-  validateEventTicketProfileDataV2,
 } from "../../src/core/validation/profiles.js";
-import type { EventTicketProfileDataV2 } from "../../src/core/domain/profiles.js";
+import type { EventTicketEntitlementProfileData } from "../../src/core/domain/profiles.js";
 
 const eventId = parseEventId("123e4567-e89b-42d3-a456-426614174000");
 
-const validV2 = (): EventTicketProfileDataV2 => ({
+const validEntitlement = (): EventTicketEntitlementProfileData => ({
   eventId,
   scheduleRevisionAtIssue: 2,
   attendanceMode: "in-person",
@@ -48,18 +47,18 @@ const validV2 = (): EventTicketProfileDataV2 => ({
   ],
 });
 
-describe("event-entry@2 profile", () => {
+describe("event-entry@1 entitlements", () => {
   it("accepts multi-day party admission and all inclusion sources", () => {
-    expect(() => validateEventTicketProfileDataV2(validV2())).not.toThrow();
+    expect(() => validateEventTicketProfileData(validEntitlement())).not.toThrow();
   });
 
   it.each(["in-person", "online", "hybrid"] as const)("accepts %s attendance", (attendanceMode) => {
-    expect(() => validateEventTicketProfileDataV2({ ...validV2(), attendanceMode })).not.toThrow();
+    expect(() => validateEventTicketProfileData({ ...validEntitlement(), attendanceMode })).not.toThrow();
   });
 
   it("accepts session-scoped access and inclusions", () => {
-    expect(() => validateEventTicketProfileDataV2({
-      ...validV2(),
+    expect(() => validateEventTicketProfileData({
+      ...validEntitlement(),
       access: { mode: "sessions", sessionIds: ["session-a", "session-b"] },
       seatAssignments: undefined,
       inclusions: [{
@@ -80,7 +79,7 @@ describe("event-entry@2 profile", () => {
     ["unsorted dates", { access: { mode: "dates", timeZone: "Asia/Manila", dates: ["2027-04-02", "2027-04-01"] } }],
     ["zero party size", { partySize: 0 }],
     ["party size above the maximum", { partySize: 10_001 }],
-    ["legacy singular seat in V2", { seat: "A-01" }],
+    ["legacy singular seat mixed with explicit assignments", { seat: "A-01" }],
     ["seat count mismatch", { partySize: 2, seatAssignments: ["A-01"] }],
     ["duplicate seats", { seatAssignments: ["A-01", "A-01", "A-03"] }],
     ["missing paid purchase reference", { inclusions: [{
@@ -108,25 +107,30 @@ describe("event-entry@2 profile", () => {
       source: { mode: "included" }, redemption: { mode: "per-session", sessionIds: ["session-a"] },
     }] }],
   ] as const)("rejects %s", (_name, patch) => {
-    expect(() => validateEventTicketProfileDataV2({ ...validV2(), ...patch } as never)).toThrow();
+    expect(() => validateEventTicketProfileData({ ...validEntitlement(), ...patch } as never)).toThrow();
   });
 
-  it("rejects V2-only claims under event-entry@1", () => {
+  it("requires the attendance mode, access allowlist, and party size together", () => {
     expect(() => validateEventTicketProfileData({
       eventId,
       scheduleRevisionAtIssue: 1,
       attendanceMode: "online",
-    } as never)).toThrow();
+    })).toThrow();
   });
 
-  it("registers both event-entry versions and rejects cross-version data", () => {
-    const registry = createDefaultTicketProfileRegistry();
-    expect(registry.list().filter(({ id }) => id === "event-entry").map(({ version }) => version)).toEqual([1, 2]);
-    expect(() => registry.validate({ id: "event-entry", version: 1 }, validV2())).toThrow();
-    expect(() => registry.validate({ id: "event-entry", version: 2 }, {
+  it("accepts the legacy event claim shape under event-entry@1", () => {
+    expect(() => validateEventTicketProfileData({
       eventId,
       scheduleRevisionAtIssue: 1,
-    })).toThrow();
-    expect(() => registry.validate({ id: "event-entry", version: 3 }, {})).toThrow();
+      admissionClass: "general",
+      seat: "A-01",
+    })).not.toThrow();
+  });
+
+  it("registers only event-entry@1 and rejects unsupported event-entry versions", () => {
+    const registry = createDefaultTicketProfileRegistry();
+    expect(registry.list().filter(({ id }) => id === "event-entry").map(({ version }) => version)).toEqual([1]);
+    expect(() => registry.validate({ id: "event-entry", version: 1 }, validEntitlement())).not.toThrow();
+    expect(() => registry.validate({ id: "event-entry", version: 2 }, {})).toThrow();
   });
 });
