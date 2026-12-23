@@ -217,8 +217,8 @@ describe("MajikTicket CLI service integration", () => {
       missingSignerIds: ["cosign-staff-01"],
     };
     const session = { schema: "MJKTIX-ISSUANCE-SESSION", version: 1, signerProofs: [] };
-    h.sdk.createDraft.mockReturnValue(draft as never);
-    h.sdk.issuer.issue.mockResolvedValue(pending as never);
+    vi.mocked(h.sdk.createDraft).mockReturnValue(draft as never);
+    vi.mocked(h.sdk.issuer.issue).mockResolvedValue(pending as never);
     h.sdk.issuer.exportPending = vi.fn(() => session as never);
 
     await h.program.parseAsync([
