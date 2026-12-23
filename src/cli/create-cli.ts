@@ -1,11 +1,14 @@
 import { Command, CommanderError } from "commander";
-import { open, readFile, unlink } from "node:fs/promises";
-import { extname } from "node:path";
+import { open, readFile, rename, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { dirname, extname } from "node:path";
 import { MajikTicket } from "../majik-ticket.js";
 import { FinalizedTicket } from "../domain/ticket-document.js";
 import type { FinalizedTicketData, TicketDraftInput } from "../domain/types.js";
 import type { TicketRedemptionAttempt } from "../domain/results.js";
-import { parseRedemptionId } from "../identity/ids.js";
+import { parseRedemptionId, parseSignerId } from "../identity/ids.js";
+import { FileRedemptionStore } from "../adapters/file-redemption-store.js";
+import { parseAuthorityTrustBundle } from "../protocol/v1/authority-records.js";
 import { assertCanonicalUtcTimestamp } from "../validation/common.js";
 import { parseStrictJsonText } from "../validation/strict-json.js";
 import { MAJIK_TICKET_ERROR, MajikTicketError } from "../errors/errors.js";
@@ -38,6 +41,72 @@ const DEFAULT_FILES: TicketCliFileSystem = {
       throw error;
     }
     await handle.close();
+  },
+  writeFileAtomic: async (path, data) => {
+    const temporaryPath = path + ".tmp-" + randomUUID();
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    try {
+      handle = await open(temporaryPath, "wx", 0o600);
+      await handle.writeFile(data);
+      await handle.sync();
+      await handle.close();
+      handle = undefined;
+      await rename(temporaryPath, path);
+      try {
+        const directory = await open(dirname(path), "r");
+        try { await directory.sync(); } finally { await directory.close(); }
+      } catch {
+        // Directory fsync is unavailable on some supported Windows filesystems.
+      }
+    } catch (error) {
+      await handle?.close().catch(() => undefined);
+      await unlink(temporaryPath).catch(() => undefined);
+      throw error;
+    }
+  },
+  withExclusiveLock: async <T>(path: string, operation: () => Promise<T>): Promise<T> => {
+    const lockPath = path + ".lock";
+    const deadline = Date.now() + 10_000;
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    while (!handle) {
+      try {
+        handle = await open(lockPath, "wx", 0o600);
+        await handle.writeFile(JSON.stringify({
+          schema: "MJKTIX-CLI-SESSION-LOCK",
+          version: 1,
+          pid: process.pid,
+          hostname: process.env.COMPUTERNAME ?? process.env.HOSTNAME ?? "unknown",
+          createdAt: new Date().toISOString(),
+        }) + "\n");
+        await handle.sync();
+      } catch (error) {
+        if (handle) {
+          await handle.close().catch(() => undefined);
+          handle = undefined;
+          await unlink(lockPath).catch(() => undefined);
+        }
+        if (!isExistingFile(error)) throw error;
+        if (Date.now() >= deadline) {
+          throw new Error(`Timed out waiting for issuance-session lock: ${lockPath}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    }
+    try {
+      return await operation();
+    } finally {
+      await handle.close();
+      await unlink(lockPath).catch((error) => {
+        if (!isMissingFile(error)) throw error;
+      });
+    }
+  },
+  removeFile: async (path) => {
+    try {
+      await unlink(path);
+    } catch (error) {
+      if (!isMissingFile(error)) throw error;
+    }
   },
 };
 
