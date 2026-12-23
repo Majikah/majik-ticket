@@ -9,3 +9,4 @@ export * from "./authority-trust-service.js";
 export * from "./authority-record-signing.js";
 export * from "./redemption-reconciliation.js";
 export * from "./redemption-sync.js";
+export * from "./metadata-refresh.js";

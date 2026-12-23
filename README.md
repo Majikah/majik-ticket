@@ -4,7 +4,7 @@
 
 MajikTicket defines a portable ticket document and the lifecycle services for issuing, parsing, verifying, presenting, and redeeming tickets. Its common protocol supports event admission, queues, boarding, reservations, claims, access passes, and application-defined profiles.
 
-> **Project status:** Phases 0–6 are delivered. Phase 7 Batch 1 regression coverage was merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28). This Phase 7 batch adds the first operational CLI workflows through the same SDK facade: draft validation, one-invocation issuance, unverified inspection, verification, and stateful redemption. The CLI requires an operator-owned local provider module for signing keys, trust, scanner context, and receipt signing. Persistent multi-step issuance, ledger/trust import/export commands, metadata-refresh execution, broader fuzz/profile coverage, and release hardening remain open. Neither merged test coverage nor the CLI constitutes an independent security certification or complete MJKTIX V1 conformance.
+> **Project status:** Phases 0–6 are delivered. Phase 7 Batch 1 regression coverage was merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28); the initial SDK-backed CLI workflows were merged in [PR #30](https://github.com/Majikah/majik-ticket/pull/30). The SDK now includes an authority-scoped metadata-refresh service and a Node-only pinned HTTPS GET provider available from `majik-ticket/node`. The bundled transport checks DNS answers, pins the connection, verifies the TLS peer, bypasses environment proxies, and enforces strict response bounds. Live DNS/TLS/rebinding integration tests, persistent multi-step issuance, ledger/trust import/export commands, remaining adversarial coverage, broader profile testing, and release hardening remain open. Neither these integrations nor the regression suites constitute an independent security certification or complete MJKTIX V1 conformance.
 
 ## What the SDK provides
 
@@ -15,6 +15,7 @@ MajikTicket defines a portable ticket document and the lifecycle services for is
 - Durable local redemption with an atomic file-backed reference store, signed receipts, idempotent retries, and checkpoint-aware restore.
 - Phase 6 authority manifests, key transitions, issuer delegation, signed status/context chains, portable trust bundles, and transport-neutral receipt reconciliation.
 - A Node.js CLI that delegates supported operations to the same public services as TypeScript applications.
+- An explicit, opt-in metadata refresh service plus a Node-only GET transport with DNS pinning and bounded HTTPS response handling; the original local ticket snapshot is preserved when refresh fails.
 
 ## Important security boundaries
 

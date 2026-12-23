@@ -1,6 +1,6 @@
 # Phase 7 — CLI, Integrations, and Adversarial Hardening
 
-**Status:** In progress. Batch 1 security-boundary tests were merged in PRs [#27](https://github.com/Majikah/majik-ticket/pull/27) and [#28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate are included in this PR. Metadata refresh, persistent multi-step issuance, remaining adversarial coverage, and release hardening remain open.
+**Status:** In progress. Batch 1 security-boundary tests were merged in PRs [#27](https://github.com/Majikah/majik-ticket/pull/27) and [#28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in PR #30. This batch adds the explicit metadata-refresh service and a Node-only pinned HTTPS GET transport; live DNS/TLS/rebinding integration, persistent multi-step issuance, remaining adversarial coverage, and release hardening remain open.
 
 ## 1. Goal
 
@@ -36,7 +36,13 @@ The package still requires deployment-owned provider configuration. The code doe
 - Ledger and authority-trust import/export/diagnostic commands remain registered extension points, not implemented core workflows.
 - The package smoke test validates the runtime on which it is executed against the declared engine floor and checks built exports; maintainers must run it on Node.js 22.12.0 and any additional runtime they intend to claim before release.
 
-## 4. Remaining Phase 7 work
+## 4. Batch 3 — explicit metadata refresh service
+
+The SDK exports `MajikTicketMetadataRefreshService` for explicit refresh and `NodeMetadataRefreshProvider` through the Node-only `majik-ticket/node` entry. The service calls the authority-trust resolver with the ticket's exact `authorityId` for the initial URL and every redirect, requires HTTPS, bounds redirects/deadline/response size, parses strict JSON, rejects claim-shaped response keys, and validates the result through `withMetadata()`. Any failure returns the original document unchanged. Parsing, serialization, verification, and redemption never invoke refresh automatically.
+
+The bundled Node provider sends a bodyless GET only to HTTPS port 443, rejects queries and unsafe URL components, resolves all DNS answers, rejects the full host if any answer is not public, pins the selected public address in the socket lookup, verifies the TLS certificate/hostname and connected peer, uses an isolated no-proxy Agent, refuses compressed responses, enforces a streamed byte ceiling, and returns redirects without following them. A custom provider for another runtime is trusted application code and must implement equivalent controls; the interface is not a sandbox.
+
+## 5. Remaining Phase 7 work
 
 ### Deployment provider and remaining CLI operations
 
@@ -46,9 +52,8 @@ The package still requires deployment-owned provider configuration. The code doe
 
 ### Metadata refresh
 
-- Implement opt-in metadata refresh through an injected provider.
-- Enforce independently trusted origins, HTTPS, redirect checks, DNS/IP destination validation, timeouts, response-size limits, content-type checks, and strict schema validation.
-- Preserve the local metadata snapshot when refresh is absent, unavailable, untrusted, malformed, or over limit.
+- Add live HTTPS/DNS integration tests for actual DNS pinning and rebinding resistance, TLS hostname/certificate validation, connected-peer checks, environment-proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+- Keep allowlisted origins dedicated to safe read-only JSON metadata; the current authority manifest allowlist is origin-scoped, not path-scoped.
 - Keep refresh separate from parse, verify, and redeem. Refreshed display data must never change signed claims or authorization decisions.
 
 ### Security and integration hardening
@@ -59,7 +64,7 @@ The package still requires deployment-owned provider configuration. The code doe
 - Review dependency health, package contents, exports, the declared runtime minimum, and any additional runtime compatibility claims.
 - Publish operational guidance for root provisioning, key backup/recovery, checkpoint protection, authenticated transport, and retention.
 
-## 5. Security invariants
+## 6. Security invariants
 
 - A signed `eventId` does not identify the event a scanner is currently serving. The scanner supplies an expected event from trusted configuration.
 - Required but unavailable event, holder, trust, status, or authority-context evidence is indeterminate and blocks admission.
@@ -68,7 +73,7 @@ The package still requires deployment-owned provider configuration. The code doe
 - `expiresAt` is immutable signed business validity. An authority-context update cannot extend it; V1 uses replacement tickets when a longer entitlement is required.
 - No ticket-embedded public key, unsigned metadata URL, or caller-controlled context may establish its own trust.
 
-## 6. Exit criteria
+## 7. Exit criteria
 
 Phase 7 is complete when production provider integrations and required CLI operations are implemented, metadata refresh has the required network safeguards, adversarial and profile coverage is complete, packaging/runtime behavior is reviewed, operational guidance is published, and all maintainer validation gates pass.
 

@@ -1,6 +1,6 @@
 # MajikTicket API Reference — V1 Issuance, Verification, Redemption, and Phase 6 Authority Trust
 
-**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 Batch 1 security regression coverage was merged in PRs #27–#28. The package does not include a production cloud/LAN transport or protected key-backup service. The initial Phase 7 CLI batch now implements draft validation, one-invocation issuance, unverified inspection, verification, and verify-then-redeem through the shared SDK facade. Deployment-owned provider configuration, persistent multi-step issuance, ledger/trust command workflows, and metadata refresh remain open.
+**Status:** The package implements MJKTIX V1 parsing/serialization, multi-party issuance, consumer verification, durable local redemption, and the Phase 6 authority-trust lifecycle (PRs #5–#26). Phase 7 security regression coverage was merged in PRs #27–#28, and the initial SDK-backed CLI workflows were merged in PR #30. The public API also exports `MajikTicketMetadataRefreshService` for explicit display-metadata refresh. The Node-only `majik-ticket/node` entry now exports `NodeMetadataRefreshProvider`, a direct GET-only HTTPS transport with DNS pinning, TLS peer checks, no environment proxy, and bounded streaming. Live-network/DNS-rebinding integration tests, deployment-owned host configuration, persistent multi-step issuance, and ledger/trust CLI workflows remain open.
 
 ## Public entry point
 
@@ -101,6 +101,44 @@ The public entry point exports:
 - `RedemptionSyncService`: conflict-aware receipt synchronization over an application-provided `RedemptionSyncTransport`. The transport must authenticate peers, protect the channel, authorize requested authorities, and implement bounded paging.
 
 Issuer proofs require the authority-signed `ticket.issue` delegation in the exact manifest/roster revision pinned by the ticket and evaluate that grant at the signed `issuedAt`. Root-key compromise requires out-of-band re-provisioning; a new manifest signed by the compromised key is not a recovery mechanism.
+
+## Explicit metadata refresh
+
+The `metadataRefreshUrl` field is an unsigned display-metadata hint. It is not trusted because it appears in a presented ticket. The SDK exports `MajikTicketMetadataRefreshService` for an explicit caller-invoked refresh. It is not called during parsing, serialization, verification, or redemption.
+
+The service uses `AuthorityTrustService.isMetadataOriginTrustedForAuthority(authorityId, url)` and a host-supplied single-hop transport. The authority ID always comes from the parsed ticket document, so a different authority's otherwise-valid trust bundle cannot authorize this refresh. For Node.js, use the bundled transport rather than writing a general-purpose `fetch()` wrapper:
+
+```ts
+import { AuthorityTrustService, MajikTicketMetadataRefreshService } from "majik-ticket";
+import { NodeMetadataRefreshProvider } from "majik-ticket/node";
+
+// authorityTrustService must use an independently provisioned root trust anchor.
+const refreshService = new MajikTicketMetadataRefreshService({
+  trustResolver: authorityTrustService,
+  provider: new NodeMetadataRefreshProvider(),
+  timeoutMs: 5_000,
+  maxResponseBytes: 25 * 1024 * 1024,
+  maxRedirects: 3,
+});
+
+const result = await refreshService.refresh(ticket);
+if (result.status === "updated") {
+  ticket = result.document; // new immutable display snapshot
+} else {
+  // Original document instance and cached metadata remain unchanged.
+  console.info("Metadata refresh skipped:", result.reason);
+}
+```
+
+`NodeMetadataRefreshProvider` has no configurable method, header, agent, proxy, credential, or redirect-following input. It always issues a bodyless GET over direct HTTPS port 443, with TLS certificate/hostname validation and a DNS-pinned socket. The transport checks every DNS answer and rejects the whole hostname if any answer is non-public; it pins the selected public address through the socket lookup callback and checks the actual peer address after TLS. It sends only fixed JSON/identity headers, refuses response compression, and streams no more than **25 MiB** (25 × 1024 × 1024 bytes). A caller may choose a smaller bound but cannot raise this ceiling. The refresh service parses the response with a request-scoped strict-JSON input limit matching the configured response ceiling (up to 25 MiB); the general V1 ticket-JSON parser keeps its existing 4 MiB default. This is an HTTP/JSON transport allowance, not a change to the MJKTIX V1 metadata format: canonical encoded outer metadata remains limited to 64 KiB, and `withMetadata()` rejects replacement metadata that exceeds that existing V1 limit. Large images and other assets should remain URL references. The provider returns redirects without following them; the SDK rechecks the destination against the ticket authority before the next request.
+
+A custom `MetadataRefreshProvider` for another runtime is trusted application code, not a sandbox. The service passes a frozen request object whose method is the literal `GET`, captures the provider function at construction, and limits its response, but a deliberately unsafe custom provider could disregard the interface. Implement the same DNS/IP pinning, peer validation, no-proxy, GET-only, redirect, timeout, and streaming rules before using a custom provider with untrusted ticket data.
+
+The metadata host must be dedicated to safe, read-only JSON metadata. The manifest allowlist is origin-scoped, not path-scoped: an authority must not allowlist a general-purpose origin that also exposes administrative or state-changing GET endpoints. Query strings are rejected to avoid query-controlled behavior or secrets in URLs. A custom provider is part of the trusted computing base; the service cannot make intentionally malicious host code safe.
+
+The service requires HTTPS on port 443, rejects credentials, fragments, and query strings, bounds URLs and redirect locations, checks each hop origin independently, accepts only successful JSON responses, parses strict JSON including duplicate-key rejection, rejects response keys that collide with ticket identity/claims/proof/eligibility/revocation/redemption fields, and validates replacement metadata through `MajikTicketDocument.withMetadata()`. The original `metadataRefreshUrl` is preserved and cannot be silently replaced by the response. On untrusted origins, invalid redirects, loops, timeout, cancellation, invalid content type/UTF-8/JSON/schema, provider failure, or response-limit failure, it returns status `unchanged` with the exact original document instance.
+
+A successful refresh returns status `updated` with the new immutable profile-projected document, source URL, resolved URL, and redirect count. The document retains the same ticket ID, signed claims, validity, usage policy, signer policy, proofs, and authority context; only unsigned display metadata changes. Refresh metadata must never decide validity, expiry, signer authorization, revocation, eligibility, or redemption.
 
 ## Stateful redemption
 

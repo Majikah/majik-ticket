@@ -162,6 +162,14 @@ describe("AuthorityTrustService", () => {
     expect(verification.manifestDigest.equals(anchor.initialManifestDigest!)).toBe(true);
     expect(await service.isMetadataOriginTrusted("https://authority.example.org/metadata")).toBe(true);
     expect(await service.isMetadataOriginTrusted("https://attacker.example.org")).toBe(false);
+    expect(await service.isMetadataOriginTrustedForAuthority(
+      authorityId,
+      "https://authority.example.org/metadata",
+    )).toBe(true);
+    expect(await service.isMetadataOriginTrustedForAuthority(
+      parseAuthorityId("another-authority"),
+      "https://authority.example.org/metadata",
+    )).toBe(false);
   });
 
   it("resolves the exact ticket-pinned authority key and roster after authentication", async () => {
