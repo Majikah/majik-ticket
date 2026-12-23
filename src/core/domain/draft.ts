@@ -11,9 +11,8 @@ import { TicketProfileId } from "./profiles.js";
 export class MajikTicketDraft<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
-  V extends number = number,
 > {
-  readonly #snapshot: TicketDraftSnapshot<P, TMetadata, V>;
+  readonly #snapshot: TicketDraftSnapshot<P, TMetadata>;
 
   private constructor(snapshot: TicketDraftSnapshot<P, TMetadata, V>, profiles: TicketProfileRegistry) {
     validateTicketDraftSnapshot(snapshot, profiles);
@@ -29,7 +28,7 @@ export class MajikTicketDraft<
   >(
     snapshot: TicketDraftSnapshot<P, TMetadata, V>,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
-  ): MajikTicketDraft<P, TMetadata, V> {
+  ): MajikTicketDraft<P, TMetadata> {
     return new MajikTicketDraft(snapshot, profiles);
   }
 
