@@ -27,16 +27,15 @@ export class MajikTicketFactory {
   createDraft<
     P extends TicketDraftInput["profile"]["id"],
     TMetadata extends TicketMetadata = TicketMetadata,
-    V extends number = number,
   >(
-    input: TicketDraftInput<P, TMetadata, V>,
-  ): MajikTicketDraft<P, TMetadata, V> {
+    input: TicketDraftInput<P, TMetadata>,
+  ): MajikTicketDraft<P, TMetadata> {
     this.#profiles.validate(input.profile, input.profileData);
     const now = this.#clock.now();
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) {
       throw new TypeError("ClockProvider.now() must return a valid Date.");
     }
-    const snapshot: TicketDraftSnapshot<P, TMetadata, V> = {
+    const snapshot: TicketDraftSnapshot<P, TMetadata> = {
       ...input,
       ticketId: this.#identifiers.createTicketId(),
       createdAt: now.toISOString(),
