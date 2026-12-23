@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { MajikTicketFactory } from "../../src/services/factory.js";
+import { MajikTicketFactory } from "../../src/core/services/factory.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
-import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseSignerId, UUIDv4Generator, CryptoIdentifierProvider } from "../../src/identity/ids.js";
+import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseSignerId, UUIDv4Generator, CryptoIdentifierProvider } from "../../src/core/identity/ids.js";
 
 const input = () => ({
   authorityId: parseAuthorityId("authority-1"),

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../../src/domain/types.js";
-import type { OpaqueSignatureArtifact } from "../../src/domain/proofs.js";
+import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../../src/core/domain/types.js";
+import type { OpaqueSignatureArtifact } from "../../src/core/domain/proofs.js";
 import type {
   AuthorityManifestCheckpoint,
   AuthorityTrustAnchor,
@@ -8,10 +8,10 @@ import type {
   SignedAuthorityContextUpdate,
   SignedAuthorityManifest,
   SignedTicketStatusUpdate,
-} from "../../src/domain/authority-records.js";
-import { createAuthoritySignerRosterDigest } from "../../src/ports/authority-manifest.js";
-import { AuthorityTrustService } from "../../src/services/authority-trust-service.js";
-import { digestSignedAuthorityContextUpdate, digestSignedAuthorityManifest } from "../../src/protocol/v1/authority-records.js";
+} from "../../src/core/domain/authority-records.js";
+import { createAuthoritySignerRosterDigest } from "../../src/core/ports/authority-manifest.js";
+import { AuthorityTrustService } from "../../src/core/services/authority-trust-service.js";
+import { digestSignedAuthorityContextUpdate, digestSignedAuthorityManifest } from "../../src/core/protocol/v1/authority-records.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
@@ -19,7 +19,7 @@ import {
   parseMajikKeyFingerprint,
   parseSignerId,
   parseTicketId,
-} from "../../src/identity/ids.js";
+} from "../../src/core/identity/ids.js";
 
 const authorityId = parseAuthorityId("authority-trust-fixture");
 const keyId = parseAuthorityKeyId("authority-trust-root-key");

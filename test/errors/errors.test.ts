@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MAJIK_TICKET_ERROR, MajikTicketError, OperationNotImplementedError, UnsupportedExtensionError } from "../../src/errors/errors.js";
+import { MAJIK_TICKET_ERROR, MajikTicketError, OperationNotImplementedError, UnsupportedExtensionError } from "../../src/core/errors/errors.js";
 
 describe("MajikTicket errors", () => {
   it("exposes stable machine-readable codes and safe JSON output", () => {

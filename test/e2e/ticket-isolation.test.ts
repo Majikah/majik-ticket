@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { KeyId, MajikKey } from "@majikah/majik-key";
-import type { TicketHolderPolicy } from "../../src/domain/policy.js";
-import type { TicketSignerIdentity } from "../../src/domain/types.js";
-import type { EventTicketProfileData } from "../../src/domain/profiles.js";
-import type { TicketAuthorizationResult } from "../../src/domain/results.js";
-import { FinalizedTicket } from "../../src/domain/ticket-document.js";
-import { MAJIK_TICKET_ERROR } from "../../src/errors/errors.js";
+import type { TicketHolderPolicy } from "../../src/core/domain/policy.js";
+import type { TicketSignerIdentity } from "../../src/core/domain/types.js";
+import type { EventTicketProfileData } from "../../src/core/domain/profiles.js";
+import type { TicketAuthorizationResult } from "../../src/core/domain/results.js";
+import { FinalizedTicket } from "../../src/core/domain/ticket-document.js";
+import { MAJIK_TICKET_ERROR } from "../../src/core/errors/errors.js";
 import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-provider.js";
 import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
 import {
@@ -14,18 +14,18 @@ import {
   parseEventId,
   parseIssuerId,
   parseSignerId,
-} from "../../src/identity/ids.js";
-import type { EventId } from "../../src/identity/ids.js";
-import type { AuthoritySignerRosterSnapshot } from "../../src/ports/authority-manifest.js";
-import { createAuthoritySignerRosterDigest } from "../../src/ports/authority-manifest.js";
-import type { ClockProvider } from "../../src/ports/clock.js";
-import type { TicketEligibilityEvaluator } from "../../src/ports/eligibility.js";
-import type { TrustResolver } from "../../src/ports/trust.js";
-import { MajikTicket } from "../../src/majik-ticket.js";
-import { MajikTicketFactory } from "../../src/services/factory.js";
-import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
-import { MajikTicketIssuer } from "../../src/services/issuer.js";
-import { MajikTicketVerificationService } from "../../src/services/verifier.js";
+} from "../../src/core/identity/ids.js";
+import type { EventId } from "../../src/core/identity/ids.js";
+import type { AuthoritySignerRosterSnapshot } from "../../src/core/ports/authority-manifest.js";
+import { createAuthoritySignerRosterDigest } from "../../src/core/ports/authority-manifest.js";
+import type { ClockProvider } from "../../src/core/ports/clock.js";
+import type { TicketEligibilityEvaluator } from "../../src/core/ports/eligibility.js";
+import type { TrustResolver } from "../../src/core/ports/trust.js";
+import { MajikTicket } from "../../src/core/majik-ticket.js";
+import { MajikTicketFactory } from "../../src/core/services/factory.js";
+import { MajikTicketIssuanceCoordinator } from "../../src/core/services/issuance-coordinator.js";
+import { MajikTicketIssuer } from "../../src/core/services/issuer.js";
+import { MajikTicketVerificationService } from "../../src/core/services/verifier.js";
 
 const PASSPHRASE = "MajikTicket-Isolation-E2E-Only!";
 const ISSUE_TIME = "2026-12-23T00:00:00.000Z";

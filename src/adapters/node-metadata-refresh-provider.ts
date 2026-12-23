@@ -5,7 +5,7 @@ import type { TLSSocket } from "node:tls";
 import type {
   MetadataRefreshHttpResponse,
   MetadataRefreshProvider,
-} from "../services/metadata-refresh.js";
+} from "../core/services/metadata-refresh.js";
 
 const MAX_METADATA_REFRESH_RESPONSE_BYTES = 25 * 1024 * 1024;
 const MAX_METADATA_TIMEOUT_MS = 30_000;

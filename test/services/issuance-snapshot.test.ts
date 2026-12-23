@@ -1,12 +1,12 @@
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import { describe, expect, it } from "vitest";
-import { decodeDeterministicCbor } from "../../src/cbor/deterministic-cbor.js";
-import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, parseSignerId } from "../../src/identity/ids.js";
-import { createTicketDigest } from "../../src/identity/digests.js";
-import { MajikTicketFactory } from "../../src/services/factory.js";
-import { MajikTicketIssuanceSnapshotFactory } from "../../src/services/issuance-snapshot.js";
-import { buildCanonicalTicketPayloadBytes } from "../../src/protocol/v1/wire.js";
-import type { TicketSignerIdentity } from "../../src/domain/types.js";
+import { decodeDeterministicCbor } from "../../src/core/cbor/deterministic-cbor.js";
+import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, parseSignerId } from "../../src/core/identity/ids.js";
+import { createTicketDigest } from "../../src/core/identity/digests.js";
+import { MajikTicketFactory } from "../../src/core/services/factory.js";
+import { MajikTicketIssuanceSnapshotFactory } from "../../src/core/services/issuance-snapshot.js";
+import { buildCanonicalTicketPayloadBytes } from "../../src/core/protocol/v1/wire.js";
+import type { TicketSignerIdentity } from "../../src/core/domain/types.js";
 
 const draftCreatedAt = "2026-12-22T00:00:00.000Z";
 const issuedAt = "2026-12-22T00:00:01.000Z";

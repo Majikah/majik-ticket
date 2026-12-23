@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { MajikTicket } from "../../src/majik-ticket.js";
-import { MajikTicketIssuer } from "../../src/services/issuer.js";
-import { MajikTicketVerifier } from "../../src/services/verifier.js";
-import type { MajikTicketDocument } from "../../src/domain/ticket-document.js";
-import type { TicketProtocolHandler } from "../../src/protocol/types.js";
-import { encodeDeterministicCbor } from "../../src/cbor/deterministic-cbor.js";
+import { MajikTicket } from "../../src/core/majik-ticket.js";
+import { MajikTicketIssuer } from "../../src/core/services/issuer.js";
+import { MajikTicketVerifier } from "../../src/core/services/verifier.js";
+import type { MajikTicketDocument } from "../../src/core/domain/ticket-document.js";
+import type { TicketProtocolHandler } from "../../src/core/protocol/types.js";
+import { encodeDeterministicCbor } from "../../src/core/cbor/deterministic-cbor.js";
 
 describe("MajikTicket root orchestrator", () => {
   it("exposes the lifecycle façades and default V1 protocol/container", () => {

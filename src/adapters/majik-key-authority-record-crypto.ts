@@ -7,14 +7,14 @@ import {
   resolveSignatureAlgorithms,
 } from "@majikah/majik-signature";
 import type { ExpectedSignerV2 } from "@majikah/majik-signature";
-import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../domain/types.js";
-import { authorityRecordContentType, type AuthorityRecordSignatureRequest } from "../domain/authority-records.js";
-import type { AuthorityRecordSigner, AuthorityRecordSignatureVerifier } from "../ports/authority-record-crypto.js";
-import { ProviderUnavailableError, MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
+import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../core/domain/types.js";
+import { authorityRecordContentType, type AuthorityRecordSignatureRequest } from "../core/domain/authority-records.js";
+import type { AuthorityRecordSigner, AuthorityRecordSignatureVerifier } from "../core/ports/authority-record-crypto.js";
+import { ProviderUnavailableError, MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../core/errors/errors.js";
 import { bytesToBase64 } from "@majikah/majik-signature";
-import { assertCanonicalUtcTimestamp } from "../validation/common.js";
-import { parseAuthorityId } from "../identity/ids.js";
-import type { AuthorityId } from "../identity/ids.js";
+import { assertCanonicalUtcTimestamp } from "../core/validation/common.js";
+import { parseAuthorityId } from "../core/identity/ids.js";
+import type { AuthorityId } from "../core/identity/ids.js";
 
 /**
  * Create the public X25519 authority identity descriptor for a MajikKey handle.
@@ -133,7 +133,7 @@ export class MajikKeyAuthorityRecordCrypto implements AuthorityRecordSigner, Aut
     });
   }
 
-  async verify(request: AuthorityRecordSignatureRequest, signature: import("../domain/proofs.js").OpaqueSignatureArtifact): Promise<boolean> {
+  async verify(request: AuthorityRecordSignatureRequest, signature: import("../core/domain/proofs.js").OpaqueSignatureArtifact): Promise<boolean> {
     try {
       this.#assertRequest(request, request.signer, false);
       if (signature.provider !== "@majikah/majik-signature" || signature.version !== 2 ||

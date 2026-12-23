@@ -6,7 +6,7 @@ import {
   parseTicketId,
   parseUuidV4,
   parseMajikKeyFingerprint,
-} from "../../src/identity/ids.js";
+} from "../../src/core/identity/ids.js";
 
 describe("UUIDv4 identity", () => {
   it("uses the uuid package's secure default generator", () => {

@@ -6,18 +6,18 @@ import {
   bytesToBase64,
 } from "@majikah/majik-signature";
 import type { ExpectedSignerV2 } from "@majikah/majik-signature";
-import type { TicketHolderPolicy } from "../../src/domain/policy.js";
-import type { TicketSignerIdentity } from "../../src/domain/types.js";
-import type { TicketUsagePolicy } from "../../src/domain/validity.js";
-import type { AuthorityContextReference, TicketSupersessionReference } from "../../src/domain/types.js";
+import type { TicketHolderPolicy } from "../../src/core/domain/policy.js";
+import type { TicketSignerIdentity } from "../../src/core/domain/types.js";
+import type { TicketUsagePolicy } from "../../src/core/domain/validity.js";
+import type { AuthorityContextReference, TicketSupersessionReference } from "../../src/core/domain/types.js";
 import {
   EventTicket,
   FinalizedTicket,
-} from "../../src/domain/ticket-document.js";
+} from "../../src/core/domain/ticket-document.js";
 import {
   MAJIK_TICKET_ERROR,
   OperationNotImplementedError,
-} from "../../src/errors/errors.js";
+} from "../../src/core/errors/errors.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
@@ -28,38 +28,38 @@ import {
   parseTicketId,
   parseVerifierId,
   type IdentifierProvider,
-} from "../../src/identity/ids.js";
+} from "../../src/core/identity/ids.js";
 import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-provider.js";
 import { MajikKeyRedemptionReceiptSigner } from "../../src/adapters/majik-key-redemption-receipt-signer.js";
-import { MajikTicketRedemptionReceiptVerifier } from "../../src/services/redemption-receipt-verifier.js";
+import { MajikTicketRedemptionReceiptVerifier } from "../../src/core/services/redemption-receipt-verifier.js";
 import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
-import type { AuthoritySignerRosterSnapshot } from "../../src/ports/authority-manifest.js";
-import { createAuthoritySignerRosterDigest } from "../../src/ports/authority-manifest.js";
-import type { ClockProvider } from "../../src/ports/clock.js";
+import type { AuthoritySignerRosterSnapshot } from "../../src/core/ports/authority-manifest.js";
+import { createAuthoritySignerRosterDigest } from "../../src/core/ports/authority-manifest.js";
+import type { ClockProvider } from "../../src/core/ports/clock.js";
 import type {
   RedemptionConsumeRequest,
   RedemptionReceiptFactory,
   RedemptionStore,
-} from "../../src/ports/redemption-store.js";
-import type { TrustResolver } from "../../src/ports/trust.js";
-import type { TicketStatusResolver } from "../../src/ports/ticket-status.js";
-import type { AuthorityContextResolver } from "../../src/ports/authority-context.js";
-import type { TicketEligibilityEvaluator } from "../../src/ports/eligibility.js";
+} from "../../src/core/ports/redemption-store.js";
+import type { TrustResolver } from "../../src/core/ports/trust.js";
+import type { TicketStatusResolver } from "../../src/core/ports/ticket-status.js";
+import type { AuthorityContextResolver } from "../../src/core/ports/authority-context.js";
+import type { TicketEligibilityEvaluator } from "../../src/core/ports/eligibility.js";
 import type {
   FailedTicketVerificationResult,
   TicketVerificationResult,
   ValidTicketVerificationResult,
   TicketAuthorizationResult,
-} from "../../src/domain/results.js";
-import { MajikTicket } from "../../src/majik-ticket.js";
-import { buildCanonicalTicketPayloadDigest } from "../../src/protocol/v1/wire.js";
-import { MajikTicketFactory } from "../../src/services/factory.js";
-import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
-import { MajikTicketIssuer } from "../../src/services/issuer.js";
-import { MajikTicketRedeemer } from "../../src/services/redeemer.js";
-import { MajikTicketVerifier, MajikTicketVerificationService, MAX_TICKET_CLOCK_SKEW_TOLERANCE_MS } from "../../src/services/verifier.js";
-import type { MajikTicketVerificationServiceOptions } from "../../src/services/verifier.js";
-import type { TicketVerifierPort } from "../../src/services/verifier.js";
+} from "../../src/core/domain/results.js";
+import { MajikTicket } from "../../src/core/majik-ticket.js";
+import { buildCanonicalTicketPayloadDigest } from "../../src/core/protocol/v1/wire.js";
+import { MajikTicketFactory } from "../../src/core/services/factory.js";
+import { MajikTicketIssuanceCoordinator } from "../../src/core/services/issuance-coordinator.js";
+import { MajikTicketIssuer } from "../../src/core/services/issuer.js";
+import { MajikTicketRedeemer } from "../../src/core/services/redeemer.js";
+import { MajikTicketVerifier, MajikTicketVerificationService, MAX_TICKET_CLOCK_SKEW_TOLERANCE_MS } from "../../src/core/services/verifier.js";
+import type { MajikTicketVerificationServiceOptions } from "../../src/core/services/verifier.js";
+import type { TicketVerifierPort } from "../../src/core/services/verifier.js";
 
 const PASSPHRASE = "MajikTicket-E2E-Test-Only!";
 const INITIAL_NOW = "2026-12-22T08:00:00.000Z";

@@ -10,19 +10,19 @@ import {
   MAJIK_TICKET_ERROR,
   MajikTicketValidationError,
   ProviderUnavailableError,
-} from "../../src/errors/errors.js";
+} from "../../src/core/errors/errors.js";
 import {
   MajikKeySigningProvider,
   majikTicketSignatureContentType,
   type MajikKeySignerBinding,
 } from "../../src/adapters/majik-key-signing-provider.js";
-import type { OpaqueSignatureArtifact } from "../../src/domain/proofs.js";
-import type { TicketSignatureRequest } from "../../src/domain/types.js";
+import type { OpaqueSignatureArtifact } from "../../src/core/domain/proofs.js";
+import type { TicketSignatureRequest } from "../../src/core/domain/types.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
   parseSignerId,
-} from "../../src/identity/ids.js";
+} from "../../src/core/identity/ids.js";
 
 const PASSPHRASE = "TestPassphrase123!";
 const AUTHORITY_ID = parseAuthorityId("event-authority");

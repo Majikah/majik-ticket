@@ -13,25 +13,25 @@ import {
   parseTicketId,
   parseEventId,
   parseMajikKeyFingerprint,
-} from "../../src/identity/ids.js";
+} from "../../src/core/identity/ids.js";
 import {
   EventTicket,
   FinalizedTicket,
   MajikTicketDocument,
-} from "../../src/domain/ticket-document.js";
-import { majikTicketSignatureContentType } from "../../src/domain/signature-content-type.js";
+} from "../../src/core/domain/ticket-document.js";
+import { majikTicketSignatureContentType } from "../../src/core/domain/signature-content-type.js";
 import type {
   TicketDocumentData,
   TicketMetadata,
   FinalizedTicketData,
   EventMetadata,
-} from "../../src/domain/types.js";
+} from "../../src/core/domain/types.js";
 import {
   buildCanonicalTicketDocumentDigest,
   buildCanonicalTicketPayloadBytes,
   buildCanonicalTicketPayloadDigest,
   serializeMajikTicketV1,
-} from "../../src/protocol/v1/wire.js";
+} from "../../src/core/protocol/v1/wire.js";
 
 const ALGORITHM = "classic:ed25519" as const;
 const encoded = (bytes: Uint8Array): string =>

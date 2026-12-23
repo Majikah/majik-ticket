@@ -2,10 +2,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { KeyId, MajikKey } from "@majikah/majik-key";
 import { MajikHash, HASH_ALGORITHM_ID } from "@majikah/majik-signature";
 import { MajikKeyRedemptionReceiptSigner } from "../../src/adapters/majik-key-redemption-receipt-signer.js";
-import type { TicketRedemptionReceipt, TicketRedemptionReceiptPayload } from "../../src/domain/redemption-receipt.js";
-import { parseAuthorityId, parseAuthorityKeyId, parseRedemptionId, parseSignerId, parseTicketId, parseVerifierId } from "../../src/identity/ids.js";
-import { buildTicketRedemptionReceiptSigningBytes, serializeTicketRedemptionReceipt } from "../../src/protocol/v1/redemption-receipt.js";
-import { reconcileRedemptionReceipts } from "../../src/services/redemption-reconciliation.js";
+import type { TicketRedemptionReceipt, TicketRedemptionReceiptPayload } from "../../src/core/domain/redemption-receipt.js";
+import { parseAuthorityId, parseAuthorityKeyId, parseRedemptionId, parseSignerId, parseTicketId, parseVerifierId } from "../../src/core/identity/ids.js";
+import { buildTicketRedemptionReceiptSigningBytes, serializeTicketRedemptionReceipt } from "../../src/core/protocol/v1/redemption-receipt.js";
+import { reconcileRedemptionReceipts } from "../../src/core/services/redemption-reconciliation.js";
 
 const PASSPHRASE = "MajikTicket-Reconciliation-Test!";
 const ALGORITHMS = [KeyId.ED25519, KeyId.ML_DSA_87] as const;

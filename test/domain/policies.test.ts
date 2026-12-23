@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
-import { parseAuthorityKeyId, parseMajikKeyFingerprint, parseSignerId } from "../../src/identity/ids.js";
-import { validateTicketHolderPolicy, validateTicketSigningPolicy } from "../../src/validation/policy.js";
+import { parseAuthorityKeyId, parseMajikKeyFingerprint, parseSignerId } from "../../src/core/identity/ids.js";
+import { validateTicketHolderPolicy, validateTicketSigningPolicy } from "../../src/core/validation/policy.js";
 
 const holderFingerprint = parseMajikKeyFingerprint(btoa(String.fromCharCode(...new Uint8Array(32).fill(7))));
 

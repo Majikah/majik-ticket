@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { MajikTicket } from "../../src/majik-ticket.js";
-import { TicketProtocolRegistry } from "../../src/protocol/registry.js";
-import { MajikTicketV1Protocol } from "../../src/protocol/v1/handler.js";
+import { MajikTicket } from "../../src/core/majik-ticket.js";
+import { TicketProtocolRegistry } from "../../src/core/protocol/registry.js";
+import { MajikTicketV1Protocol } from "../../src/core/protocol/v1/handler.js";
 import {
   UnsupportedProtocolVersionError,
   UnsupportedContainerVersionError,
   ProtocolDetectionError,
-} from "../../src/errors/errors.js";
-import { encodeDeterministicCbor } from "../../src/cbor/deterministic-cbor.js";
+} from "../../src/core/errors/errors.js";
+import { encodeDeterministicCbor } from "../../src/core/cbor/deterministic-cbor.js";
 
 describe("protocol-aware MajikTicket orchestrator", () => {
   it("auto-detects the exact MJKTIX protocol and container versions", () => {

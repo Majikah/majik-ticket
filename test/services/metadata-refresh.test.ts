@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
-import { EventTicket } from "../../src/domain/ticket-document.js";
-import type { EventMetadata, TicketDocumentData } from "../../src/domain/types.js";
+import { EventTicket } from "../../src/core/domain/ticket-document.js";
+import type { EventMetadata, TicketDocumentData } from "../../src/core/domain/types.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
@@ -9,12 +9,12 @@ import {
   parseIssuerId,
   parseSignerId,
   parseTicketId,
-} from "../../src/identity/ids.js";
+} from "../../src/core/identity/ids.js";
 import {
   MajikTicketMetadataRefreshService,
   type MetadataRefreshHttpResponse,
   type MetadataRefreshProvider,
-} from "../../src/services/metadata-refresh.js";
+} from "../../src/core/services/metadata-refresh.js";
 
 const REFRESH_URL = "https://metadata.example.test/events/one";
 const STARTS_AT = "2027-04-01T09:00:00.000Z";

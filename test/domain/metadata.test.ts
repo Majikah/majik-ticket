@@ -7,14 +7,14 @@ import type {
   TicketDraftInput,
   TicketDraftSnapshot,
   TicketMetadata,
-} from "../../src/domain/types.js";
-import type { MajikTicketDraft } from "../../src/domain/draft.js";
+} from "../../src/core/domain/types.js";
+import type { MajikTicketDraft } from "../../src/core/domain/draft.js";
 import {
   EventTicket,
   MajikTicketDocument,
   projectTicketProfile,
-} from "../../src/domain/ticket-document.js";
-import { MajikTicketFactory } from "../../src/services/factory.js";
+} from "../../src/core/domain/ticket-document.js";
+import { MajikTicketFactory } from "../../src/core/services/factory.js";
 
 type ConferenceMetadata = {
   readonly track: string;

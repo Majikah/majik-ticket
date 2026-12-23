@@ -1,13 +1,13 @@
 /** Public MajikTicket protocol-aware orchestrator. */
-export * from "./cbor/index.js";
+export * from "./core/cbor/index.js";
 export * from "./adapters/index.js";
-export { MajikTicket } from "./majik-ticket.js";
-export type { MajikTicketOptions } from "./majik-ticket.js";
+export { MajikTicket } from "./core/majik-ticket.js";
+export type { MajikTicketOptions } from "./core/majik-ticket.js";
 
-export * from "./errors/index.js";
-export * from "./identity/index.js";
-export * from "./domain/index.js";
-export * from "./ports/index.js";
-export * from "./profiles/index.js";
-export * from "./protocol/index.js";
-export * from "./services/index.js";
+export * from "./core/errors/index.js";
+export * from "./core/identity/index.js";
+export * from "./core/domain/index.js";
+export * from "./core/ports/index.js";
+export * from "./core/profiles/index.js";
+export * from "./core/protocol/index.js";
+export * from "./core/services/index.js";

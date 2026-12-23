@@ -2,16 +2,16 @@ import { Command, CommanderError } from "commander";
 import { open, readFile, rename, unlink } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { dirname, extname } from "node:path";
-import { MajikTicket } from "../majik-ticket.js";
-import { FinalizedTicket } from "../domain/ticket-document.js";
-import type { FinalizedTicketData, TicketDraftInput } from "../domain/types.js";
-import type { TicketRedemptionAttempt } from "../domain/results.js";
-import { parseRedemptionId, parseSignerId } from "../identity/ids.js";
+import { MajikTicket } from "../core/majik-ticket.js";
+import { FinalizedTicket } from "../core/domain/ticket-document.js";
+import type { FinalizedTicketData, TicketDraftInput } from "../core/domain/types.js";
+import type { TicketRedemptionAttempt } from "../core/domain/results.js";
+import { parseRedemptionId, parseSignerId } from "../core/identity/ids.js";
 import { FileRedemptionStore } from "../adapters/file-redemption-store.js";
-import { parseAuthorityTrustBundle } from "../protocol/v1/authority-records.js";
-import { assertCanonicalUtcTimestamp } from "../validation/common.js";
-import { parseStrictJsonText } from "../validation/strict-json.js";
-import { MAJIK_TICKET_ERROR, MajikTicketError } from "../errors/errors.js";
+import { parseAuthorityTrustBundle } from "../core/protocol/v1/authority-records.js";
+import { assertCanonicalUtcTimestamp } from "../core/validation/common.js";
+import { parseStrictJsonText } from "../core/validation/strict-json.js";
+import { MAJIK_TICKET_ERROR, MajikTicketError } from "../core/errors/errors.js";
 import type {
   TicketCliFileSystem,
   TicketCliHandlers,
