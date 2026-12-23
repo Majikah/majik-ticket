@@ -1,11 +1,14 @@
 import { Command, CommanderError } from "commander";
-import { open, readFile, unlink } from "node:fs/promises";
-import { extname } from "node:path";
+import { open, readFile, rename, unlink } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { dirname, extname } from "node:path";
 import { MajikTicket } from "../majik-ticket.js";
 import { FinalizedTicket } from "../domain/ticket-document.js";
 import type { FinalizedTicketData, TicketDraftInput } from "../domain/types.js";
 import type { TicketRedemptionAttempt } from "../domain/results.js";
-import { parseRedemptionId } from "../identity/ids.js";
+import { parseRedemptionId, parseSignerId } from "../identity/ids.js";
+import { FileRedemptionStore } from "../adapters/file-redemption-store.js";
+import { parseAuthorityTrustBundle } from "../protocol/v1/authority-records.js";
 import { assertCanonicalUtcTimestamp } from "../validation/common.js";
 import { parseStrictJsonText } from "../validation/strict-json.js";
 import { MAJIK_TICKET_ERROR, MajikTicketError } from "../errors/errors.js";
@@ -38,6 +41,72 @@ const DEFAULT_FILES: TicketCliFileSystem = {
       throw error;
     }
     await handle.close();
+  },
+  writeFileAtomic: async (path, data) => {
+    const temporaryPath = path + ".tmp-" + randomUUID();
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    try {
+      handle = await open(temporaryPath, "wx", 0o600);
+      await handle.writeFile(data);
+      await handle.sync();
+      await handle.close();
+      handle = undefined;
+      await rename(temporaryPath, path);
+      try {
+        const directory = await open(dirname(path), "r");
+        try { await directory.sync(); } finally { await directory.close(); }
+      } catch {
+        // Directory fsync is unavailable on some supported Windows filesystems.
+      }
+    } catch (error) {
+      await handle?.close().catch(() => undefined);
+      await unlink(temporaryPath).catch(() => undefined);
+      throw error;
+    }
+  },
+  withExclusiveLock: async <T>(path: string, operation: () => Promise<T>): Promise<T> => {
+    const lockPath = path + ".lock";
+    const deadline = Date.now() + 10_000;
+    let handle: Awaited<ReturnType<typeof open>> | undefined;
+    while (!handle) {
+      try {
+        handle = await open(lockPath, "wx", 0o600);
+        await handle.writeFile(JSON.stringify({
+          schema: "MJKTIX-CLI-SESSION-LOCK",
+          version: 1,
+          pid: process.pid,
+          hostname: process.env.COMPUTERNAME ?? process.env.HOSTNAME ?? "unknown",
+          createdAt: new Date().toISOString(),
+        }) + "\n");
+        await handle.sync();
+      } catch (error) {
+        if (handle) {
+          await handle.close().catch(() => undefined);
+          handle = undefined;
+          await unlink(lockPath).catch(() => undefined);
+        }
+        if (!isExistingFile(error)) throw error;
+        if (Date.now() >= deadline) {
+          throw new Error(`Timed out waiting for issuance-session lock: ${lockPath}`);
+        }
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    }
+    try {
+      return await operation();
+    } finally {
+      await handle.close();
+      await unlink(lockPath).catch((error) => {
+        if (!isMissingFile(error)) throw error;
+      });
+    }
+  },
+  removeFile: async (path) => {
+    try {
+      await unlink(path);
+    } catch (error) {
+      if (!isMissingFile(error)) throw error;
+    }
   },
 };
 
@@ -132,6 +201,38 @@ function isMissingFile(error: unknown): boolean {
 
 function isExistingFile(error: unknown): boolean {
   return !!error && typeof error === "object" && "code" in error && error.code === "EEXIST";
+}
+
+function requireSessionLock(
+  files: TicketCliFileSystem,
+): <T>(path: string, operation: () => Promise<T>) => Promise<T> {
+  if (!files.withExclusiveLock) {
+    throw new CliUnavailableError("Persistent issuance requires exclusive session locking from the CLI filesystem adapter.");
+  }
+  return <T>(path: string, operation: () => Promise<T>): Promise<T> =>
+    files.withExclusiveLock!(path, operation);
+}
+
+function requireSessionAtomicWrite(
+  files: TicketCliFileSystem,
+): (path: string, data: Uint8Array) => Promise<void> {
+  if (!files.writeFileAtomic) {
+    throw new CliUnavailableError("Co-signing requires atomic session replacement from the CLI filesystem adapter.");
+  }
+  return (path, data) => files.writeFileAtomic!(path, data);
+}
+
+function requireSessionRemoveFile(
+  files: TicketCliFileSystem,
+): (path: string) => Promise<void> {
+  if (!files.removeFile) {
+    throw new CliUnavailableError("Finalization requires pending-session removal support from the CLI filesystem adapter.");
+  }
+  return (path) => files.removeFile!(path);
+}
+
+function encodeSession(session: unknown): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(session, null, 2) + "\n");
 }
 
 async function loadOrCreateAttempt(
@@ -338,10 +439,11 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     });
 
   program.command("issue <draft>")
-    .description("Issue and finalize a ticket when all required proofs can be collected in one invocation")
+    .description("Issue a ticket; persist a pending session when staff or holder proofs remain")
     .requiredOption("--authority-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
     .requiredOption("--issuer-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
-    .requiredOption("-o, --output <path>", "New output path; existing files are never overwritten")
+    .requiredOption("-o, --output <path>", "Finalized ticket output; existing files are never overwritten")
+    .option("--pending-file <path>", "Private JSON checkpoint used when additional signatures are required")
     .action(async (input: string, commandOptions: Record<string, unknown>) => {
       try {
         const runtime = requireHost();
@@ -349,6 +451,29 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
         const value = asRecord(parseStrictJsonText(await readText(input)));
         const draftValue = sdk.createDraft(value as unknown as TicketDraftInput);
         const pending = await sdk.issuer.issue(draftValue);
+        if ((pending.missingSignerIds?.length ?? 0) > 0) {
+          const pendingFile = String(commandOptions.pendingFile ?? "");
+          if (!pendingFile) {
+            throw new CliUnavailableError(
+              "This ticket requires additional staff or holder proofs. Re-run issue with --pending-file <path> so the unsealed issuance can be resumed safely.",
+            );
+          }
+          if (pendingFile === String(commandOptions.output)) {
+            throw new TypeError("--pending-file and --output must be different paths.");
+          }
+          const session = sdk.issuer.exportPending(pending);
+          await files.writeFileExclusive(pendingFile, encodeSession(session));
+          emit("success", "issue", {
+            status: "pending",
+            ticketId: draftValue.ticketId,
+            pendingFile,
+            collectedProofs: pending.collectedProofs,
+            missingPurposes: pending.missingPurposes,
+            missingSignerIds: pending.missingSignerIds,
+          });
+          io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+          return;
+        }
         const finalized = await sdk.issuer.finalize(pending);
         const bytes = await sdk.serialize(finalized);
         const output = String(commandOptions.output);
@@ -366,18 +491,87 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     });
 
   program.command("cosign <pending>")
-    .description("Collect a signer proof on a pending issuance workflow")
+    .description("Restore a pending issuance, collect one authorized proof, and atomically persist the updated session")
+    .requiredOption("--signer-id <id>", "Authority-authorized signer ID to collect")
     .requiredOption("--signer-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
-    .action((pending: string, commandOptions: Record<string, unknown>) =>
-      invokeExtension("cosign", [pending], commandOptions),
-    );
+    .option("--authority-key-ref <reference>", "Opaque local authority-key reference for trust/signing composition")
+    .option("--issuer-key-ref <reference>", "Opaque local issuer-key reference for signer resolution")
+    .action(async (pendingFile: string, commandOptions: Record<string, unknown>) => {
+      try {
+        const runtime = requireHost();
+        const sdk = await runtime.createSdk(keyReferences(commandOptions));
+        const withExclusiveLock = requireSessionLock(files);
+        const writeFileAtomic = requireSessionAtomicWrite(files);
+        const signerId = parseSignerId(commandOptions.signerId);
+        const result = await withExclusiveLock(pendingFile, async () => {
+          const session = parseStrictJsonText(await readText(pendingFile));
+          const pending = await sdk.issuer.restorePending(session);
+          const updated = await sdk.issuer.collectSignature(pending, signerId);
+          const saved = sdk.issuer.exportPending(updated);
+          await writeFileAtomic(pendingFile, encodeSession(saved));
+          return updated;
+        });
+        emit("success", "cosign", {
+          status: "pending",
+          pendingFile,
+          signerId,
+          collectedProofs: result.collectedProofs,
+          missingPurposes: result.missingPurposes,
+          missingSignerIds: result.missingSignerIds,
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("cosign", error);
+      }
+    });
 
   program.command("finalize <pending>")
-    .description("Finalize a pending issuance workflow")
+    .description("Restore a pending issuance, revalidate all proofs, and write the finalized ticket")
     .requiredOption("--authority-key-ref <reference>", "Opaque local key-provider reference; never raw key bytes")
-    .action((pending: string, commandOptions: Record<string, unknown>) =>
-      invokeExtension("finalize", [pending], commandOptions),
-    );
+    .requiredOption("-o, --output <path>", "New finalized ticket path; existing files are never overwritten")
+    .option("--issuer-key-ref <reference>", "Opaque local issuer-key reference for signer resolution")
+    .action(async (pendingFile: string, commandOptions: Record<string, unknown>) => {
+      try {
+        const runtime = requireHost();
+        const sdk = await runtime.createSdk(keyReferences(commandOptions));
+        const withExclusiveLock = requireSessionLock(files);
+        const removeFile = requireSessionRemoveFile(files);
+        const output = String(commandOptions.output);
+        if (output === pendingFile) throw new TypeError("--output and the pending session path must be different.");
+        const finalized = await withExclusiveLock(pendingFile, async () => {
+          const session = parseStrictJsonText(await readText(pendingFile));
+          const pending = await sdk.issuer.restorePending(session);
+          if ((pending.missingSignerIds?.length ?? 0) > 0) {
+            throw new MajikTicketError(
+              MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+              "Required staff or holder proofs are still missing; collect them with cosign before finalizing.",
+            );
+          }
+          const ticket = await sdk.issuer.finalize(pending);
+          const bytes = await sdk.serialize(ticket);
+          await files.writeFileExclusive(output, bytes);
+          let pendingFileRemoved = false;
+          try {
+            await removeFile(pendingFile);
+            pendingFileRemoved = true;
+          } catch {
+            // The finalized output is already durable. A retained unsealed
+            // checkpoint is harmless and can be manually removed.
+          }
+          return { ticket, bytesWritten: bytes.byteLength, pendingFileRemoved };
+        });
+        emit("success", "finalize", {
+          status: "finalized",
+          ticketId: finalized.ticket.ticketId,
+          output,
+          bytesWritten: finalized.bytesWritten,
+          pendingFileRemoved: finalized.pendingFileRemoved,
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("finalize", error);
+      }
+    });
 
   program.command("inspect <ticket>")
     .description("Parse and display ticket claims; output is explicitly unverified")
@@ -474,23 +668,89 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     });
 
   const ledger = program.command("ledger").description("Inspect and export redemption ledgers");
-  ledger.command("inspect <store>").action((path: string, commandOptions: Record<string, unknown>) =>
-    invokeExtension("ledger.inspect", [path], commandOptions),
-  );
+  ledger.command("inspect <store>")
+    .description("Show a read-only summary of a local redemption ledger")
+    .action(async (path: string) => {
+      try {
+        // Read first so an inspection never creates a new empty ledger.
+        await readBytes(path);
+        const store = new FileRedemptionStore({ filePath: path });
+        // FileRedemptionStore validates the stored hash chain before emitting
+        // this canonical JSON snapshot. Parsing this library-generated value
+        // avoids imposing the ticket-JSON 4 MiB limit on a potentially larger
+        // local ledger backup.
+        const snapshot = asRecord(JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(await store.exportSnapshot()),
+        ));
+        if (!Array.isArray(snapshot.records)) {
+          throw new TypeError("The exported redemption ledger snapshot has no records array.");
+        }
+        emit("success", "ledger.inspect", {
+          schema: "MJKTIX-REDEMPTION-LEDGER",
+          ledgerId: snapshot.ledgerId,
+          revision: snapshot.revision,
+          headHash: snapshot.headHash,
+          receiptCount: snapshot.records.length,
+          trustState: "local-integrity-checked",
+          coordinationScope: "same-host-local-file",
+          notice: "The hash chain and stored receipts were parsed locally. This does not prove the external backup checkpoint is current or that disconnected ledgers are globally coordinated.",
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("ledger.inspect", error);
+      }
+    });
   ledger.command("export <store>")
-    .option("-o, --output <path>")
-    .action((path: string, commandOptions: Record<string, unknown>) =>
-      invokeExtension("ledger.export", [path], commandOptions),
-    );
+    .description("Export an integrity-checked redemption-ledger snapshot")
+    .requiredOption("-o, --output <path>", "New snapshot output path")
+    .action(async (path: string, commandOptions: Record<string, unknown>) => {
+      try {
+        await readBytes(path);
+        const store = new FileRedemptionStore({ filePath: path });
+        const bytes = await store.exportSnapshot();
+        const output = String(commandOptions.output);
+        await files.writeFileExclusive(output, bytes);
+        emit("success", "ledger.export", {
+          output,
+          bytesWritten: bytes.byteLength,
+          notice: "Keep the independently retained ledger checkpoint outside this snapshot; a hash chain alone cannot detect rollback to an older valid snapshot.",
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("ledger.export", error);
+      }
+    });
 
   const authority = program.command("authority").description("Inspect locally provisioned authority trust");
   const trust = authority.command("trust").description("Inspect or import authority trust material");
-  trust.command("inspect <bundle>").action((path: string, commandOptions: Record<string, unknown>) =>
-    invokeExtension("authority.trust.inspect", [path], commandOptions),
-  );
-  trust.command("import <bundle>").action((path: string, commandOptions: Record<string, unknown>) =>
-    invokeExtension("authority.trust.import", [path], commandOptions),
-  );
+  trust.command("inspect <bundle>")
+    .description("Inspect a trust bundle structurally without treating it as a trust anchor")
+    .action(async (path: string) => {
+      try {
+        const bundle = parseAuthorityTrustBundle(await readBytes(path));
+        emit("success", "authority.trust.inspect", {
+          schema: bundle.schema,
+          version: bundle.version,
+          authorityId: bundle.authorityId,
+          manifestRevisions: bundle.manifests.map((entry) => entry.payload.revision),
+          statusUpdateRevisions: bundle.statusUpdates.map((entry) => entry.payload.revision),
+          contextUpdateRevisions: bundle.contextUpdates.map((entry) => ({
+            profile: entry.payload.profile,
+            revision: entry.payload.revision,
+          })),
+          trustState: "unverified",
+          notice: "Structural parsing is not trust verification. Provision an authority root and monotonic checkpoint independently, then use AuthorityTrustService to authenticate the manifest, status, and context chains.",
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("authority.trust.inspect", error);
+      }
+    });
+  trust.command("import <bundle>")
+    .description("Import authority trust using a deployment-owned root and checkpoint policy")
+    .action((path: string, commandOptions: Record<string, unknown>) =>
+      invokeExtension("authority.trust.import", [path], commandOptions),
+    );
 
   program.configureOutput({
     writeOut: (line) => io.stdout(line.trimEnd()),

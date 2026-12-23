@@ -29,7 +29,6 @@ import type {
 } from "../../domain/types.js";
 import type {
   TicketHolderPolicy,
-  TicketSignaturePurpose,
   TicketSignerRole,
   TicketSigningPolicy,
   StaffSignerPolicy,
@@ -835,18 +834,33 @@ function signerProofsFromCbor(value: unknown): readonly TicketSignerProofReferen
     const field = "proofs.signerProofs[" + index + "]";
     const map = requireMap(entry, field);
     exactKeys(map, [0,1,2,3,4,5], [0,1,2,3,4,5], field);
+    const role = readText(map.get(3), field + ".role", 32);
+    const purpose = readText(map.get(4), field + ".purpose", 64);
+    const supportedRoles: readonly TicketSignerRole[] = ["authority", "issuer", "staff", "holder"];
+    const supportedPurposes: readonly TicketSignerProofReference["purpose"][] = [
+      "ticket-authority",
+      "ticket-issuer",
+      "staff-cosign",
+      "holder-acceptance",
+    ];
+    if (!supportedRoles.includes(role as TicketSignerRole)) {
+      invalid(field + ".role", "Unsupported signer-proof role.", MAJIK_TICKET_ERROR.INVALID_CBOR);
+    }
+    if (!supportedPurposes.includes(purpose as TicketSignerProofReference["purpose"])) {
+      invalid(field + ".purpose", "Unsupported signer-proof purpose.", MAJIK_TICKET_ERROR.INVALID_CBOR);
+    }
     return {
       signerId: parseSignerId(readText(map.get(0), field + ".signerId", 256)),
       keyId: parseAuthorityKeyId(readText(map.get(1), field + ".keyId", 256)),
       keyFingerprint: parseMajikKeyFingerprint(map.get(2), field + ".keyFingerprint"),
-      role: readText(map.get(3), field + ".role", 32) as TicketSignerRole,
-      purpose: readText(map.get(4), field + ".purpose", 64) as TicketSignaturePurpose,
+      role: role as TicketSignerRole,
+      purpose: purpose as TicketSignerProofReference["purpose"],
       algorithms: readSortedTextArray(map.get(5), field + ".algorithms", 8) as KeyId[],
     };
   });
 }
 
-const PURPOSE_BY_ROLE: Readonly<Record<TicketSignerRole, TicketSignaturePurpose>> = Object.freeze({
+const PURPOSE_BY_ROLE: Readonly<Record<TicketSignerRole, TicketSignerProofReference["purpose"]>> = Object.freeze({
   authority: "ticket-authority",
   issuer: "ticket-issuer",
   staff: "staff-cosign",

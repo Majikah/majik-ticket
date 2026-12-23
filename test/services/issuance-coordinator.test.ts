@@ -6,6 +6,7 @@ import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-pr
 import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
 import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, parseSignerId } from "../../src/identity/ids.js";
 import { MajikTicketFactory } from "../../src/services/factory.js";
+import { MajikTicket } from "../../src/majik-ticket.js";
 import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
 import { createAuthoritySignerRosterDigest, type AuthoritySignerRosterSnapshot } from "../../src/ports/authority-manifest.js";
 import type { TrustResolver } from "../../src/ports/trust.js";
@@ -33,6 +34,7 @@ let issuerKey: MajikKey | undefined;
 let staffKey: MajikKey | undefined;
 let staffTwoKey: MajikKey | undefined;
 let holderKey: MajikKey | undefined;
+let generatedMnemonics: string[] = [];
 
 beforeAll(async () => {
   const mnemonics = await Promise.all([
@@ -42,6 +44,7 @@ beforeAll(async () => {
     MajikKey.generateMnemonic(128, "en"),
     MajikKey.generateMnemonic(128, "en"),
   ]);
+  generatedMnemonics = mnemonics;
   [authorityKey, issuerKey, staffKey, staffTwoKey, holderKey] = await Promise.all([
     MajikKey.create(mnemonics[0]!, PASSPHRASE, "Coordinator authority"),
     MajikKey.create(mnemonics[1]!, PASSPHRASE, "Coordinator issuer"),
@@ -57,7 +60,26 @@ afterAll(() => {
   staffKey?.lock();
   staffTwoKey?.lock();
   holderKey?.lock();
+  generatedMnemonics = [];
 });
+
+/** Find secret-bearing property names without scanning opaque Base64 values. */
+function findSecretFieldPaths(value: unknown, path = "$"): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((entry, index) => findSecretFieldPaths(entry, `${path}[${index}]`));
+  }
+  if (value === null || typeof value !== "object" || value instanceof Uint8Array) {
+    return [];
+  }
+
+  return Object.entries(value).flatMap(([key, entry]) => {
+    const fieldPath = `${path}.${key}`;
+    const normalizedKey = key.replace(/[-_]/g, "");
+    return /private|secret|mnemonic|passphrase|seed|entropy|recovery|xprv/i.test(normalizedKey)
+      ? [fieldPath]
+      : findSecretFieldPaths(entry, fieldPath);
+  });
+}
 
 function makeProvider(): MajikKeySigningProvider {
   const signers: MajikKeySignerBinding[] = [
@@ -315,4 +337,150 @@ describe("MajikTicketIssuanceCoordinator", () => {
       code: "UNTRUSTED_AUTHORITY",
     });
   });
+
+  it("issues, finalizes, and round-trips all six built-in ticket profiles", async () => {
+    const base = await createCoordinator();
+    const source = base.draft.toSnapshot();
+    const factory = new MajikTicketFactory({ clock });
+    const sdk = new MajikTicket();
+    const windowStart = "2026-12-23T10:00:00.000Z";
+    const windowEnd = "2026-12-23T11:00:00.000Z";
+    const profiles: readonly { readonly id: string; readonly profileData: unknown }[] = [
+      {
+        id: "event-entry",
+        profileData: {
+          eventId: parseEventId("123e4567-e89b-42d3-a456-426614174001"),
+          scheduleRevisionAtIssue: 1,
+          admissionClass: "general",
+        },
+      },
+      {
+        id: "queue",
+        profileData: { queueId: "queue-01", serviceId: "service-01", claimNumber: "042" },
+      },
+      {
+        id: "boarding",
+        profileData: {
+          carrierId: "carrier-01",
+          journeyId: "journey-01",
+          origin: "MNL",
+          destination: "CEB",
+          departureAt: windowStart,
+          seat: "14A",
+        },
+      },
+      {
+        id: "reservation",
+        profileData: { resourceId: "room-01", startsAt: windowStart, endsAt: windowEnd },
+      },
+      {
+        id: "claim",
+        profileData: {
+          itemRef: "order-01",
+          collectionLocation: "desk-01",
+          claimWindow: { startsAt: windowStart, endsAt: windowEnd },
+        },
+      },
+      {
+        id: "access-pass",
+        profileData: {
+          facilityId: "facility-01",
+          zoneIds: ["north", "south"],
+          accessWindow: { startsAt: windowStart, endsAt: windowEnd },
+        },
+      },
+    ];
+
+    for (const entry of profiles) {
+      const draft = factory.createDraft({
+        authorityId: source.authorityId,
+        issuerId: source.issuerId,
+        profile: { id: entry.id, version: 1 },
+        profileData: entry.profileData,
+        validity: source.validity,
+        usage: source.usage,
+        holderPolicy: source.holderPolicy,
+        signingPolicy: source.signingPolicy,
+        extensions: source.extensions,
+        ...(source.metadata !== undefined ? { metadata: source.metadata } : {}),
+        transferPolicy: source.transferPolicy,
+        ...(source.authorityContext !== undefined ? { authorityContext: source.authorityContext } : {}),
+        ...(source.supersedes !== undefined ? { supersedes: source.supersedes } : {}),
+      } as never);
+
+      let pending = await base.coordinator.issue(draft);
+      pending = await base.coordinator.collectSignature(pending, STAFF_SIGNER_ID);
+      pending = await base.coordinator.collectSignature(pending, HOLDER_SIGNER_ID);
+      const finalized = await base.coordinator.finalize(pending);
+      const bytes = await sdk.serialize(finalized);
+      const parsed = await sdk.parse(bytes);
+
+      expect(finalized.profile.id).toBe(entry.id);
+      expect(parsed.profile.id).toBe(entry.id);
+      expect(parsed.trustState).toBe("unverified");
+      expect(parsed.ticketId).toBe(finalized.ticketId);
+    }
+  });
+
+
+  it("exports and restores a pending session only after re-authenticating trust and verifying stored signatures", async () => {
+    const first = await createCoordinator();
+    let pending = await first.coordinator.issue(first.draft);
+    pending = await first.coordinator.collectSignature(pending, STAFF_SIGNER_ID);
+
+    const session = first.coordinator.exportPending(pending);
+    expect(session).toMatchObject({
+      schema: "MJKTIX-ISSUANCE-SESSION",
+      version: 1,
+      signerProofs: expect.arrayContaining([
+        expect.objectContaining({ signerId: AUTHORITY_SIGNER_ID, purpose: "ticket-authority" }),
+        expect.objectContaining({ signerId: ISSUER_SIGNER_ID, purpose: "ticket-issuer" }),
+        expect.objectContaining({ signerId: STAFF_SIGNER_ID, purpose: "staff-cosign" }),
+      ]),
+    });
+    const serializedSession = JSON.stringify(session);
+    expect(serializedSession).not.toMatch(/-----BEGIN [A-Z ]*PRIVATE KEY-----/i);
+    expect(serializedSession).not.toContain(PASSPHRASE);
+    for (const mnemonic of generatedMnemonics) {
+      expect(serializedSession).not.toContain(mnemonic);
+    }
+    expect(findSecretFieldPaths(session)).toEqual([]);
+
+    const resumed = await createCoordinator("explicit", first.provider);
+    const restored = await resumed.coordinator.restorePending(session);
+    expect(restored.collectedProofs.map((proof) => proof.signerId)).toEqual(
+      expect.arrayContaining([AUTHORITY_SIGNER_ID, ISSUER_SIGNER_ID, STAFF_SIGNER_ID]),
+    );
+
+    const withHolder = await resumed.coordinator.collectSignature(restored, HOLDER_SIGNER_ID);
+    const ticket = await resumed.coordinator.finalize(withHolder);
+    expect(ticket.proofs.signerProofs.map((proof) => proof.role)).toEqual(
+      expect.arrayContaining(["authority", "issuer", "staff", "holder"]),
+    );
+  });
+
+  it("rejects a tampered persisted signer reference instead of trusting session JSON", async () => {
+    const first = await createCoordinator();
+    const pending = await first.coordinator.issue(first.draft);
+    const session = first.coordinator.exportPending(pending);
+    const authorityReference = session.signerProofs.find((reference) =>
+      reference.signerId === AUTHORITY_SIGNER_ID,
+    )!;
+    const alternateFingerprint = session.signerProofs.find((reference) =>
+      reference.signerId !== AUTHORITY_SIGNER_ID,
+    )!.keyFingerprint;
+    const tampered = {
+      ...session,
+      signerProofs: session.signerProofs.map((reference) =>
+        reference.signerId === AUTHORITY_SIGNER_ID
+          ? { ...reference, keyFingerprint: alternateFingerprint }
+          : reference,
+      ),
+    };
+    await expect(first.coordinator.restorePending(tampered)).rejects.toMatchObject({
+      code: "UNTRUSTED_AUTHORITY",
+    });
+    expect(authorityReference).toBeDefined();
+  });
+
 });

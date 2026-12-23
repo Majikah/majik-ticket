@@ -9,7 +9,7 @@ import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { TicketHolderPolicy } from "../../src/domain/policy.js";
 import type { TicketSignerIdentity } from "../../src/domain/types.js";
 import type { TicketUsagePolicy } from "../../src/domain/validity.js";
-import type { AuthorityContextReference } from "../../src/domain/types.js";
+import type { AuthorityContextReference, TicketSupersessionReference } from "../../src/domain/types.js";
 import {
   EventTicket,
   FinalizedTicket,
@@ -141,6 +141,7 @@ interface LifecycleHarnessOptions {
   readonly usage?: TicketUsagePolicy;
   readonly holderPolicy?: TicketHolderPolicy;
   readonly authorityContext?: AuthorityContextReference;
+  readonly supersedes?: TicketSupersessionReference;
   /** Event identity embedded in the signed event-entry profile claims. */
   readonly eventId?: ReturnType<typeof parseEventId>;
 }
@@ -274,6 +275,7 @@ async function createHarness(options: LifecycleHarnessOptions = {}) {
     },
     ...(options.holderPolicy !== undefined ? { holderPolicy: options.holderPolicy } : {}),
     ...(options.authorityContext !== undefined ? { authorityContext: options.authorityContext } : {}),
+    ...(options.supersedes !== undefined ? { supersedes: options.supersedes } : {}),
     extensions: [{
       namespace: "example.majikah.e2e",
       name: "fixture",
@@ -934,13 +936,21 @@ describe("MajikTicket lifecycle E2E", () => {
       }),
     };
     const evaluator: TicketEligibilityEvaluator = {
-      evaluate: async (ticket, context): Promise<TicketAuthorizationResult> => ({
-        status: context.callerContext === "wrong-gate" ? "denied" : "authorized",
-        ticketId: ticket.ticketId,
-        ...(context.callerContext === "wrong-gate"
-          ? { reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE, reasons: ["Ticket is not valid for this gate."] }
-          : { reasons: ["Profile and gate constraints are satisfied."] }),
-      }),
+      evaluate: async (ticket, context): Promise<TicketAuthorizationResult> => {
+        if (context.callerContext === "wrong-gate") {
+          return {
+            status: "denied",
+            ticketId: ticket.ticketId,
+            reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE,
+            reasons: ["Ticket is not valid for this gate."],
+          };
+        }
+        return {
+          status: "authorized",
+          ticketId: ticket.ticketId,
+          reasons: ["Profile and gate constraints are satisfied."],
+        };
+      },
     };
     const verifier = createOfflineVerifier(harness, { authorityContextResolver, eligibilityEvaluator: evaluator });
 
@@ -1080,7 +1090,7 @@ describe("MajikTicket lifecycle E2E", () => {
           status: "expired",
           eligible: false,
           ticketId: document.ticketId,
-          verifiedAt: (context?.now ?? new Date(INITIAL_NOW)).toISOString(),
+          verifiedAt: INITIAL_NOW,
           reasonCode: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
           message: "The injected E2E verifier reports that the ticket has expired.",
         };
@@ -1088,7 +1098,7 @@ describe("MajikTicket lifecycle E2E", () => {
       }),
     };
     const sdk = new MajikTicket({ verifier: new MajikTicketVerifier(verifier) });
-    const context = { now: new Date(EXPIRES_AT) };
+    const context = { verifierId: "e2e-verifier" };
     const result = await sdk.verifier.verify(ticket, context);
 
     expect(result.status).toBe("expired");
@@ -1107,7 +1117,7 @@ describe("MajikTicket redemption boundary E2E", () => {
       consume: vi.fn(async (request: RedemptionConsumeRequest, createReceipt: RedemptionReceiptFactory) => {
         requests.push(request);
         const receipt = await createReceipt({ ordinal: 1, remainingUses: 2 });
-        return { status: "redeemed", ordinal: 1, remainingUses: 2, replayed: false, receipt };
+        return { status: "redeemed" as const, ordinal: 1, remainingUses: 2, replayed: false, receipt };
       }),
     };
     const identifiers: IdentifierProvider = {
@@ -1276,6 +1286,168 @@ describe("MajikTicket redemption boundary E2E", () => {
       parseVerifierId("e2e-gate-scanner"),
     )).rejects.toMatchObject({
       code: MAJIK_TICKET_ERROR.REDEMPTION_STORE_ERROR,
+    });
+  });
+
+  it("rejects authority-key substitution, missing authority proof, signer-key reuse, and hybrid-policy downgrade", async () => {
+    const harness = await issueCompleteTicket();
+    const data = harness.ticket.toData();
+    const proofs = data.proofs!;
+    const authorityProof = proofs.signerProofs.find((proof) => proof.role === "authority")!;
+    const issuerProof = proofs.signerProofs.find((proof) => proof.role === "issuer")!;
+
+    // Authority and issuer key entries are required to be distinct. Reusing
+    // the issuer key ID as the authority key ID is malformed policy, not
+    // merely a missing-signature condition.
+    expect(() => new FinalizedTicket({
+      ...data,
+      signingPolicy: {
+        ...data.signingPolicy,
+        authorityKeyId: ISSUER_KEY_ID,
+      },
+    } as never, harness.sdk.profiles)).toThrow(expect.objectContaining({
+      code: MAJIK_TICKET_ERROR.INVALID_POLICY,
+    }));
+
+    expect(() => new FinalizedTicket({
+      ...data,
+      proofs: {
+        ...proofs,
+        signerProofs: proofs.signerProofs.filter((proof) => proof.role !== "authority"),
+      },
+    } as never, harness.sdk.profiles)).toThrow(expect.objectContaining({
+      code: MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+    }));
+
+    expect(() => new FinalizedTicket({
+      ...data,
+      proofs: {
+        ...proofs,
+        signerProofs: proofs.signerProofs.map((proof) => proof.role === "issuer"
+          ? { ...proof, keyId: authorityProof.keyId, keyFingerprint: authorityProof.keyFingerprint }
+          : proof),
+      },
+    } as never, harness.sdk.profiles)).toThrow(expect.objectContaining({
+      code: MAJIK_TICKET_ERROR.SIGNER_POLICY_NOT_SATISFIED,
+    }));
+
+    expect(() => new FinalizedTicket({
+      ...data,
+      proofs: {
+        ...proofs,
+        signerProofs: proofs.signerProofs.map((proof) => proof.role === "issuer"
+          ? { ...proof, algorithms: [KeyId.ED25519] }
+          : proof),
+      },
+    } as never, harness.sdk.profiles)).toThrow(expect.objectContaining({
+      code: MAJIK_TICKET_ERROR.ALGORITHM_POLICY_MISMATCH,
+    }));
+
+    expect(() => new FinalizedTicket({
+      ...data,
+      signingPolicy: {
+        ...data.signingPolicy,
+        requiredAlgorithms: [KeyId.ED25519],
+      },
+    } as never, harness.sdk.profiles)).toThrow(expect.objectContaining({
+      code: MAJIK_TICKET_ERROR.ALGORITHM_POLICY_MISMATCH,
+    }));
+
+    expect(() => new FinalizedTicket({
+      ...data,
+      proofs: {
+        ...proofs,
+        finalizationAttestationSigner: {
+          ...proofs.finalizationAttestationSigner,
+          signerId: issuerProof.signerId,
+          keyId: issuerProof.keyId,
+          keyFingerprint: issuerProof.keyFingerprint,
+        },
+      },
+    } as never, harness.sdk.profiles)).toThrow(expect.objectContaining({
+      code: MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION,
+    }));
+
+    // Removing the actual authority signature record must not be accepted
+    // merely because its separate proof reference remains in the document.
+    const envelope = proofs.signatureEnvelope.value as MajikSignatureEnvelopeV2;
+    const envelopeJson = envelope.toJSON();
+    const envelopeWithoutAuthority = MajikSignatureEnvelopeV2.fromJSON({
+      ...envelopeJson,
+      signatures: envelopeJson.signatures.filter(
+        (record) => record.signerId !== authorityProof.keyFingerprint,
+      ),
+    });
+    const missingAuthorityRecord = new FinalizedTicket({
+      ...data,
+      proofs: {
+        ...proofs,
+        signatureEnvelope: {
+          ...proofs.signatureEnvelope,
+          value: envelopeWithoutAuthority,
+        },
+      },
+    } as never, harness.sdk.profiles);
+    const missingAuthorityResult = await createOfflineVerifier(harness).verify(missingAuthorityRecord);
+    expect(missingAuthorityResult).toMatchObject({
+      status: "invalid",
+      eligible: false,
+    });
+  });
+
+  it("rejects a finalization attestation signed for a different ticket envelope", async () => {
+    const original = await issueCompleteTicket();
+    const other = await issueCompleteTicket();
+    const originalData = original.ticket.toData();
+    const originalProofs = originalData.proofs!;
+    const otherProofs = other.ticket.proofs!;
+
+    const substituted = new FinalizedTicket({
+      ...originalData,
+      proofs: {
+        ...originalProofs,
+        finalizationAttestation: otherProofs.finalizationAttestation,
+      },
+    } as never, original.sdk.profiles);
+
+    const result = await createOfflineVerifier(original).verify(substituted);
+    expect(result).toMatchObject({
+      status: "invalid",
+      eligible: false,
+      reasonCode: MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION,
+    });
+  });
+
+  it("binds a replacement ticket to the exact predecessor digest and rejects predecessor substitution", async () => {
+    const previous = await issueCompleteTicket();
+    const previousDigest = buildCanonicalTicketPayloadDigest(previous.ticket.toData());
+    const replacement = await issueCompleteTicket({
+      supersedes: {
+        ticketId: previous.ticket.ticketId,
+        documentDigest: previousDigest,
+        reason: "Reissued after a ticket amendment.",
+      },
+    });
+
+    expect(replacement.ticket.supersedes?.ticketId).toBe(previous.ticket.ticketId);
+    expect(replacement.ticket.supersedes?.documentDigest.equals(previousDigest)).toBe(true);
+    expect(await createOfflineVerifier(replacement).verify(replacement.ticket)).toMatchObject({
+      status: "valid",
+      eligible: true,
+    });
+
+    const substitutedPredecessor = new FinalizedTicket({
+      ...replacement.ticket.toData(),
+      supersedes: {
+        ...replacement.ticket.supersedes!,
+        ticketId: parseTicketId("123e4567-e89b-42d3-a456-426614174777"),
+      },
+    } as never, replacement.sdk.profiles);
+
+    expect(await createOfflineVerifier(replacement).verify(substitutedPredecessor)).toMatchObject({
+      status: "invalid",
+      eligible: false,
+      reasonCode: MAJIK_TICKET_ERROR.INVALID_SIGNATURE,
     });
   });
 });

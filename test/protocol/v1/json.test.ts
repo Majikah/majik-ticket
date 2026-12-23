@@ -235,7 +235,8 @@ describe("MJKTIX V1 JSON normalization", () => {
     expect((document.metadata?.image as { data: string }).data).toBe(base64);
 
     const output = sdk.serializeJSON(document) as TicketJsonInput;
-    expect((output.metadata as Record<string, unknown>).image).toEqual(input.metadata.image);
+    const inputMetadata = input.metadata as Record<string, unknown>;
+    expect((output.metadata as Record<string, unknown>).image).toEqual(inputMetadata.image);
   });
 
   it("keeps display metadata outside the canonical signed payload", () => {

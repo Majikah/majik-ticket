@@ -40,12 +40,40 @@ Validation calls `MajikTicket.createDraft()` and validates the common draft/prof
 mjktix issue ./ticket-draft.json \
   --authority-key-ref keychain:organizer-authority \
   --issuer-key-ref keychain:box-office-issuer \
+  --output ./ticket.mjktix \
+  --pending-file ./ticket.pending.json
+```
+
+The command calls the configured SDK's `createDraft()` and `issuer.issue()` services. When all mandatory proofs are already available, it finalizes and serializes the ticket, then exclusively creates the output file; an existing output path is never overwritten.
+
+When required staff or holder proofs remain, `--pending-file` is required. The CLI exports a public-evidence-only `MJKTIX-ISSUANCE-SESSION` checkpoint using exclusive creation and reports `status: "pending"`. The `--output` path is reserved for the eventual finalized ticket and must be different from the pending-session path.
+
+The session contains the validated draft, the original issuance timestamp, the unsealed Majik Signature V2 envelope and its existing signature records, plus signer-proof references. It does not contain private keys, seeds, mnemonics, passphrases, or opaque key-provider handles. Protect the session file as sensitive ticket/transaction data even though it contains no private signing material.
+
+### Co-sign a persisted issuance
+
+```sh
+mjktix cosign ./ticket.pending.json \
+  --signer-id gate-staff-01 \
+  --signer-key-ref keychain:gate-staff-key
+```
+
+The CLI restores the session through `sdk.issuer.restorePending()`, asks the configured SDK to collect exactly one authorized staff or holder proof, exports the new session, and atomically replaces the pending file. The signer ID must be present in the independently authenticated authority roster and satisfy the ticket's frozen signer policy. Unknown, duplicate, unauthorized, or already-collected signers are rejected.
+
+A provider may also receive `--authority-key-ref` and `--issuer-key-ref` when its local composition requires those references to resolve the full trusted signer set. All references remain opaque; private key bytes and secrets are never CLI arguments.
+
+### Finalize a persisted issuance
+
+```sh
+mjktix finalize ./ticket.pending.json \
+  --authority-key-ref keychain:organizer-authority \
   --output ./ticket.mjktix
 ```
 
-The command calls the configured SDK's `createDraft()`, `issuer.issue()`, `issuer.finalize()`, and `serialize()` services. It writes the finalized ticket with exclusive-create semantics; an existing output path is not overwritten.
+Finalization restores the session again, re-resolves the exact authority and roster, re-verifies every stored proof against its canonical purpose-specific transcript, checks that all required staff/holder proofs are present, and then calls the SDK finalizer. The finalized ticket is serialized and created exclusively. The pending session is removed only after the output file has been created successfully.
 
-The current command completes issuance in one invocation. It succeeds only when the configured provider can satisfy all mandatory proof requirements for that invocation. A ticket requiring additional staff/holder signatures remains pending after the initial issue operation; the current command does not collect those extra proofs and finalization fails without them.
+Each `cosign` and `finalize` operation takes an exclusive same-host lock for the session path. Updates use a same-directory temporary file and atomic replacement to prevent concurrent co-signers from silently overwriting one another. The lock wait is bounded; stale issuance-session lock files are not reclaimed automatically. Before manually removing a `.lock` file, confirm that its recorded process is no longer running. These filesystem controls are intended for local filesystems on one host, not distributed or multi-host coordination. A pending-session file remains copyable: a clone stored at another path or host can be restored independently and may create a competing finalization attempt for the same ticket ID. Keep one authoritative session copy and enforce ticket-ID uniqueness in the host issuance store; the session lock is not anti-copy or distributed replay protection.
+
 
 ### Inspect
 
@@ -85,14 +113,31 @@ The required `--attempt-file` stores the stable `redemptionId` and `redeemedAt` 
 
 The CLI re-verifies the ticket on each invocation. A persisted attempt preserves store idempotency; it does not bypass current verification requirements. Redemption guarantees remain bounded by the configured store's coordination scope. Disconnected scanners with separate ledgers cannot enforce global single-use.
 
-## Commands with outstanding lifecycle support
+## Ledger and authority-trust diagnostics
 
-The following commands are registered but are not operational in the core CLI yet:
+### Inspect and export a redemption ledger
 
-- `cosign` and `finalize`: issuance returns opaque, process-local, one-use `PendingTicket` handles. They cannot safely be reconstructed from a path in another process. These commands return `unavailable` until a secure persistent pending-issuance workflow is designed and implemented. A programmatic extension handler may be provided, but it must preserve the SDK's one-use handle and authorization checks.
-- `ledger inspect/export` and `authority trust inspect/import`: deployment-specific file formats, authenticated import provenance, and operator workflows still need implementations. Optional programmatic extension handlers are supported.
+```sh
+mjktix ledger inspect ./data/redemptions.json
+mjktix ledger export ./data/redemptions.json --output ./backups/redemptions.snapshot.json
+```
 
-Command registration is not proof that these outstanding operations are implemented.
+These commands use the integrity-checking `FileRedemptionStore` implementation. Inspection reports the ledger ID, revision, hash-chain head, record count, and its same-host local coordination scope. Export emits a consistent integrity-checked snapshot using an exclusive new output path.
+
+A local hash chain does not detect rollback to an older valid snapshot by itself. Keep the independently retained `RedemptionLedgerCheckpoint` outside the snapshot, protect it against rollback, and compare it during restore. Do not treat an exported snapshot as a global multi-scanner usage ledger.
+
+### Inspect an authority trust bundle
+
+```sh
+mjktix authority trust inspect ./trust/organizer.bundle
+```
+
+This command checks the bundle's structural encoding and summarizes its manifest/status/context revisions. Its result explicitly contains `trustState: "unverified"`. It does not authenticate the root signer, verify the manifest/key-transition chain, or compare a monotonic checkpoint.
+
+### Authority-trust import
+
+`authority trust import` remains a deployment-owned extension point. Import must use a root trust anchor and rollback checkpoint provisioned independently of the bundle, authenticate every manifest and update chain, and advance the external checkpoint atomically. A bundle must never authenticate its own root or replace the previously pinned checkpoint merely by being presented.
+
 
 ## Key references and secret handling
 
@@ -168,4 +213,4 @@ This builds the package, checks the declared Node engine floor against the execu
 
 The Commander layer is a presentation adapter. Every implemented operation calls the same SDK facade/services as TypeScript applications. Host providers resolve protected local key handles and supply authenticated context; they must not introduce alternate signing, verification, or redemption logic.
 
-The CLI has focused tests under `test/cli` for service delegation, unverified inspection, safe key references, redemption gating, output envelopes, and unavailable-operation behavior. It does not require a cloud service for local parsing, verification, or redemption.
+The CLI has focused tests under `test/cli` for service delegation, unverified inspection, safe key references, redemption gating, persisted issue/co-sign/finalize sessions, atomic session updates, output envelopes, and unavailable host operations. The issuance coordinator tests also exercise tampered-session rejection and cryptographic re-verification after restore.

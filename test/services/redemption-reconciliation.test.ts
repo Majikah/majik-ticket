@@ -38,7 +38,7 @@ async function makeReceipt(ordinal: number, redemptionId: string): Promise<Ticke
     verifierId: parseVerifierId("scanner-west"),
     ordinal,
     redeemedAt: ordinal === 1 ? "2026-12-03T09:00:00.000Z" : "2026-12-03T09:01:00.000Z",
-    usage: { mode: "limited", maxRedemptions: 2 },
+    usage: { mode: "limited" as const, maxRedemptions: 2 },
     validity: {
       issuedAt: "2026-12-03T08:00:00.000Z",
       expiresAt: "2026-12-03T18:00:00.000Z",

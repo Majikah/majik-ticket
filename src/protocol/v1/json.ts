@@ -34,7 +34,6 @@ import type {
   TicketHolderPolicy,
   TicketSigningPolicy,
   TicketSignerRole,
-  TicketSignaturePurpose,
 } from "../../domain/policy.js";
 import type { TicketUsagePolicy, TicketValidity } from "../../domain/validity.js";
 import type {
@@ -435,7 +434,7 @@ function parseSignerProof(value: unknown, index: number): TicketSignerProofRefer
     keyId: parseAuthorityKeyId(item.keyId),
     keyFingerprint: parseMajikKeyFingerprint(item.keyFingerprint, field + ".keyFingerprint"),
     role: role as TicketSignerRole,
-    purpose: purpose as TicketSignaturePurpose,
+    purpose: purpose as TicketSignerProofReference["purpose"],
     algorithms: sortedTexts(item.algorithms, field + ".algorithms", 8) as KeyId[],
   };
 }

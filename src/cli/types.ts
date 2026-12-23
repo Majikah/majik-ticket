@@ -69,6 +69,12 @@ export interface TicketCliFileSystem {
   readFile(path: string): Promise<Uint8Array>;
   /** Must fail rather than overwrite an existing output file. */
   writeFileExclusive(path: string, data: Uint8Array): Promise<void>;
+  /** Atomically replace a file using a same-directory temporary file. */
+  writeFileAtomic?(path: string, data: Uint8Array): Promise<void>;
+  /** Serialize read/modify/write operations for one issuance-session path. */
+  withExclusiveLock?<T>(path: string, operation: () => Promise<T>): Promise<T>;
+  /** Remove a file after a replacement artifact has been durably committed. */
+  removeFile?(path: string): Promise<void>;
 }
 
 /** Output boundary keeps command behavior testable without intercepting process streams. */

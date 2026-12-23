@@ -175,9 +175,12 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Persist the redemption attempt ID/timestamp in an exclusive-create attempt file before store consumption so an exact retry reuses the same attempt.
 - [x] Document the versioned machine-readable JSON envelope and stable exit codes 0–3.
 - [x] Add a package export/runtime smoke check for built entry points, declared Node engine floor, binary aliases, and executable shebang; run it as part of `prepublishOnly`.
-- [ ] Configure and validate a production host provider module for each deployment, including authenticated trust, event/presenter context, local key handles, receipt signer, durable store, and scanner identity.
-- [ ] Implement persistent multi-step pending issuance for `cosign`/`finalize`; current `PendingTicket` handles are process-local and intentionally not serialized.
-- [ ] Implement the operational ledger and authority-trust import/export/diagnostic commands.
+- [ ] Configure and validate a production host provider module for each deployment, including authenticated trust, event/presenter context, local key handles, receipt signer, durable store, and scanner identity. This is deployment-specific and cannot be completed by the generic SDK.
+- [ ] Add a host-owned anti-clone/replay policy for copied issuance-session checkpoints and verify that duplicate finalization attempts cannot silently overwrite or fork one ticket ID.
+- [x] Implement persistent multi-step pending issuance for `cosign`/`finalize` using public-evidence-only session export/restore, fresh authority/roster resolution, per-record cryptographic re-verification, exclusive session locks, and atomic replacement (`src/services/issuance-coordinator.ts`; `test/services/issuance-coordinator.test.ts`; `test/cli/create-cli.test.ts`).
+- [x] Implement local redemption-ledger diagnostics and snapshot export using the integrity-checked `FileRedemptionStore` API (`src/cli/create-cli.ts`).
+- [x] Implement structural authority-trust bundle inspection with an explicit `trustState: unverified` result (`src/cli/create-cli.ts`).
+- [ ] Implement deployment-owned authority-trust import and checkpoint advancement against independently provisioned roots; never infer trust from the bundle itself.
 - [ ] Run the full typecheck/test/build/package-export validation cycle on the declared Node.js minimum (22.12.0) and each additional runtime intended for support before release.
 
 ## Unit tests — Vitest is mandatory
@@ -192,7 +195,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Usage-policy validation.
 - [x] Authority / issuer / staff signer-policy tests for mandatory signatures, explicit staff, all-of groups, K-of-N alternatives, and authenticated roster failure (PR #20).
 - [ ] Event schedule amendment chain, rollback, and predecessor-signature verification tests remain assigned to the owning authority-context integration; Phase 4 covers resolver freshness / fork result handling.
-- [ ] Ticket amendment/replacement linkage and expiry-boundary tests.
+- [x] Verify signed replacement-ticket linkage to the exact predecessor ticket ID and canonical document digest, reject predecessor substitution, and retain independent expiry-boundary coverage (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Duplicate signer identity and signer-purpose substitution tests (PRs #18, #20).
 - [x] Required and optional bound-holder acceptance workflow tests (PR #20).
 - [x] Algorithm allowlist and downgrade tests, including exact algorithm matching (PRs #18, #20).
@@ -208,7 +211,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Metadata-only replacement preserves canonical payload bytes, payload digest, document digest, and proof bytes (PR #16).
 - [x] Metadata refresh service success, failure fallback, authenticated-origin checks, manual redirects, timeout, response-size, content-type, strict JSON, and schema tests (Phase 7 SDK batch).
 - [x] Unit tests cover public-IP filtering, mixed DNS answer rejection, pinned lookup, TLS peer mismatch, no redirects, no compression, and response-size enforcement.
-- [ ] Live HTTPS/DNS integration tests prove actual socket pinning, TLS hostname/certificate validation, environment-proxy bypass, DNS-rebinding resistance, abort handling, and streamed response limits.
+- [ ] Live HTTPS/DNS integration tests prove actual socket pinning, TLS hostname/certificate validation, environment-proxy bypass, DNS-rebinding resistance, abort handling, and streamed response limits. Current Node-provider tests mock DNS/HTTPS internals.
 - [x] Strict version-dispatch tests.
 - [x] Typed error and result tests.
 - [x] MajikKey signer/authority provider integration tests cover public identity resolution, exact hybrid signatures, purpose/role separation, locked-key handling, and identity alias rejection (PR #18).
@@ -216,6 +219,8 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Redemption ledger atomicity and concurrency tests (Phase 5 adapter suite; merged PR #25).
 
 ## Lifecycle end-to-end tests
+
+- [x] All six built-in ticket profiles issue, finalize, serialize to deterministic CBOR, and parse back as unverified documents (`test/services/issuance-coordinator.test.ts`).
 
 - [x] Exercise all six built-in profile draft constructors with generated UUIDv4 ticket IDs.
 - [x] Exercise immutable draft defaults, all usage-policy variants, and invalid draft / profile / expiry inputs.
@@ -237,13 +242,16 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Explicit metadata refresh is implemented and covered by service and Node-provider tests (PR #31; `test/services/metadata-refresh.test.ts` and `test/node/metadata-refresh-provider.test.ts`). Live network/DNS/TLS integration remains a separate open gate.
 ## Adversarial and security-focused tests — release gate
 
-- [ ] Replace the authority key in an untrusted ticket.
-- [ ] Omit or corrupt the authority signature.
-- [ ] Attempt issuer-only acceptance without the mandatory authority signature.
+- [x] Run a deterministic 256-sample malformed-CBOR mutation corpus; every accepted item re-encodes byte-identically and every rejected sample fails with a typed MajikTicket error (`test/cbor/deterministic-cbor.test.ts`).
+- [ ] Extend mutation/fuzz coverage to strict JSON, hostile profile objects, session checkpoints, and authority-record chains with longer-running seeded campaigns.
+
+- [x] Reject authority-key ID substitution in the signed policy while retaining the original authority proof (`test/e2e/ticket-lifecycle.test.ts`).
+- [x] Reject both a missing authority proof reference and removal of the authority signature record from the embedded envelope (`test/e2e/ticket-lifecycle.test.ts`).
+- [x] Require a distinct mandatory authority proof; issuer-only proof bundles fail finalized-ticket validation (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Reject an unauthorized signer / roster entry during issuance (`test/e2e/ticket-lifecycle.test.ts` and issuance-coordinator tests).
-- [ ] Reuse one key to satisfy multiple distinct signer identities.
-- [ ] Remove one algorithm from a hybrid signature set.
-- [ ] Change the algorithm set after the first signature.
+- [x] Reject reuse of the authority key ID and fingerprint to satisfy the issuer identity (`test/e2e/ticket-lifecycle.test.ts`).
+- [x] Reject removal of one required algorithm from a signer proof and reject a downgraded ticket algorithm policy (`test/e2e/ticket-lifecycle.test.ts`).
+- [x] Reject a changed required-algorithm set after signatures were collected (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Alter a signed ticket claim while retaining the original proof bundle; verification rejects the changed canonical payload (Phase 4 E2E test).
 - [x] Verify tickets from two independent organizers only within their own independently provisioned authority trust domains; a scanner without foreign-authority trust rejects that ticket as untrusted (Phase 7 Batch 1, PR #28).
 - [x] Compare the signed event-entry `eventId` with the scanner's independently configured event ID; reject cross-event presentation as ineligible and fail closed as indeterminate when scanner event context is missing (Phase 7 Batch 1).
@@ -252,12 +260,12 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Extend signed `expiresAt` without new authority/issuer proofs; reject attempted ticket revival (Phase 7 Batch 1).
 - [x] Present a holder-bound ticket with a different authenticated presenter/device fingerprint; reject as ineligible (Phase 7 Batch 1).
 - [x] Explicitly demonstrate that copied bearer bytes can verify on independent offline scanners; document the limitation and need for coordinated redemption (Phase 7 Batch 1).
-- [ ] Alter the finalization attestation or bind it to a different envelope.
+- [x] Reject a finalization attestation borrowed from a different ticket envelope (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Run same-ledger replay and exact-retry tests against the durable adapter (Phase 5, merged PR #25).
 - [x] Run concurrent redemption tests against a single/limited-use ticket (Phase 5, merged PR #25).
 - [x] Run limited-use exhaustion tests against the durable adapter (Phase 5, merged PR #25).
 - [x] Present before notBefore or at / after expiresAt (Phase 4 E2E boundary tests).
-- [ ] Present with a manipulated local clock.
+- [x] Reject proof timestamps when the local clock is rolled back beyond the configured skew allowance (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Present against missing / stale status evidence or forked authority context fails closed (Phase 4 E2E tests).
 - [x] Reject oversized, deeply nested, malformed, duplicate-key, and non-deterministic CBOR (`test/cbor/deterministic-cbor.test.ts` and `test/protocol/v1/wire.test.ts`).
 - [x] Reject unsupported protocol/container versions without fallback (`test/protocol/v1/wire.test.ts`).
