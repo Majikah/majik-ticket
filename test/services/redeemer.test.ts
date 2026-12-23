@@ -103,7 +103,7 @@ describe("MajikTicketRedeemer", () => {
       verifiedAt: "2027-04-01T09:00:00.000Z",
       reasonCode: "INVALID_SIGNATURE",
       message: "invalid",
-    }, parseVerifierId("scanner")) as never).rejects.toThrow(TicketRedemptionError);
+    } as never, parseVerifierId("scanner"))).rejects.toThrow(TicketRedemptionError);
     expect(consume).not.toHaveBeenCalled();
   });
 
