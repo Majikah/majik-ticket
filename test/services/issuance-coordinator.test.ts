@@ -72,24 +72,10 @@ function findSecretFieldPaths(value: unknown, path = "$"): string[] {
     return [];
   }
 
-  const secretFieldNames = new Set([
-    "privatekey",
-    "privatekeys",
-    "secretkey",
-    "secretkeys",
-    "mnemonic",
-    "mnemonics",
-    "passphrase",
-    "seed",
-    "seedphrase",
-    "entropy",
-    "recoveryphrase",
-    "xprv",
-  ]);
   return Object.entries(value).flatMap(([key, entry]) => {
     const fieldPath = `${path}.${key}`;
-    const normalizedKey = key.replace(/[-_]/g, "").toLowerCase();
-    return secretFieldNames.has(normalizedKey)
+    const normalizedKey = key.replace(/[-_]/g, "");
+    return /private|secret|mnemonic|passphrase|seed|entropy|recovery|xprv/i.test(normalizedKey)
       ? [fieldPath]
       : findSecretFieldPaths(entry, fieldPath);
   });
