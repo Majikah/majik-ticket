@@ -56,4 +56,4 @@ jobs:
 
       - name: Audit production dependencies
         if: matrix.node-version == '24.x' && matrix.os == 'ubuntu-latest'
-        run: npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=moderate
