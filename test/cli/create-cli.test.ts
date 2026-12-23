@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { MajikTicket } from "../../src/majik-ticket.js";
 import type { TicketCliHost } from "../../src/cli/types.js";
-import { createMajikTicketCli, parseTicketCliKeyReference } from "../../src/cli/create-cli.js";
+import { createMajikTicketCli, parseTicketCliKeyReference, reportTicketCliError } from "../../src/cli/create-cli.js";
 
 function makeHarness(verificationResult: unknown = {
   status: "valid",
@@ -179,5 +179,25 @@ describe("MajikTicket CLI service integration", () => {
       operation: "cosign",
     });
     expect(exitCodes.at(-1)).toBe(3);
+  });
+
+  it("serializes unexpected CLI errors inside the versioned error envelope", () => {
+    const stderr: string[] = [];
+    const exitCodes: number[] = [];
+    reportTicketCliError(new Error("Unexpected command failure"), {
+      stdout: () => undefined,
+      stderr: (line) => stderr.push(line),
+      setExitCode: (code) => exitCodes.push(code),
+    });
+    expect(JSON.parse(stderr[0]!)).toMatchObject({
+      schema: "MJKTIX-CLI-RESULT",
+      status: "error",
+      operation: "usage",
+      error: {
+        code: "CLI_OPERATION_FAILED",
+        message: "Unexpected command failure",
+      },
+    });
+    expect(exitCodes.at(-1)).toBe(1);
   });
 });
