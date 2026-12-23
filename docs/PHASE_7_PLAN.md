@@ -61,7 +61,7 @@ The consolidated implementation adds a JSON-safe issuance-session boundary to th
 PR #34 adds regression coverage around the existing Phase 6 authority-context chain and the existing ticket supersession reference. It does not introduce a mutable ticket-amendment API or change MajikEvent schedule-management behavior.
 
 - `AuthorityTrustService` authenticates multiple context revisions and their exact predecessor digests, then resolves the newest effective revision for a ticket pinned to an earlier valid revision.
-- Invalid authority-context signatures, revision gaps, revision regression, and competing successors are rejected. A bundle missing the revision/digest pinned by a ticket returns an incomplete resolution rather than silently falling back.
+- Invalid authority-context signatures, revision gaps, revision regression, and competing successors are rejected. A bundle missing the revision/digest pinned by a ticket returns an incomplete resolution rather than silently falling back. The context-chain service does not own an external monotonic checkpoint: rollback to an older but still-fresh bundle cannot be detected when no ticket pins the missing successor. The owning integration must retain and enforce a context checkpoint independently.
 - End-to-end verification consumes a newer authenticated event schedule while preserving the ticket's original signed profile claims, `eventId`, authority-context reference, and canonical payload digest.
 - A rescheduled event whose new start is beyond the ticket's signed `expiresAt` remains subject to the original exact expiry boundary.
 - Replacement issuance produces a distinct ticket ID, signs the exact predecessor ticket ID and canonical payload digest, rejects predecessor ID/digest substitution, and leaves the original ticket snapshot verifiable and unchanged.
@@ -74,6 +74,7 @@ The test ownership remains split at the MajikTicket integration boundary: author
 
 - Supply and review production host-provider modules for local key resolution, trust/root provisioning, status/context resolvers, authenticated event and holder presentation context, receipt signing, durable store, and scanner identity.
 - Implement deployment-owned authority-trust import/export and checkpoint advancement against independently provisioned roots. Ledger inspection/export and structural trust-bundle inspection are implemented; structural inspection must never be treated as authentication.
+- Persist and enforce an independently provisioned monotonic authority-context checkpoint to detect rollback even when the currently presented ticket does not pin the missing successor.
 
 ### Metadata refresh
 
