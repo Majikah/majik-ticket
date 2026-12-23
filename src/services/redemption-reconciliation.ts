@@ -1,6 +1,5 @@
 import type { TicketRedemptionReceipt } from "../domain/redemption-receipt.js";
-import { validateTicketRedemptionReceipt, serializeTicketRedemptionReceipt } from "../protocol/v1/redemption-receipt.js";
-import type { TicketDigest } from "../identity/digests.js";
+import { parseTicketRedemptionReceipt, validateTicketRedemptionReceipt, serializeTicketRedemptionReceipt } from "../protocol/v1/redemption-receipt.js";
 import { assertTicketDigest } from "../identity/digests.js";
 
 /** Machine-readable conflict found while combining independent receipt ledgers. */
@@ -50,7 +49,7 @@ export async function reconcileRedemptionReceipts(
   for (const item of input) {
     try {
       const bytes = item instanceof Uint8Array ? Uint8Array.from(item) : new Uint8Array(item.slice(0));
-      const receipt = (await import("../protocol/v1/redemption-receipt.js")).parseTicketRedemptionReceipt(bytes);
+      const receipt = parseTicketRedemptionReceipt(bytes);
       validateTicketRedemptionReceipt(receipt);
       if (!await options.verifyReceipt(receipt)) throw new Error("Receipt signer signature is not trusted.");
       if (!await options.verifyTicketBinding(receipt)) throw new Error("Receipt does not bind to the originating finalized ticket.");
@@ -86,7 +85,7 @@ export async function reconcileRedemptionReceipts(
   }
 
   for (const entries of byTicket.values()) {
-    entries.sort((a, b) => a.receipt.payload.ordinal - b.receipt.payload.ordinal);
+    entries.sort((a, b) => a.receipt.payload.ordinal - b.receipt.payload.ordinal || compare(a.receipt.payload.redemptionId, b.receipt.payload.redemptionId));
     const first = entries[0]!.receipt.payload;
     assertTicketDigest(first.ticketDigest, "receipt.ticketDigest");
     const ordinalOwners = new Map<number, string>();

@@ -1,7 +1,7 @@
 import type { KeyId } from "@majikah/majik-key";
-import type { AuthorityId, IssuerId, TicketId } from "../identity/ids.js";
+import type { AuthorityId, IssuerId, TicketId, SignerId } from "../identity/ids.js";
 import type { TicketDigest } from "../identity/digests.js";
-import type { TicketSignerIdentity, TicketProfileDescriptor, TicketJsonValue } from "./types.js";
+import type { TicketSignerIdentity, TicketProfileDescriptor, TicketJsonValue, TicketAuthorityIdentity } from "./types.js";
 import type { OpaqueSignatureArtifact } from "./proofs.js";
 import type { AuthoritySignerRosterSnapshot } from "../ports/authority-manifest.js";
 
@@ -13,6 +13,8 @@ export const AUTHORITY_CONTEXT_UPDATE_SCHEMA = "MJKTIX-AUTHORITY-CONTEXT" as con
 
 /** Trust/freshness and retention policy signed into each authority manifest. */
 export interface AuthorityManifestPolicy {
+  /** Maximum age of the latest authority manifest before trust becomes indeterminate. */
+  readonly manifestMaxAgeMs: number;
   /** Maximum age of a signed status snapshot before offline verification becomes indeterminate. */
   readonly statusMaxAgeMs: number;
   /** Maximum age of a signed context snapshot before offline verification becomes indeterminate. */
@@ -28,7 +30,7 @@ export interface AuthorityManifestPolicy {
 /** An issuer's authority-granted scope and validity window. */
 export interface AuthorityIssuerDelegation {
   readonly issuerId: IssuerId;
-  readonly signerId: string;
+  readonly signerId: SignerId;
   readonly scopes: readonly string[];
   readonly notBefore: string;
   readonly expiresAt: string;
@@ -37,6 +39,8 @@ export interface AuthorityIssuerDelegation {
 /** Dual-control proof of possession for a new authority signing key. */
 export interface AuthorityKeyTransition {
   readonly nextSigner: TicketSignerIdentity;
+  /** X25519 authority identity descriptor corresponding to nextSigner. */
+  readonly nextAuthority: TicketAuthorityIdentity;
   readonly effectiveAt: string;
   /** Signed by the new key over the transition transcript. */
   readonly proofOfPossession: OpaqueSignatureArtifact;
@@ -53,6 +57,8 @@ export interface AuthorityManifestPayload {
   readonly validUntil: string;
   /** Active authority key that signs this manifest. */
   readonly signer: TicketSignerIdentity;
+  /** Independently verifiable MajikKey identity descriptor for the active key. */
+  readonly authority: TicketAuthorityIdentity;
   readonly roster: AuthoritySignerRosterSnapshot;
   readonly issuerDelegations: readonly AuthorityIssuerDelegation[];
   /** Exact HTTPS origins authenticated by this manifest for later metadata refresh. */
@@ -74,6 +80,8 @@ export interface AuthorityTrustAnchor {
   readonly version: 1;
   readonly authorityId: AuthorityId;
   readonly rootSigner: TicketSignerIdentity;
+  /** Out-of-band X25519 authority identity matching the root signer. */
+  readonly rootAuthority: TicketAuthorityIdentity;
   readonly provisionedAt: string;
   readonly minimumManifestRevision: number;
   /** Optional independently pinned initial manifest digest. */

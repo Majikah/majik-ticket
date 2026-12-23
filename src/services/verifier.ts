@@ -766,7 +766,22 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
   ): Promise<{ readonly authority: TicketAuthorityIdentity } | TicketVerificationResult> {
     let resolution;
     try {
-      resolution = await this.#trustResolver.resolveAuthority(ticket.authorityId);
+      const authorityReference = ticket.proofs.signerProofs.find((entry) => entry.role === "authority");
+      if (!authorityReference) {
+        return failed(
+          ticket.ticketId,
+          verifiedAt,
+          "invalid",
+          MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+          "The ticket does not contain its mandatory authority signer reference.",
+        );
+      }
+      resolution = await this.#trustResolver.resolveAuthority(ticket.authorityId, {
+        signerId: ticket.signingPolicy.authoritySignerId,
+        keyId: ticket.signingPolicy.authorityKeyId,
+        publicKeyFingerprint: authorityReference.keyFingerprint,
+        roster: ticket.signingPolicy.roster,
+      });
     } catch (cause) {
       return indeterminate(
         ticket.ticketId,
@@ -1015,7 +1030,11 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
     } else {
       let resolution;
       try {
-        resolution = await this.#trustResolver.resolveSigner(ticket.authorityId, reference.signerId);
+        resolution = await this.#trustResolver.resolveSigner(
+          ticket.authorityId,
+          reference.signerId,
+          ticket.signingPolicy.roster,
+        );
       } catch (cause) {
         return indeterminate(
           ticket.ticketId,

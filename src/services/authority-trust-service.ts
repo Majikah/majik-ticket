@@ -12,6 +12,7 @@ import type {
 } from "../ports/authority-manifest.js";
 import type { AuthorityRecordSignatureVerifier } from "../ports/authority-record-crypto.js";
 import type { TicketStatusResolver, TicketStatusResolution } from "../ports/ticket-status.js";
+import type { AuthorityTrustResolution, SignerTrustResolution, TrustResolver, AuthorityTrustReference, TicketTrustReference } from "../ports/trust.js";
 import type {
   AuthorityIssuerAuthorization,
   AuthorityManifestCheckpoint,
@@ -22,7 +23,7 @@ import type {
   SignedAuthorityManifest,
   SignedTicketStatusUpdate,
 } from "../domain/authority-records.js";
-import type { TicketSignerIdentity, AuthorityContextReference } from "../domain/types.js";
+import type { TicketAuthorityIdentity, TicketSignerIdentity, AuthorityContextReference } from "../domain/types.js";
 import type { TicketDigest } from "../identity/digests.js";
 import { assertTicketDigest } from "../identity/digests.js";
 import { parseAuthorityId, parseIssuerId } from "../identity/ids.js";
@@ -56,7 +57,7 @@ export type AuthorityTrustBundleVerificationResult =
   | { readonly status: "invalid"; readonly reason: string };
 
 /** Offline authority trust and signed-update validation over an out-of-band root anchor. */
-export class AuthorityTrustService implements AuthoritySignerRosterResolver, TicketStatusResolver, AuthorityContextResolver {
+export class AuthorityTrustService implements AuthoritySignerRosterResolver, TicketStatusResolver, AuthorityContextResolver, TrustResolver {
   readonly #anchor: AuthorityTrustAnchor;
   readonly #bundle: AuthorityTrustBundle;
   readonly #signatureVerifier: AuthorityRecordSignatureVerifier;
@@ -121,6 +122,41 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     }
   }
 
+  /** Resolve the historical authority identity pinned by one finalized ticket. */
+  async resolveAuthority(authorityId: import("../identity/ids.js").AuthorityId, expected?: AuthorityTrustReference): Promise<AuthorityTrustResolution> {
+    if (authorityId !== this.#anchor.authorityId) return { status: "invalid", reason: "Requested authority does not match the out-of-band trust anchor." };
+    const verification = await this.verifyBundle();
+    if (verification.status === "invalid") return { status: "invalid", reason: verification.reason };
+    if (verification.status === "stale") return { status: "stale", reason: verification.reason };
+    const manifest = expected ? this.#findManifestForRoster(expected.roster) : this.#bundle.manifests[this.#bundle.manifests.length - 1];
+    if (!manifest) return { status: "missing", reason: "The ticket-pinned authority roster is not in the authenticated trust bundle." };
+    const signerId = expected?.signerId ?? manifest.payload.signer.signerId;
+    const rosterSigner = manifest.payload.roster.signers.find((entry) => entry.signerId === signerId);
+    if (!rosterSigner || rosterSigner.role !== "authority") return { status: "invalid", reason: "The ticket authority signer is absent from the selected authenticated roster." };
+    const authority = manifest.payload.authority;
+    if (authority.authorityId !== authorityId || authority.keyId !== rosterSigner.keyId || authority.publicKeyFingerprint !== rosterSigner.publicKeyFingerprint ||
+        (expected !== undefined && (authority.keyId !== expected.keyId || authority.publicKeyFingerprint !== expected.publicKeyFingerprint || rosterSigner.signerId !== expected.signerId))) {
+      return { status: "invalid", reason: "The manifest authority identity does not match the ticket-pinned authority signer." };
+    }
+    return { status: "trusted", authority };
+  }
+
+  /** Resolve a signer only from the exact roster revision pinned by the ticket. */
+  async resolveSigner(authorityId: import("../identity/ids.js").AuthorityId, signerId: import("../identity/ids.js").SignerId, expectedRoster?: TicketTrustReference): Promise<SignerTrustResolution> {
+    if (authorityId !== this.#anchor.authorityId) return { status: "invalid", reason: "Requested authority does not match the out-of-band trust anchor." };
+    const verification = await this.verifyBundle();
+    if (verification.status === "invalid") return { status: "invalid", reason: verification.reason };
+    if (verification.status === "stale") return { status: "stale", reason: verification.reason };
+    const manifest = expectedRoster ? this.#findManifestForRoster(expectedRoster) : this.#bundle.manifests[this.#bundle.manifests.length - 1];
+    if (!manifest) return { status: "missing", reason: "The ticket-pinned authenticated signer roster is unavailable." };
+    const signer = manifest.payload.roster.signers.find((entry) => entry.signerId === signerId);
+    if (!signer) return { status: "missing", reason: "Signer is not enrolled in the ticket-pinned authority roster." };
+    return { status: "trusted", signer };
+  }
+
+  #findManifestForRoster(expected: TicketTrustReference): SignedAuthorityManifest | undefined {
+    return this.#bundle.manifests.find((entry) => entry.payload.roster.version === expected.version && entry.payload.roster.digest.equals(expected.digest));
+  }
   async resolveRoster(
     authorityId: import("../identity/ids.js").AuthorityId,
     expected: { readonly version: string; readonly digest: TicketDigest },
@@ -183,7 +219,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     if (verification.status === "stale") return { status: "stale", snapshot: this.#staleContextSnapshot(reference, verification.reason) };
     const updates = this.#bundle.contextUpdates.filter((entry) =>
       entry.payload.profile.id === reference.profile.id && entry.payload.profile.version === reference.profile.version,
-    );
+    ).sort((left, right) => left.payload.revision - right.payload.revision);
     if (updates.length === 0) return { status: "missing", reason: "No authenticated authority-context snapshot is provisioned for this profile." };
     const nowMs = this.#clock.now().getTime();
     const effective = updates.filter((entry) => Date.parse(entry.payload.effectiveAt) <= nowMs);
@@ -260,14 +296,14 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
   }
 
   async #verifyManifestChain(nowMs: number): Promise<
-    | { readonly status: "authenticated"; readonly activeSigner: TicketSignerIdentity; readonly manifestDigest: TicketDigest; readonly keyTimeline: readonly { readonly effectiveAt: number; readonly signer: TicketSignerIdentity }[] }
+    | { readonly status: "authenticated"; readonly activeSigner: TicketSignerIdentity; readonly manifestDigest: TicketDigest; readonly keyTimeline: readonly AuthorityKeyTimelineEntry[] }
     | { readonly status: "stale" | "invalid"; readonly reason: string }
   > {
-    let expectedSigner = this.#anchor.rootSigner;
     let previousDigest: TicketDigest | undefined;
-    let previousIssuedAt = Date.parse(this.#anchor.provisionedAt);
-    const timeline: { effectiveAt: number; signer: TicketSignerIdentity }[] = [
-      { effectiveAt: Date.parse(this.#anchor.provisionedAt), signer: expectedSigner },
+    let previousIssuedAt = Number.NEGATIVE_INFINITY;
+    let lastTransitionEffectiveAt = Number.NEGATIVE_INFINITY;
+    const timeline: AuthorityKeyTimelineEntry[] = [
+      { effectiveAt: Number.NEGATIVE_INFINITY, signer: this.#anchor.rootSigner, authority: this.#anchor.rootAuthority },
     ];
     let latestDigest: TicketDigest | undefined;
     for (let index = 0; index < this.#bundle.manifests.length; index += 1) {
@@ -275,16 +311,14 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
       const payload = entry.payload;
       validateAuthorityManifestPayload(payload);
       const expectedRevision = this.#anchor.minimumManifestRevision + index;
-      if (payload.authorityId !== this.#anchor.authorityId || payload.revision !== expectedRevision) {
-        throw new Error("Authority manifest revisions must be contiguous and match the out-of-band anchor.");
-      }
+      if (payload.authorityId !== this.#anchor.authorityId || payload.revision !== expectedRevision) throw new Error("Authority manifest revisions must be contiguous and match the out-of-band anchor.");
       if (payload.revision === 1 && payload.previousDigest !== undefined) throw new Error("First authority manifest must not have a predecessor.");
-      if (payload.revision > 1 && (!previousDigest || !payload.previousDigest?.equals(previousDigest))) {
-        throw new Error("Authority manifest predecessor digest does not match the previous signed manifest.");
-      }
-      if (!sameSignerIdentity(payload.signer, expectedSigner)) throw new Error("Manifest is not signed by the currently trusted authority key.");
+      if (payload.revision > 1 && (!previousDigest || !payload.previousDigest?.equals(previousDigest))) throw new Error("Authority manifest predecessor digest does not match the previous signed manifest.");
       const issuedAt = Date.parse(payload.issuedAt);
       if (issuedAt < previousIssuedAt || issuedAt > nowMs + payload.policy.maxClockSkewMs) throw new Error("Manifest issue timestamps are not monotonic or are future-dated.");
+      const activeAtIssue = timelineEntryAt(timeline, issuedAt);
+      if (!sameSignerIdentity(payload.signer, activeAtIssue.signer)) throw new Error("Manifest was not signed by the authority key active at its signed issue time.");
+      if (!sameAuthorityIdentity(payload.authority, activeAtIssue.authority)) throw new Error("Manifest authority identity does not match the independently anchored key-transition chain.");
       if (!await this.#signatureVerifier.verify({
         purpose: "authority-manifest-v1",
         payload: buildAuthorityManifestSigningBytes(payload),
@@ -293,54 +327,40 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
         signer: payload.signer,
         requiredAlgorithms: payload.signer.algorithmCapabilities,
       }, entry.signature)) throw new Error("Authority manifest signature failed verification.");
-      if (index === 0 && this.#anchor.initialManifestDigest &&
-          !digestSignedAuthorityManifest(entry).equals(this.#anchor.initialManifestDigest)) {
-        throw new Error("First signed manifest does not match the independently pinned digest.");
-      }
+      if (index === 0 && this.#anchor.initialManifestDigest && !digestSignedAuthorityManifest(entry).equals(this.#anchor.initialManifestDigest)) throw new Error("First signed manifest does not match the independently pinned digest.");
       latestDigest = digestSignedAuthorityManifest(entry);
       previousDigest = latestDigest;
       previousIssuedAt = issuedAt;
       if (payload.keyTransition) {
         const transition = payload.keyTransition;
-        if (Date.parse(transition.effectiveAt) < issuedAt) throw new Error("Authority key transition cannot be effective before its authorizing manifest.");
+        const effectiveAt = Date.parse(transition.effectiveAt);
+        if (effectiveAt < issuedAt || effectiveAt <= lastTransitionEffectiveAt) throw new Error("Authority key transitions must have strictly increasing effective times no earlier than their authorizing manifest.");
         const proof = await this.#signatureVerifier.verify({
           purpose: "authority-key-transition-v1",
-          payload: buildAuthorityKeyTransitionSigningBytes({
-            authorityId: payload.authorityId,
-            nextSigner: transition.nextSigner,
-            effectiveAt: transition.effectiveAt,
-            previousManifestRevision: payload.revision,
-          }),
+          payload: buildAuthorityKeyTransitionSigningBytes({ authorityId: payload.authorityId, nextSigner: transition.nextSigner, nextAuthority: transition.nextAuthority, effectiveAt: transition.effectiveAt, previousManifestRevision: payload.revision }),
           timestamp: payload.issuedAt,
           signer: transition.nextSigner,
           requiredAlgorithms: transition.nextSigner.algorithmCapabilities,
         }, transition.proofOfPossession);
         if (!proof) throw new Error("New authority key proof-of-possession failed verification.");
-        expectedSigner = transition.nextSigner;
-        timeline.push({ effectiveAt: Date.parse(transition.effectiveAt), signer: expectedSigner });
+        timeline.push({ effectiveAt, signer: transition.nextSigner, authority: transition.nextAuthority });
+        lastTransitionEffectiveAt = effectiveAt;
       }
     }
     if (!latestDigest || !previousDigest) throw new Error("Authority manifest chain is empty.");
     if (this.#checkpoint) {
       validateAuthorityCheckpoint(this.#checkpoint);
-      if (this.#checkpoint.authorityId !== this.#anchor.authorityId ||
-          this.#bundle.manifests.length < this.#checkpoint.revision ||
-          !digestAtRevision(this.#bundle.manifests, this.#checkpoint.revision)?.equals(this.#checkpoint.digest)) {
-        throw new Error("Authority trust bundle is behind or forks the independently retained checkpoint.");
-      }
+      if (this.#checkpoint.authorityId !== this.#anchor.authorityId || this.#bundle.manifests.length < this.#checkpoint.revision || !digestAtRevision(this.#bundle.manifests, this.#checkpoint.revision)?.equals(this.#checkpoint.digest)) throw new Error("Authority trust bundle is behind or forks the independently retained checkpoint.");
     }
-    return {
-      status: "authenticated",
-      activeSigner: expectedSigner,
-      manifestDigest: latestDigest,
-      keyTimeline: Object.freeze(timeline.map((entry) => Object.freeze(entry))),
-    };
+    const active = timelineEntryAt(timeline, nowMs);
+    const latest = this.#bundle.manifests[this.#bundle.manifests.length - 1]!;
+    if (!sameSignerIdentity(latest.payload.signer, active.signer)) return { status: "stale", reason: "An authority key transition has become effective; a manifest signed by the replacement key is required." };
+    return { status: "authenticated", activeSigner: active.signer, manifestDigest: latestDigest, keyTimeline: Object.freeze(timeline.map((entry) => Object.freeze(entry))) };
   }
-
-  async #verifyStatusChain(keyTimeline: readonly { readonly effectiveAt: number; readonly signer: TicketSignerIdentity }[], nowMs: number): Promise<void> {
+  async #verifyStatusChain(keyTimeline: readonly AuthorityKeyTimelineEntry[], nowMs: number): Promise<void> {
     let previousDigest: TicketDigest | undefined;
     let previousIssuedAt = -Infinity;
-    let previousRevocations = new Set<string>();
+    let previousRevocations = new Map<string, { readonly revokedAt: string; readonly reason?: string }>();
     for (let index = 0; index < this.#bundle.statusUpdates.length; index += 1) {
       const update = this.#bundle.statusUpdates[index]!;
       const payload = update.payload;
@@ -362,8 +382,13 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
         requiredAlgorithms: payload.signer.algorithmCapabilities,
       }, update.signature);
       if (!valid) throw new Error("Ticket status update signature failed verification.");
-      const current = new Set(payload.revokedTickets.map((entry) => entry.ticketId));
-      for (const prior of previousRevocations) if (!current.has(prior)) throw new Error("Ticket revocation is terminal and cannot be removed from a later status snapshot.");
+      const current = new Map(payload.revokedTickets.map((entry) => [entry.ticketId, { revokedAt: entry.revokedAt, ...(entry.reason !== undefined ? { reason: entry.reason } : {}) }] as const));
+      for (const [priorId, priorValue] of previousRevocations) {
+        const nextValue = current.get(priorId);
+        if (!nextValue || nextValue.revokedAt !== priorValue.revokedAt || nextValue.reason !== priorValue.reason) {
+          throw new Error("Ticket revocation entries are terminal and immutable; later status snapshots must retain each original entry exactly.");
+        }
+      }
       previousRevocations = current;
       previousDigest = digestSignedTicketStatusUpdate(update);
       previousIssuedAt = issuedAt;
@@ -420,6 +445,14 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
         (anchor.rootSigner.principalId !== undefined && anchor.rootSigner.principalId !== anchor.authorityId)) {
       throw new Error("Out-of-band root signer must be an authority-role key for the pinned authority.");
     }
+    if (anchor.rootAuthority.authorityId !== anchor.authorityId ||
+        anchor.rootAuthority.keyId !== anchor.rootSigner.keyId ||
+        anchor.rootAuthority.publicKeyFingerprint !== anchor.rootSigner.publicKeyFingerprint ||
+        !(anchor.rootAuthority.publicKey instanceof Uint8Array) || anchor.rootAuthority.publicKey.byteLength !== 32 ||
+        anchor.rootAuthority.algorithmCapabilities.length !== anchor.rootSigner.algorithmCapabilities.length ||
+        !anchor.rootAuthority.algorithmCapabilities.every((algorithm) => anchor.rootSigner.algorithmCapabilities.includes(algorithm))) {
+      throw new Error("Out-of-band root authority identity must exactly match the pinned root signer.");
+    }
     if (anchor.initialManifestDigest) assertTicketDigest(anchor.initialManifestDigest, "anchor.initialManifestDigest");
     if (this.#bundle.authorityId !== anchor.authorityId) throw new Error("Trust bundle authority ID does not match its out-of-band anchor.");
   }
@@ -435,16 +468,33 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
   }
 }
 
-function signerAt(
-  timeline: readonly { readonly effectiveAt: number; readonly signer: TicketSignerIdentity }[],
-  timestamp: number,
-): TicketSignerIdentity {
-  let signer = timeline[0]!.signer;
+type AuthorityKeyTimelineEntry = {
+  readonly effectiveAt: number;
+  readonly signer: TicketSignerIdentity;
+  readonly authority: TicketAuthorityIdentity;
+};
+
+function timelineEntryAt(timeline: readonly AuthorityKeyTimelineEntry[], timestamp: number): AuthorityKeyTimelineEntry {
+  let selected = timeline[0]!;
   for (const entry of timeline) {
-    if (entry.effectiveAt <= timestamp) signer = entry.signer;
+    if (entry.effectiveAt <= timestamp) selected = entry;
     else break;
   }
-  return signer;
+  return selected;
+}
+
+function signerAt(timeline: readonly AuthorityKeyTimelineEntry[], timestamp: number): TicketSignerIdentity {
+  return timelineEntryAt(timeline, timestamp).signer;
+}
+
+function sameAuthorityIdentity(left: TicketAuthorityIdentity, right: TicketAuthorityIdentity): boolean {
+  return left.authorityId === right.authorityId &&
+    left.keyId === right.keyId &&
+    left.publicKeyFingerprint === right.publicKeyFingerprint &&
+    left.algorithmCapabilities.length === right.algorithmCapabilities.length &&
+    left.algorithmCapabilities.every((algorithm) => right.algorithmCapabilities.includes(algorithm)) &&
+    left.publicKey.byteLength === right.publicKey.byteLength &&
+    left.publicKey.every((byte, index) => byte === right.publicKey[index]);
 }
 
 function digestAtRevision(manifests: readonly SignedAuthorityManifest[], revision: number): TicketDigest | undefined {

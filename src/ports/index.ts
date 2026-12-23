@@ -6,6 +6,8 @@ export * from "./trust.js";
 export * from "./redemption-store.js";
 export * from "./redemption-receipt-signer.js";
 export * from "./authority-manifest.js";
+export * from "./authority-record-crypto.js";
+export * from "./redemption-sync.js";
 export * from "./holder-signer.js";
 export * from "./ticket-status.js";
 export * from "./eligibility.js";

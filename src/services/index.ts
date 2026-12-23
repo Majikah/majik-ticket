@@ -3,6 +3,9 @@ export * from "./issuer.js";
 export * from "./verifier.js";
 export * from "./redeemer.js";
 export * from "./issuance-snapshot.js";
-
 export * from "./issuance-coordinator.js";
 export * from "./redemption-receipt-verifier.js";
+export * from "./authority-trust-service.js";
+export * from "./authority-record-signing.js";
+export * from "./redemption-reconciliation.js";
+export * from "./redemption-sync.js";

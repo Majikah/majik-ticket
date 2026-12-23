@@ -50,66 +50,58 @@ export class RedemptionSyncService {
     readonly authorityIds: readonly string[];
     readonly cursor?: string;
   }): Promise<RedemptionSyncResult> {
-    if (!Array.isArray(input.authorityIds) || input.authorityIds.length === 0 ||
-        input.authorityIds.length > 128 || input.authorityIds.some((id) => typeof id !== "string" || id.length === 0 || id.length > 256) ||
-        new Set(input.authorityIds).size !== input.authorityIds.length) {
+    if (!Array.isArray(input.authorityIds) || input.authorityIds.length === 0 || input.authorityIds.length > 128 ||
+        input.authorityIds.some((id) => typeof id !== "string" || id.length === 0 || id.length > 256) || new Set(input.authorityIds).size !== input.authorityIds.length) {
       throw new TypeError("Synchronization requires a unique, bounded set of authority IDs.");
     }
-    const [localBytes, remote] = await Promise.all([
+    const authorityIds = new Set(input.authorityIds);
+    const [allLocalBytes, remote] = await Promise.all([
       this.#store.listReceipts(),
       this.#transport.pull({
-        authorityIds: [...input.authorityIds].sort(),
+        authorityIds: [...authorityIds].sort(),
         ...(input.cursor !== undefined ? { afterCursor: input.cursor } : {}),
         limit: this.#maxBatchSize,
       }),
     ]);
-    if (remote.receipts.length > this.#maxBatchSize) throw new RangeError("Sync peer returned more receipts than the requested batch limit.");
+    if (!remote || !Array.isArray(remote.receipts) || remote.receipts.length > this.#maxBatchSize) {
+      throw new RangeError("Sync peer returned an invalid or oversized receipt batch.");
+    }
+    const localBytes = allLocalBytes.filter((bytes) => authorityIds.has(parseTicketRedemptionReceipt(bytes).payload.authorityId));
+    for (const bytes of remote.receipts) {
+      const receipt = parseTicketRedemptionReceipt(bytes);
+      if (!authorityIds.has(receipt.payload.authorityId)) throw new Error("Sync peer returned a receipt outside the requested authority scope.");
+    }
     const merge = await reconcileRedemptionReceipts([...localBytes, ...remote.receipts], {
       verifyReceipt: this.#verifyReceipt,
       verifyTicketBinding: this.#verifyTicketBinding,
     });
     if (merge.status === "conflict") {
       return Object.freeze({
-        status: "conflict",
-        peerId: this.#transport.peerId,
-        pulled: remote.receipts.length,
-        imported: 0,
-        alreadyPresent: 0,
-        pushed: 0,
+        status: "conflict", peerId: this.#transport.peerId, pulled: remote.receipts.length,
+        imported: 0, alreadyPresent: 0, pushed: 0,
         ...(remote.nextCursor !== undefined ? { nextCursor: remote.nextCursor } : {}),
-        conflicts: merge.conflicts,
-        rejectedByPeer: Object.freeze([]),
+        conflicts: merge.conflicts, rejectedByPeer: Object.freeze([]),
       });
     }
-
     const localIds = new Set<string>();
-    for (const bytes of localBytes) {
-      const receipt = parseTicketRedemptionReceipt(bytes);
-      localIds.add(receipt.payload.redemptionId);
-    }
+    for (const bytes of localBytes) localIds.add(parseTicketRedemptionReceipt(bytes).payload.redemptionId);
     let imported = 0;
     let alreadyPresent = 0;
     for (const bytes of merge.serializedReceipts) {
       const receipt = parseTicketRedemptionReceipt(bytes);
-      if (!input.authorityIds.includes(receipt.payload.authorityId) || localIds.has(receipt.payload.redemptionId)) continue;
+      if (localIds.has(receipt.payload.redemptionId)) continue;
       const result = await this.#store.importReceipt(bytes, {
         verifyReceipt: this.#verifyReceipt,
         verifyTicketBinding: this.#verifyTicketBinding,
       });
       if (result.status === "conflict") {
         return Object.freeze({
-          status: "conflict",
-          peerId: this.#transport.peerId,
-          pulled: remote.receipts.length,
-          imported,
-          alreadyPresent,
-          pushed: 0,
+          status: "conflict", peerId: this.#transport.peerId, pulled: remote.receipts.length,
+          imported, alreadyPresent, pushed: 0,
           ...(remote.nextCursor !== undefined ? { nextCursor: remote.nextCursor } : {}),
           conflicts: Object.freeze([{
-            code: "ORDINAL_COLLISION" as const,
-            authorityId: receipt.payload.authorityId,
-            ticketId: receipt.payload.ticketId,
-            message: result.reason,
+            code: "ORDINAL_COLLISION" as const, authorityId: receipt.payload.authorityId,
+            ticketId: receipt.payload.ticketId, message: result.reason,
             redemptionIds: Object.freeze([result.redemptionId]),
           }]),
           rejectedByPeer: Object.freeze([]),
@@ -119,22 +111,21 @@ export class RedemptionSyncService {
       else alreadyPresent += 1;
       localIds.add(receipt.payload.redemptionId);
     }
-
     const reconciledLocal = await this.#store.listReceipts();
-    const push = await this.#transport.push({
-      authorityIds: [...input.authorityIds].sort(),
-      receipts: reconciledLocal.filter((bytes) => input.authorityIds.includes(parseTicketRedemptionReceipt(bytes).payload.authorityId)),
-    });
+    const scopedLocal = reconciledLocal.filter((bytes) => authorityIds.has(parseTicketRedemptionReceipt(bytes).payload.authorityId));
+    let pushed = 0;
+    const rejectedByPeer: { readonly digest: string; readonly reason: string }[] = [];
+    for (let offset = 0; offset < scopedLocal.length; offset += this.#maxBatchSize) {
+      const batch = scopedLocal.slice(offset, offset + this.#maxBatchSize);
+      const result = await this.#transport.push({ authorityIds: [...authorityIds].sort(), receipts: batch });
+      pushed += result.acceptedReceiptDigests.length;
+      rejectedByPeer.push(...result.rejected);
+    }
     return Object.freeze({
-      status: "synchronized",
-      peerId: this.#transport.peerId,
-      pulled: remote.receipts.length,
-      imported,
-      alreadyPresent,
-      pushed: push.acceptedReceiptDigests.length,
+      status: "synchronized", peerId: this.#transport.peerId, pulled: remote.receipts.length,
+      imported, alreadyPresent, pushed,
       ...(remote.nextCursor !== undefined ? { nextCursor: remote.nextCursor } : {}),
-      conflicts: Object.freeze([]),
-      rejectedByPeer: Object.freeze(push.rejected),
+      conflicts: Object.freeze([]), rejectedByPeer: Object.freeze(rejectedByPeer),
     });
   }
 }

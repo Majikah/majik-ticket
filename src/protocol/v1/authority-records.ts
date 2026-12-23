@@ -1,24 +1,22 @@
-import { HASH_ALGORITHM_ID } from "@majikah/majik-signature";
+import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import type { DeterministicCborValue } from "../../cbor/deterministic-cbor.js";
 import { decodeDeterministicCbor, encodeDeterministicCbor } from "../../cbor/deterministic-cbor.js";
 import { createTicketDigest, assertTicketDigest, type TicketDigest } from "../../identity/digests.js";
 import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseMajikKeyFingerprint, parseSignerId, parseTicketId } from "../../identity/ids.js";
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../../errors/errors.js";
 import { assertCanonicalUtcTimestamp, assertPositiveInteger, assertJsonValue, isPlainRecord } from "../../validation/common.js";
-import { validateUsagePolicy } from "../../validation/ticket.js";
 import type {
   AuthorityContextUpdatePayload,
   AuthorityIssuerDelegation,
   AuthorityManifestPayload,
-  AuthorityTrustAnchor,
   AuthorityTrustBundle,
   SignedAuthorityContextUpdate,
   SignedAuthorityManifest,
   SignedTicketStatusUpdate,
   TicketStatusUpdatePayload,
 } from "../../domain/authority-records.js";
-import type { AuthoritySignerRosterSnapshot } from "../../ports/authority-manifest.js";
-import type { TicketSignerIdentity } from "../../domain/types.js";
+import { createAuthoritySignerRosterDigest, type AuthoritySignerRosterSnapshot } from "../../ports/authority-manifest.js";
+import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../../domain/types.js";
 import type { OpaqueSignatureArtifact } from "../../domain/proofs.js";
 
 const MANIFEST_DOMAIN = new TextEncoder().encode("MajikTicket/MJKTIX/V1/authority-manifest\0");
@@ -90,7 +88,6 @@ function digestFromCbor(value: unknown, field: string): TicketDigest | undefined
   const alg = requireText(encoded.get("alg"), field + ".alg", 128);
   const hash = requireBytes(encoded.get("hash"), field + ".hash", 128);
   try {
-    const { MajikHash } = requireMajikHash();
     const digest = MajikHash.fromCBOR({ alg, hash });
     assertTicketDigest(digest, field);
     return digest;
@@ -99,14 +96,6 @@ function digestFromCbor(value: unknown, field: string): TicketDigest | undefined
     fail(field, "Digest encoding is unsupported or malformed.");
   }
 }
-
-/** Reuse Majik Signature's public hash API without defining a second digest type. */
-function requireMajikHash(): typeof import("@majikah/majik-signature") {
-  // Static namespace import is used below by bundlers; this helper only narrows the type.
-  return MajikSignatureModule;
-}
-
-import * as MajikSignatureModule from "@majikah/majik-signature";
 
 function signerToCbor(signer: TicketSignerIdentity): DeterministicCborValue {
   validateSignerIdentity(signer, "signer");
@@ -187,6 +176,35 @@ function validateSignerIdentity(signer: TicketSignerIdentity, field: string): vo
   if (signer.expiresAt !== undefined) assertCanonicalUtcTimestamp(signer.expiresAt, field + ".expiresAt");
 }
 
+function authorityIdentityToCbor(identity: TicketAuthorityIdentity): DeterministicCborValue {
+  validateAuthorityIdentity(identity, "authority");
+  return map([[0, identity.authorityId], [1, identity.keyId], [2, identity.publicKeyFingerprint], [3, Uint8Array.from(identity.publicKey)], [4, [...identity.algorithmCapabilities].sort(compareText)]]);
+}
+
+function authorityIdentityFromCbor(input: unknown, field: string): TicketAuthorityIdentity {
+  const value = requireMap(input, field);
+  exactKeys(value, [0,1,2,3,4], field);
+  const rawAlgorithms = value.get(4);
+  if (!Array.isArray(rawAlgorithms)) fail(field + ".algorithmCapabilities", "Authority algorithms must be an array.");
+  const identity: TicketAuthorityIdentity = Object.freeze({
+    authorityId: parseAuthorityId(value.get(0)),
+    keyId: parseAuthorityKeyId(value.get(1)),
+    publicKeyFingerprint: parseMajikKeyFingerprint(value.get(2), field + ".publicKeyFingerprint"),
+    publicKey: requireBytes(value.get(3), field + ".publicKey", 32),
+    algorithmCapabilities: Object.freeze(rawAlgorithms.map((entry, index) => requireText(entry, field + ".algorithmCapabilities[" + index + "]", 128)) as TicketAuthorityIdentity["algorithmCapabilities"]),
+  });
+  validateAuthorityIdentity(identity, field);
+  return identity;
+}
+
+function validateAuthorityIdentity(identity: TicketAuthorityIdentity, field: string, signer?: TicketSignerIdentity): void {
+  parseAuthorityId(identity.authorityId);
+  parseAuthorityKeyId(identity.keyId);
+  parseMajikKeyFingerprint(identity.publicKeyFingerprint, field + ".publicKeyFingerprint");
+  if (!(identity.publicKey instanceof Uint8Array) || identity.publicKey.byteLength !== 32) fail(field + ".publicKey", "Authority public key must be exactly 32 bytes.");
+  if (!Array.isArray(identity.algorithmCapabilities) || identity.algorithmCapabilities.length === 0 || identity.algorithmCapabilities.length > 8 || new Set(identity.algorithmCapabilities).size !== identity.algorithmCapabilities.length) fail(field + ".algorithmCapabilities", "Authority algorithms must be unique and non-empty.");
+  if (signer && (signer.role !== "authority" || signer.keyId !== identity.keyId || signer.publicKeyFingerprint !== identity.publicKeyFingerprint || signer.algorithmCapabilities.length !== identity.algorithmCapabilities.length || !signer.algorithmCapabilities.every((id) => identity.algorithmCapabilities.includes(id)))) fail(field, "Authority identity does not match its signer descriptor.", MAJIK_TICKET_ERROR.UNTRUSTED_AUTHORITY);
+}
 function rosterToCbor(roster: AuthoritySignerRosterSnapshot): DeterministicCborValue {
   const signers = [...roster.signers].sort((a, b) => compareText(a.signerId, b.signerId)).map(signerToCbor);
   const groups = [...roster.groups].sort((a, b) => compareText(a.groupId, b.groupId)).map((group) =>
@@ -281,34 +299,37 @@ function policyToCbor(policy: AuthorityManifestPayload["policy"]): Deterministic
     [2, policy.maxClockSkewMs],
     [3, policy.auditRetentionDays],
     [4, policy.receiptRetentionDays],
+    [5, policy.manifestMaxAgeMs],
   ]);
 }
 
 function policyFromCbor(input: unknown): AuthorityManifestPayload["policy"] {
   const value = requireMap(input, "manifest.policy");
-  exactKeys(value, [0,1,2,3,4], "manifest.policy");
+  exactKeys(value, [0,1,2,3,4,5], "manifest.policy");
   return Object.freeze({
     statusMaxAgeMs: requireInteger(value.get(0), "manifest.policy.statusMaxAgeMs"),
     contextMaxAgeMs: requireInteger(value.get(1), "manifest.policy.contextMaxAgeMs"),
     maxClockSkewMs: requireInteger(value.get(2), "manifest.policy.maxClockSkewMs"),
     auditRetentionDays: requireInteger(value.get(3), "manifest.policy.auditRetentionDays"),
     receiptRetentionDays: requireInteger(value.get(4), "manifest.policy.receiptRetentionDays"),
+    manifestMaxAgeMs: requireInteger(value.get(5), "manifest.policy.manifestMaxAgeMs"),
   });
 }
 
 function keyTransitionToCbor(value: AuthorityManifestPayload["keyTransition"]): DeterministicCborValue {
   if (!value) return null;
-  return map([[0, signerToCbor(value.nextSigner)], [1, value.effectiveAt], [2, signatureToCbor(value.proofOfPossession)]]);
+  return map([[0, signerToCbor(value.nextSigner)], [1, value.effectiveAt], [2, signatureToCbor(value.proofOfPossession)], [3, authorityIdentityToCbor(value.nextAuthority)]]);
 }
 
 function keyTransitionFromCbor(input: unknown): NonNullable<AuthorityManifestPayload["keyTransition"]> | undefined {
   if (input === null) return undefined;
   const value = requireMap(input, "manifest.keyTransition");
-  exactKeys(value, [0,1,2], "manifest.keyTransition");
+  exactKeys(value, [0,1,2,3], "manifest.keyTransition");
   return Object.freeze({
     nextSigner: signerFromCbor(value.get(0), "manifest.keyTransition.nextSigner"),
     effectiveAt: requireText(value.get(1), "manifest.keyTransition.effectiveAt", 32),
     proofOfPossession: signatureFromCbor(value.get(2), "manifest.keyTransition.proofOfPossession"),
+    nextAuthority: authorityIdentityFromCbor(value.get(3), "manifest.keyTransition.nextAuthority"),
   });
 }
 
@@ -328,12 +349,13 @@ function manifestPayloadToCbor(payload: AuthorityManifestPayload): Deterministic
     [10, [...payload.metadataOrigins].sort(compareText)],
     [11, policyToCbor(payload.policy)],
     [12, keyTransitionToCbor(payload.keyTransition)],
+    [13, authorityIdentityToCbor(payload.authority)],
   ]);
 }
 
 function manifestPayloadFromCbor(input: unknown): AuthorityManifestPayload {
   const value = requireMap(input, "manifest");
-  exactKeys(value, [0,1,2,3,4,5,6,7,8,9,10,11,12], "manifest");
+  exactKeys(value, [0,1,2,3,4,5,6,7,8,9,10,11,12,13], "manifest");
   const delegations = value.get(9);
   const origins = value.get(10);
   if (!Array.isArray(delegations) || !Array.isArray(origins)) fail("manifest", "Delegations and metadata origins must be arrays.");
@@ -347,6 +369,7 @@ function manifestPayloadFromCbor(input: unknown): AuthorityManifestPayload {
     issuedAt: requireText(value.get(5), "manifest.issuedAt", 32),
     validUntil: requireText(value.get(6), "manifest.validUntil", 32),
     signer: signerFromCbor(value.get(7), "manifest.signer"),
+    authority: authorityIdentityFromCbor(value.get(13), "manifest.authority"),
     roster: rosterFromCbor(value.get(8)),
     issuerDelegations: Object.freeze(delegations.map((entry, index) => delegationFromCbor(entry, "manifest.issuerDelegations[" + index + "]"))),
     metadataOrigins: Object.freeze(origins.map((entry, index) => requireText(entry, "manifest.metadataOrigins[" + index + "]", 512))),
@@ -368,6 +391,8 @@ export function validateAuthorityManifestPayload(payload: AuthorityManifestPaylo
   if ((payload.revision === 1) !== (payload.previousDigest === undefined)) fail("manifest.previousDigest", "Revision 1 must omit previousDigest; later revisions must include it.");
   if (payload.previousDigest) assertTicketDigest(payload.previousDigest, "manifest.previousDigest");
   validateSignerIdentity(payload.signer, "manifest.signer");
+  validateAuthorityIdentity(payload.authority, "manifest.authority", payload.signer);
+  if (payload.authority.authorityId !== payload.authorityId) fail("manifest.authority.authorityId", "Authority identity does not match manifest authority.");
   if (payload.signer.role !== "authority" || (payload.signer.principalId !== undefined && payload.signer.principalId !== payload.authorityId)) {
     fail("manifest.signer", "Manifest signer must be an authority key belonging to this authority.", MAJIK_TICKET_ERROR.UNTRUSTED_AUTHORITY);
   }
@@ -375,6 +400,9 @@ export function validateAuthorityManifestPayload(payload: AuthorityManifestPaylo
   assertCanonicalUtcTimestamp(payload.roster.issuedAt, "manifest.roster.issuedAt");
   if (payload.roster.expiresAt !== undefined) assertCanonicalUtcTimestamp(payload.roster.expiresAt, "manifest.roster.expiresAt");
   assertTicketDigest(payload.roster.digest, "manifest.roster.digest");
+  if (!createAuthoritySignerRosterDigest(payload.roster).equals(payload.roster.digest)) {
+    fail("manifest.roster.digest", "Roster digest does not match canonical roster contents.", MAJIK_TICKET_ERROR.UNTRUSTED_AUTHORITY);
+  }
   const authorityInRoster = payload.roster.signers.some((signer) => signer.signerId === payload.signer.signerId &&
     signer.role === "authority" && signer.keyId === payload.signer.keyId &&
     signer.publicKeyFingerprint === payload.signer.publicKeyFingerprint);
@@ -410,6 +438,7 @@ export function validateAuthorityManifestPayload(payload: AuthorityManifestPaylo
   }
   const policy = payload.policy;
   for (const [field, value, max] of [
+    ["manifestMaxAgeMs", policy.manifestMaxAgeMs, 31_536_000_000],
     ["statusMaxAgeMs", policy.statusMaxAgeMs, 31_536_000_000],
     ["contextMaxAgeMs", policy.contextMaxAgeMs, 31_536_000_000],
     ["maxClockSkewMs", policy.maxClockSkewMs, 300_000],
@@ -420,6 +449,8 @@ export function validateAuthorityManifestPayload(payload: AuthorityManifestPaylo
   }
   if (payload.keyTransition) {
     validateSignerIdentity(payload.keyTransition.nextSigner, "manifest.keyTransition.nextSigner");
+    validateAuthorityIdentity(payload.keyTransition.nextAuthority, "manifest.keyTransition.nextAuthority", payload.keyTransition.nextSigner);
+    if (payload.keyTransition.nextAuthority.authorityId !== payload.authorityId) fail("manifest.keyTransition.nextAuthority", "Next authority identity belongs to another authority.");
     if (payload.keyTransition.nextSigner.role !== "authority" ||
         (payload.keyTransition.nextSigner.principalId !== undefined && payload.keyTransition.nextSigner.principalId !== payload.authorityId) ||
         payload.keyTransition.nextSigner.publicKeyFingerprint === payload.signer.publicKeyFingerprint) {
@@ -445,11 +476,14 @@ export function buildAuthorityManifestSigningBytes(payload: AuthorityManifestPay
 export function buildAuthorityKeyTransitionSigningBytes(input: {
   readonly authorityId: AuthorityManifestPayload["authorityId"];
   readonly nextSigner: TicketSignerIdentity;
+  readonly nextAuthority: TicketAuthorityIdentity;
   readonly effectiveAt: string;
   readonly previousManifestRevision: number;
 }): Uint8Array {
   parseAuthorityId(input.authorityId);
   validateSignerIdentity(input.nextSigner, "keyTransition.nextSigner");
+  validateAuthorityIdentity(input.nextAuthority, "keyTransition.nextAuthority", input.nextSigner);
+  if (input.nextAuthority.authorityId !== input.authorityId) fail("keyTransition.nextAuthority", "Next authority identity belongs to another authority.");
   if (input.nextSigner.role !== "authority") fail("keyTransition.nextSigner", "Next signer must have authority role.");
   assertCanonicalUtcTimestamp(input.effectiveAt, "keyTransition.effectiveAt");
   assertPositiveInteger(input.previousManifestRevision, "keyTransition.previousManifestRevision");
@@ -460,6 +494,7 @@ export function buildAuthorityKeyTransitionSigningBytes(input: {
     [3, signerToCbor(input.nextSigner)],
     [4, input.effectiveAt],
     [5, input.previousManifestRevision],
+    [6, authorityIdentityToCbor(input.nextAuthority)],
   ]));
   return concat(KEY_TRANSITION_DOMAIN, body);
 }
@@ -593,6 +628,107 @@ export function digestSignedAuthorityContextUpdate(update: SignedAuthorityContex
   return createTicketDigest(serializeSignedAuthorityContextUpdate(update), HASH_ALGORITHM_ID.SHA3_512);
 }
 
+function statusPayloadFromCbor(input: unknown): TicketStatusUpdatePayload {
+  const value = requireMap(input, "status");
+  exactKeys(value, [0,1,2,3,4,5,6,7,8], "status");
+  const previousDigest = digestFromCbor(value.get(4), "status.previousDigest");
+  const rawRevocations = value.get(8);
+  if (!Array.isArray(rawRevocations)) fail("status.revokedTickets", "Revocations must be an array.");
+  const payload: TicketStatusUpdatePayload = Object.freeze({
+    schema: requireText(value.get(0), "status.schema", 64) as TicketStatusUpdatePayload["schema"],
+    version: requireInteger(value.get(1), "status.version") as TicketStatusUpdatePayload["version"],
+    authorityId: parseAuthorityId(value.get(2)),
+    revision: requireInteger(value.get(3), "status.revision"),
+    ...(previousDigest ? { previousDigest } : {}),
+    issuedAt: requireText(value.get(5), "status.issuedAt", 32),
+    validUntil: requireText(value.get(6), "status.validUntil", 32),
+    signer: signerFromCbor(value.get(7), "status.signer"),
+    revokedTickets: Object.freeze(rawRevocations.map((item, index) => {
+      const entry = requireMap(item, "status.revokedTickets[" + index + "]");
+      exactKeys(entry, [0,1,2], "status.revokedTickets[" + index + "]");
+      const reason = entry.get(2);
+      return Object.freeze({
+        ticketId: parseTicketId(entry.get(0)),
+        revokedAt: requireText(entry.get(1), "status.revokedTickets.revokedAt", 32),
+        ...(reason !== null ? { reason: requireText(reason, "status.revokedTickets.reason", 512) } : {}),
+      });
+    })),
+  });
+  validateTicketStatusUpdatePayload(payload);
+  return payload;
+}
+
+function jsonFromCbor(value: unknown, field: string): unknown {
+  if (value === null || typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))) return value;
+  if (Array.isArray(value)) return value.map((entry) => jsonFromCbor(entry, field));
+  if (value instanceof Map) {
+    const result: Record<string, unknown> = Object.create(null) as Record<string, unknown>;
+    for (const [key, child] of value) {
+      if (typeof key !== "string" || key === "__proto__" || key === "constructor" || key === "prototype") fail(field, "Context map keys must be safe text strings.");
+      result[key] = jsonFromCbor(child, field + "." + key);
+    }
+    return result;
+  }
+  fail(field, "Context payload contains a non-JSON CBOR value.");
+}
+
+function contextPayloadFromCbor(input: unknown): AuthorityContextUpdatePayload {
+  const value = requireMap(input, "context");
+  exactKeys(value, [0,1,2,3,4,5,6,7,8,9,10,11,12], "context");
+  const previousDigest = digestFromCbor(value.get(6), "context.previousDigest");
+  const state = requireText(value.get(11), "context.state", 32);
+  if (state !== "active" && state !== "cancelled") fail("context.state", "Unsupported authority-context state.");
+  const profileVersion = requireInteger(value.get(4), "context.profile.version");
+  assertPositiveInteger(profileVersion, "context.profile.version");
+  const payload: AuthorityContextUpdatePayload = Object.freeze({
+    schema: requireText(value.get(0), "context.schema", 64) as AuthorityContextUpdatePayload["schema"],
+    version: requireInteger(value.get(1), "context.version") as AuthorityContextUpdatePayload["version"],
+    authorityId: parseAuthorityId(value.get(2)),
+    profile: Object.freeze({ id: requireText(value.get(3), "context.profile.id", 128), version: profileVersion }),
+    revision: requireInteger(value.get(5), "context.revision"),
+    ...(previousDigest ? { previousDigest } : {}),
+    issuedAt: requireText(value.get(7), "context.issuedAt", 32),
+    effectiveAt: requireText(value.get(8), "context.effectiveAt", 32),
+    validUntil: requireText(value.get(9), "context.validUntil", 32),
+    signer: signerFromCbor(value.get(10), "context.signer"),
+    state,
+    payload: jsonFromCbor(value.get(12), "context.payload") as AuthorityContextUpdatePayload["payload"],
+  });
+  validateAuthorityContextUpdatePayload(payload);
+  return payload;
+}
+
+function toBytes(input: Uint8Array | ArrayBuffer): Uint8Array {
+  return input instanceof Uint8Array ? Uint8Array.from(input) : new Uint8Array(input.slice(0));
+}
+
+function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
+  return left.byteLength === right.byteLength && left.every((value, index) => value === right[index]);
+}
+
+export function parseSignedAuthorityManifest(input: Uint8Array | ArrayBuffer): SignedAuthorityManifest {
+  const value = requireMap(decodeDeterministicCbor(input), "manifestRecord");
+  exactKeys(value, [0,1], "manifestRecord");
+  const result: SignedAuthorityManifest = Object.freeze({ payload: manifestPayloadFromCbor(value.get(0)), signature: signatureFromCbor(value.get(1), "manifestRecord.signature") });
+  if (!equalBytes(serializeSignedAuthorityManifest(result), toBytes(input))) fail("manifestRecord", "Manifest record is not canonically encoded.");
+  return result;
+}
+
+export function parseSignedTicketStatusUpdate(input: Uint8Array | ArrayBuffer): SignedTicketStatusUpdate {
+  const value = requireMap(decodeDeterministicCbor(input), "statusRecord");
+  exactKeys(value, [0,1], "statusRecord");
+  const result: SignedTicketStatusUpdate = Object.freeze({ payload: statusPayloadFromCbor(value.get(0)), signature: signatureFromCbor(value.get(1), "statusRecord.signature") });
+  if (!equalBytes(serializeSignedTicketStatusUpdate(result), toBytes(input))) fail("statusRecord", "Status record is not canonically encoded.");
+  return result;
+}
+
+export function parseSignedAuthorityContextUpdate(input: Uint8Array | ArrayBuffer): SignedAuthorityContextUpdate {
+  const value = requireMap(decodeDeterministicCbor(input), "contextRecord");
+  exactKeys(value, [0,1], "contextRecord");
+  const result: SignedAuthorityContextUpdate = Object.freeze({ payload: contextPayloadFromCbor(value.get(0)), signature: signatureFromCbor(value.get(1), "contextRecord.signature") });
+  if (!equalBytes(serializeSignedAuthorityContextUpdate(result), toBytes(input))) fail("contextRecord", "Context record is not canonically encoded.");
+  return result;
+}
 /** Build canonical trust-bundle CBOR with independently provisioned anchor metadata. */
 export function serializeAuthorityTrustBundle(bundle: AuthorityTrustBundle): Uint8Array {
   if (!bundle || bundle.schema !== "MJKTIX-AUTHORITY-TRUST-BUNDLE" || bundle.version !== 1) fail("bundle", "Unsupported authority trust bundle schema/version.");
@@ -613,6 +749,31 @@ export function serializeAuthorityTrustBundle(bundle: AuthorityTrustBundle): Uin
   return concat(TRUST_BUNDLE_DOMAIN, bytes);
 }
 
+/** Parse a portable trust bundle. Its root trust anchor remains independently provisioned. */
+export function parseAuthorityTrustBundle(input: Uint8Array | ArrayBuffer): AuthorityTrustBundle {
+  const bytes = toBytes(input);
+  if (bytes.byteLength <= TRUST_BUNDLE_DOMAIN.byteLength || bytes.byteLength > MAX_AUTHORITY_BUNDLE_BYTES + TRUST_BUNDLE_DOMAIN.byteLength) fail("bundle", "Trust bundle is empty or too large.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+  for (let index = 0; index < TRUST_BUNDLE_DOMAIN.byteLength; index++) if (bytes[index] !== TRUST_BUNDLE_DOMAIN[index]) fail("bundle", "Trust bundle domain separator is invalid.");
+  const value = requireMap(decodeDeterministicCbor(bytes.subarray(TRUST_BUNDLE_DOMAIN.byteLength)), "bundle");
+  exactKeys(value, [0,1,2,3,4,5], "bundle");
+  const rawManifests = value.get(3);
+  const rawStatuses = value.get(4);
+  const rawContexts = value.get(5);
+  if (!Array.isArray(rawManifests) || !Array.isArray(rawStatuses) || !Array.isArray(rawContexts)) fail("bundle", "Trust bundle records must be arrays.");
+  if (rawManifests.length === 0 || rawManifests.length > MAX_AUTHORITY_RECORDS || rawStatuses.length > MAX_AUTHORITY_RECORDS || rawContexts.length > MAX_AUTHORITY_RECORDS) fail("bundle", "Trust bundle record count exceeds its bound.", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+  const nestedBytes = (item: DeterministicCborValue): Uint8Array => encodeDeterministicCbor(item);
+  const bundle: AuthorityTrustBundle = Object.freeze({
+    schema: requireText(value.get(0), "bundle.schema", 64) as AuthorityTrustBundle["schema"],
+    version: requireInteger(value.get(1), "bundle.version") as AuthorityTrustBundle["version"],
+    authorityId: parseAuthorityId(value.get(2)),
+    manifests: Object.freeze(rawManifests.map((item) => parseSignedAuthorityManifest(nestedBytes(item)))),
+    statusUpdates: Object.freeze(rawStatuses.map((item) => parseSignedTicketStatusUpdate(nestedBytes(item)))),
+    contextUpdates: Object.freeze(rawContexts.map((item) => parseSignedAuthorityContextUpdate(nestedBytes(item)))),
+  });
+  if (bundle.schema !== "MJKTIX-AUTHORITY-TRUST-BUNDLE" || bundle.version !== 1) fail("bundle", "Unsupported trust bundle schema/version.");
+  if (!equalBytes(serializeAuthorityTrustBundle(bundle), bytes)) fail("bundle", "Trust bundle is not canonically encoded.");
+  return bundle;
+}
 /** Canonical SHA3-512 bundle digest for distribution/audit identifiers. */
 export function digestAuthorityTrustBundle(bundle: AuthorityTrustBundle): TicketDigest {
   return createTicketDigest(serializeAuthorityTrustBundle(bundle), HASH_ALGORITHM_ID.SHA3_512);
