@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { RequestOptions } from "node:https";
+import type { Agent, RequestOptions } from "node:https";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -137,7 +137,10 @@ describe("NodeMetadataRefreshProvider", () => {
     expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
     const requestOptions = mocks.httpsRequest.mock.calls[0]![1] as RequestOptions;
     expect(requestOptions.method).toBe("GET");
-    expect(requestOptions.agent).toBe(false);
+    expect(Object.isFrozen(requestOptions)).toBe(true);
+    expect(Object.isFrozen(requestOptions.headers)).toBe(true);
+    expect(requestOptions.agent).toBeInstanceOf(Object);
+    expect(Object.keys((requestOptions.agent as Agent).options.proxyEnv ?? {})).toHaveLength(0);
     expect(requestOptions.rejectUnauthorized).toBe(true);
     expect(requestOptions.minVersion).toBe("TLSv1.2");
     expect(requestOptions.ALPNProtocols).toEqual(["http/1.1"]);
