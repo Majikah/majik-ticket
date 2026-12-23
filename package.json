@@ -19,7 +19,8 @@
     "CLI_README.md",
     "SECURITY.md",
     "MJKTIX_SPEC.md",
-    "CONTRIBUTING.md"
+    "CONTRIBUTING.md",
+    "MAJIK_EVENT_README.md"
   ],
   "repository": {
     "type": "git",

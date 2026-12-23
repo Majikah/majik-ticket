@@ -43,6 +43,7 @@ The repository's package version is not proof that a registry release is availab
 | Configure and operate the command-line tools | [CLI guide](CLI_README.md) |
 | Understand security assumptions and report a vulnerability | [Security policy](SECURITY.md) |
 | Read the normative ticket format and protocol rules | [MJKTIX specification](MJKTIX_SPEC.md) |
+| Integrate event-domain libraries such as MajikEvent | [MajikEvent integration guide](MAJIK_EVENT_README.md) |
 | Contribute changes | [Contributing](CONTRIBUTING.md) |
 
 ## A small example
