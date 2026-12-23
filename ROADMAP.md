@@ -61,6 +61,7 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 **Remaining work:**
 
 - Provide and validate production host-provider modules for actual deployments, including local key resolution, independent root/checkpoint provisioning, authenticated scanner/event/holder context, durable redemption store, receipt signing, and scanner identity.
+- Provide an independently retained monotonic checkpoint for authority-context chains; a ticket-pinned missing successor is detected as incomplete, but rollback of an unpinned latest context cannot be detected from a self-contained older bundle alone.
 - Implement authority-trust import/export and checkpoint advancement against deployment-owned roots. Structural bundle inspection is implemented but does not authenticate trust.
 - Add live HTTPS integration tests for DNS pinning/rebinding, TLS hostname and peer validation, environment-proxy bypass, cancellation, redirect boundaries, and streamed response limits; retain equivalent requirements for any custom non-Node provider.
 - Keep metadata allowlisted origins dedicated to safe read-only JSON resources; the current manifest model is origin-scoped rather than path-scoped.
