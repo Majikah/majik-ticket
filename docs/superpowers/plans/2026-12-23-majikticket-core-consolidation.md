@@ -95,7 +95,7 @@
 - Create: `src/core/utils/serialization.ts`
 - Create: `src/core/utils/inspection.ts`
 - Create: `src/core/utils/index.ts`
-- Modify: `src/core/index.ts`, `package.json`, `scripts/verify-package-exports.mjs`, `README.md`, `docs/API_REFERENCE.md`
+- Modify: `src/core/index.ts`, `package.json`, `scripts/verify-package-exports.mjs`
 - Create: `test/core/utils/builders.test.ts`, `test/core/utils/parsing.test.ts`, `test/core/utils/serialization.test.ts`, `test/core/utils/inspection.test.ts`, `test/package/utils-export.test.ts` if useful.
 
 **Interfaces:**
@@ -121,15 +121,14 @@
 - [ ] **Step 8: Implement inspection helpers.** Read through the document's typed getters/`toData()`; binary inspection must parse first and then clearly report only structural information.
 - [ ] **Step 9: Add the package exports and core barrel.** Re-export the curated utilities from `src/core/index.ts`, add exact `./utils` types/import/default paths, and add `./utils` to expected package exports in `verify-package-exports.mjs`.
 - [ ] **Step 10: Test public package imports.** Build and import `majik-ticket/utils` from the package export smoke test, and assert declarations and runtime entry exist.
-- [ ] **Step 11: Update docs.** Add utility examples, caveats, and export details to README/API reference. Explicitly document that parse/inspect do not verify and V1-only support does not provide generic migration.
-- [ ] **Step 12: Run all package verification and commit.** `npm run typecheck`, `npm test`, `npm run build`, `npm run test:package`; then `git add src/core/utils package.json scripts test README.md docs && git commit -m "feat: add developer utilities export"`.
+- [ ] **Step 11: Add public JSDoc.** Document utility parameter/return types, injected dependencies, structural-only inspection semantics, and the V1-only migration limitation in source comments and exported declarations.
+- [ ] **Step 12: Run all package verification and commit.** `npm run typecheck`, `npm test`, `npm run build`, `npm run test:package`; then `git add src/core/utils package.json scripts test && git commit -m "feat: add developer utilities export"`.
 
-### PR 4: Focused decomposition of oversized modules and documentation alignment
+### PR 4: Focused simplification of oversized modules
 
 **Files:**
 - Review: `src/core/services/issuance-coordinator.ts`, `src/core/services/verifier.ts`, `src/core/services/authority-trust-service.ts`, `src/core/protocol/v1/wire.ts`, `src/adapters/file-redemption-store.ts`, `src/cli/create-cli.ts`.
 - Modify only modules where the audit identifies cohesive responsibilities or repeated implementation; place extracted modules alongside their owning service/protocol/adapter.
-- Modify: `docs/ARCHITECTURE.md`, `docs/API_REFERENCE.md`, `CHECKLIST.md`, `README.md`, and package docs as needed.
 
 **Interfaces:**
 - No externally visible API or behavior change is intended.
@@ -141,9 +140,32 @@
 - [ ] **Step 4: Extract with thin delegation.** Keep the original public service/interface stable; extracted helpers must not introduce additional mutable state or duplicate validation.
 - [ ] **Step 5: Run focused tests and all package verification.** Expected: identical golden vectors, lifecycle results, CLI behavior, and adapter storage invariants.
 - [ ] **Step 6: Repeat only for independently justified extractions.** A reviewable refactor may span more than one PR if the candidate modules are not independently safe.
-- [ ] **Step 7: Update architecture/API/checklist status.** Reflect actual paths and verified completion; do not mark operational or security work complete unless tests prove it.
-- [ ] **Step 8: Commit.** `git add src test docs CHECKLIST.md README.md && git commit -m "refactor: simplify core service internals"`.
+- [ ] **Step 7: Run the complete verification gate.** `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:package`; expected: all lifecycle, protocol, CLI, and adapter tests pass unchanged.
+- [ ] **Step 8: Commit.** `git add src test && git commit -m "refactor: simplify core service internals"`.
+
+### PR 6: Documentation, API reference, architecture, and complete checklist updates
+
+**Files:**
+- Modify: `README.md`, `docs/API_REFERENCE.md`, `docs/ARCHITECTURE.md`, `docs/PHASE_7_PLAN.md`, `ROADMAP.md`, `CHECKLIST.md`.
+- Modify as affected: `docs/CLI.md`, `docs/THREAT_MODEL.md`, `MJKTIX_SPEC.md`, lifecycle/offline/metadata guides, and package examples.
+- Reference: merged implementation PRs 1–5 and the approved designs from PR #37.
+
+**Interfaces:**
+- Documentation describes the actual final paths, public signatures, package exports, runtime requirements, and test evidence.
+- No runtime behavior changes are intended.
+- Checklist completion means evidence exists; it must not imply security certification, complete deployment integrations, or frozen V1 conformance.
+
+- [ ] **Step 1: Audit public exports and source tree.** Read the final root/core barrels, package exports, generated declarations, CLI and Node entry points; record exact exported names and paths.
+- [ ] **Step 2: Update the API reference.** Document the core façade and `majik-ticket/utils` functions with complete types, examples, injected dependency behavior, and the distinction between parse, inspect, verify, and redeem.
+- [ ] **Step 3: Update architecture documentation.** Replace old source paths with `src/core`; describe core/adapters/CLI/Node boundaries, dependency direction, and shared primitive ownership.
+- [ ] **Step 4: Reconcile security and protocol guides.** Update only the affected guides while preserving the normative MJKTIX V1 wire behavior, trust model, and explicit non-claims.
+- [ ] **Step 5: Reconcile Phase 7 and roadmap status.** Record merged PRs 1–5, exact live HTTPS integration evidence, test commands, and any remaining deployment/release blockers.
+- [ ] **Step 6: Complete the checklist.** Check only requirements backed by merged implementation or review evidence; leave deployment, trust, fuzzing, and independent review items open where evidence is still absent.
+- [ ] **Step 7: Refresh README.** Align feature descriptions, package/runtime instructions, subpath exports, utility examples, security limitations, and project status with the final code.
+- [ ] **Step 8: Verify links and examples.** Check internal links, code examples, package names, generated declaration paths, Node version claims, and ensure no stale pre-relocation paths remain.
+- [ ] **Step 9: Run final documentation/package verification.** Run `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:package`; run the live integration suite as part of the final combined gate. Expected: all documentation references resolve and all package gates pass.
+- [ ] **Step 10: Commit.** `git add README.md docs ROADMAP.md CHECKLIST.md MJKTIX_SPEC.md && git commit -m "docs: finalize pre-release SDK documentation"`.
 
 ## Handoff
 
-The live HTTPS integration tests are an independent follow-on plan in `docs/superpowers/plans/2026-12-23-node-metadata-https-integration.md`, to be executed after PRs 1–4 settle. Do not mix their production adapter changes into the core consolidation PRs.
+PR 5 is tracked in `docs/superpowers/plans/2026-12-23-node-metadata-https-integration.md` and runs after PRs 1–4. PR 6 is the final documentation reconciliation after PRs 1–5. Do not mix live transport testing or final documentation reconciliation into the earlier core PRs.
