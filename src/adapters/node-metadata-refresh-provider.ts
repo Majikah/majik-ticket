@@ -180,8 +180,9 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
     if (!options || options.redirect !== "manual" || !(options.signal instanceof AbortSignal)) {
       throw new TypeError("Metadata refresh transport requires manual redirects and a valid AbortSignal.");
     }
-    // Snapshot mutable inputs before the DNS await; callers cannot retarget an
-    // in-flight request by mutating the URL or options object.
+
+    // Snapshot mutable inputs before DNS resolution. The original hostname is
+    // retained for TLS SNI and certificate verification; only the socket IP is pinned.
     const requestUrl = new URL(url.href);
     const signal = options.signal;
     const timeoutMs = options.timeoutMs;
@@ -206,8 +207,8 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
         ? requestUrl.hostname.slice(1, -1)
         : requestUrl.hostname;
 
-      // The lookup callback never performs a second DNS lookup. TLS still sees
-      // the original hostname, so certificate hostname verification is retained.
+      // The socket callback never performs a second DNS lookup. It supports
+      // both Node lookup callback shapes (single result and all: true).
       const pinnedLookup: NonNullable<RequestOptions["lookup"]> = (
         _host,
         lookupOptions,
@@ -220,128 +221,148 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
         }
       };
 
-      const agent = new Agent({ keepAlive: false, maxSockets: 1, maxFreeSockets: 0, proxyEnv: EMPTY_PROXY_ENV });
-
-      return await new Promise<MetadataRefreshHttpResponse>((resolve, reject) => {
-        let settled = false;
-        const finish = (error?: Error, response?: MetadataRefreshHttpResponse): void => {
-          if (settled) return;
-          settled = true;
-          requestSignal.removeEventListener("abort", onAbort);
-          agent.destroy();
-          if (error) reject(error);
-          else resolve(Object.freeze(response!));
-        };
-
-        const onAbort = (): void => {
-          request.destroy(abortError(requestSignal));
-        };
-      const requestOptions: RequestOptions = Object.freeze({
-        method: "GET",
-        agent,
-        lookup: pinnedLookup,
-        family: pinned.family,
-        rejectUnauthorized: true,
-        minVersion: "TLSv1.2",
-        ALPNProtocols: ["http/1.1"],
-        maxHeaderSize: MAX_METADATA_HEADER_BYTES,
-        headers: Object.freeze({
-          accept: "application/json",
-          "accept-encoding": "identity",
-          connection: "close",
-        }),
-        ...(isIP(hostname) === 0 ? { servername: hostname } : {}),
+      // An empty proxy environment prevents newer Node agents from inheriting
+      // HTTP(S)_PROXY/NO_PROXY settings from the parent process.
+      const agent = new Agent({
+        keepAlive: false,
+        maxSockets: 1,
+        maxFreeSockets: 0,
+        proxyEnv: EMPTY_PROXY_ENV,
       });
 
-      const request = httpsRequest(requestUrl, requestOptions, (incoming) => {
-        const socket = incoming.socket as TLSSocket;
-        const peer = socket.remoteAddress;
-        if (
-          socket.authorized !== true ||
-          typeof peer !== "string" ||
-          normalizePeerAddress(peer) !== normalizePeerAddress(pinned.address) ||
-          !isPublicMetadataAddress(peer)
-        ) {
-          incoming.destroy();
-          finish(new Error("HTTPS peer identity or pinned address verification failed."));
-          return;
-        }
+      try {
+        return await new Promise<MetadataRefreshHttpResponse>((resolve, reject) => {
+          let settled = false;
+          let request: ReturnType<typeof httpsRequest> | undefined;
 
-        const status = incoming.statusCode ?? 0;
-        const contentTypeHeader = incoming.headers["content-type"];
-        const locationHeader = incoming.headers.location;
+          const onAbort = (): void => {
+            request?.destroy(abortError(requestSignal));
+          };
 
-        if (status !== 200) {
-          const location = typeof locationHeader === "string" ? locationHeader : undefined;
-          // Redirects and error responses are returned without consuming an
-          // unbounded body and are never followed by this transport.
-          incoming.destroy();
-          finish(undefined, {
-            status,
-            ...(typeof contentTypeHeader === "string" ? { contentType: contentTypeHeader } : {}),
-            ...(location !== undefined ? { location } : {}),
+          const finish = (error?: Error, response?: MetadataRefreshHttpResponse): void => {
+            if (settled) return;
+            settled = true;
+            requestSignal.removeEventListener("abort", onAbort);
+            agent.destroy();
+            if (error) reject(error);
+            else resolve(Object.freeze(response!));
+          };
+
+          const requestOptions: RequestOptions = Object.freeze({
+            method: "GET",
+            agent,
+            lookup: pinnedLookup,
+            family: pinned.family,
+            rejectUnauthorized: true,
+            minVersion: "TLSv1.2",
+            ALPNProtocols: ["http/1.1"],
+            maxHeaderSize: MAX_METADATA_HEADER_BYTES,
+            headers: Object.freeze({
+              accept: "application/json",
+              "accept-encoding": "identity",
+              connection: "close",
+            }),
+            ...(isIP(hostname) === 0 ? { servername: hostname } : {}),
           });
-          return;
-        }
 
-        const contentEncoding = incoming.headers["content-encoding"];
-        if (contentEncoding !== undefined && contentEncoding.toLowerCase() !== "identity") {
-          incoming.destroy();
-          finish(new Error("Compressed metadata responses are not accepted."));
-          return;
-        }
+          try {
+            request = httpsRequest(requestUrl, requestOptions, (incoming) => {
+              const socket = incoming.socket as TLSSocket;
+              const peer = socket.remoteAddress;
+              if (
+                socket.authorized !== true ||
+                typeof peer !== "string" ||
+                normalizePeerAddress(peer) !== normalizePeerAddress(pinned.address) ||
+                !isPublicMetadataAddress(peer)
+              ) {
+                incoming.destroy();
+                finish(new Error("HTTPS peer identity or pinned address verification failed."));
+                return;
+              }
 
-        const contentLengthHeader = incoming.headers["content-length"];
-        if (contentLengthHeader !== undefined) {
-          if (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > maxResponseBytes) {
-            incoming.destroy();
-            finish(new Error("Metadata response exceeds the configured response-size limit."));
-            return;
+              const status = incoming.statusCode ?? 0;
+              const contentTypeHeader = incoming.headers["content-type"];
+              const locationHeader = incoming.headers.location;
+
+              if (status !== 200) {
+                const location = typeof locationHeader === "string" ? locationHeader : undefined;
+                // Never consume an unbounded redirect/error body and never follow it.
+                incoming.destroy();
+                finish(undefined, {
+                  status,
+                  ...(typeof contentTypeHeader === "string" ? { contentType: contentTypeHeader } : {}),
+                  ...(location !== undefined ? { location } : {}),
+                });
+                return;
+              }
+
+              const contentEncoding = incoming.headers["content-encoding"];
+              if (contentEncoding !== undefined && contentEncoding.toLowerCase() !== "identity") {
+                incoming.destroy();
+                finish(new Error("Compressed metadata responses are not accepted."));
+                return;
+              }
+
+              const contentLengthHeader = incoming.headers["content-length"];
+              if (contentLengthHeader !== undefined) {
+                if (!/^\\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > maxResponseBytes) {
+                  incoming.destroy();
+                  finish(new Error("Metadata response exceeds the configured response-size limit."));
+                  return;
+                }
+              }
+
+              const chunks: Buffer[] = [];
+              let totalBytes = 0;
+              incoming.on("data", (chunk: Buffer | Uint8Array) => {
+                const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+                totalBytes += bytes.byteLength;
+                if (totalBytes > maxResponseBytes) {
+                  incoming.destroy();
+                  request?.destroy(new Error("Metadata response exceeds the configured response-size limit."));
+                  finish(new Error("Metadata response exceeds the configured response-size limit."));
+                  return;
+                }
+                chunks.push(bytes);
+              });
+              incoming.once("aborted", () => finish(new Error("Metadata response was aborted.")));
+              incoming.once("error", (error) => finish(error));
+              incoming.once("end", () => {
+                if (settled) return;
+                const body = Uint8Array.from(Buffer.concat(chunks, totalBytes));
+                finish(undefined, {
+                  status,
+                  ...(typeof contentTypeHeader === "string" ? { contentType: contentTypeHeader } : {}),
+                  body,
+                });
+              });
+            });
+
+            request.once("error", (error) => finish(error));
+            request.setTimeout(timeoutMs, () => {
+              request?.destroy(new Error("Metadata HTTPS request timed out."));
+            });
+            requestSignal.addEventListener("abort", onAbort, { once: true });
+            if (requestSignal.aborted) {
+              onAbort();
+              return;
+            }
+
+            // No body, cookie, credential, custom header, or alternate method.
+            request.end();
+          } catch (error) {
+            agent.destroy();
+            reject(error instanceof Error ? error : new Error("Metadata HTTPS request failed."));
           }
-        }
-
-        const chunks: Buffer[] = [];
-        let totalBytes = 0;
-        incoming.on("data", (chunk: Buffer | Uint8Array) => {
-          const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-          totalBytes += bytes.byteLength;
-          if (totalBytes > maxResponseBytes) {
-            incoming.destroy();
-            request.destroy(new Error("Metadata response exceeds the configured response-size limit."));
-            finish(new Error("Metadata response exceeds the configured response-size limit."));
-            return;
-          }
-          chunks.push(bytes);
         });
-        incoming.once("aborted", () => finish(new Error("Metadata response was aborted.")));
-        incoming.once("error", (error) => finish(error));
-        incoming.once("end", () => {
-          if (settled) return;
-          const body = Uint8Array.from(Buffer.concat(chunks, totalBytes));
-          finish(undefined, {
-            status,
-            ...(typeof contentTypeHeader === "string" ? { contentType: contentTypeHeader } : {}),
-            body,
-          });
-        });
-      });
-
-      request.once("error", (error) => finish(error));
-      request.setTimeout(timeoutMs, () => {
-        request.destroy(new Error("Metadata HTTPS request timed out."));
-      });
-      signal.addEventListener("abort", onAbort, { once: true });
-      if (signal.aborted) {
-        onAbort();
-        return;
+      } finally {
+        agent.destroy();
       }
-
-      // No body, custom headers, cookies, credentials, or alternate methods.
-        request.end();
-      });
     } finally {
       clearTimeout(deadline);
       signal.removeEventListener("abort", abortFromCaller);
     }
   }
 }
+
+Object.freeze(NodeMetadataRefreshProvider.prototype);
