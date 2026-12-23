@@ -1,7 +1,7 @@
 import type { TicketMetadata } from "../domain/metadata.js";
 import type { TicketProfileId } from "../domain/profiles.js";
 import type { MajikTicketDocument } from "../domain/ticket-document.js";
-import { parseStrictJsonText } from "../validation/strict-json.js";
+import { MAX_METADATA_BASE64_STRING_BYTES, parseStrictJsonText } from "../validation/strict-json.js";
 import { getOwnDataProperty, isPlainRecord } from "../validation/common.js";
 
 /** The authority integration must authenticate this resolver against an out-of-band trust anchor. */
@@ -348,7 +348,10 @@ export class MajikTicketMetadataRefreshService {
         let parsed: unknown;
         try {
           // Duplicate keys and non-JSON values are rejected by the strict parser.
-          parsed = parseStrictJsonText(jsonText);
+          parsed = parseStrictJsonText(jsonText, {
+            maxInputBytes: this.#maxResponseBytes,
+            maxStringBytes: MAX_METADATA_BASE64_STRING_BYTES,
+          });
         } catch {
           fail("invalid-json");
         }

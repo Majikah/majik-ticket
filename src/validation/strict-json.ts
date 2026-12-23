@@ -2,13 +2,14 @@ import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors
 import type { MajikTicketErrorCode } from "../errors/errors.js";
 
 const MAX_JSON_BYTES = 4_194_304;
+const MAX_METADATA_REFRESH_JSON_BYTES = 25 * 1024 * 1024;
 const MAX_JSON_DEPTH = 16;
 const MAX_JSON_ITEMS = 16_384;
 const MAX_JSON_COLLECTION_ENTRIES = 256;
 const MAX_JSON_STRING_BYTES = 16_384;
 // Base64 is a binary transport representation, not ordinary metadata text.
 // This admits the maximum padded Base64 expansion of the 64 KiB metadata cap.
-const MAX_METADATA_BASE64_STRING_BYTES = 4 * Math.ceil(65_536 / 3);
+export const MAX_METADATA_BASE64_STRING_BYTES = 4 * Math.ceil(65_536 / 3);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 const encoder = new TextEncoder();
 
@@ -50,14 +51,24 @@ class StrictJsonReader {
   private offset = 0;
   private items = 0;
 
-  constructor(private readonly source: string) {}
+  constructor(
+    private readonly source: string,
+    private readonly maxInputBytes: number = MAX_JSON_BYTES,
+    private readonly rootStringBudget: number = MAX_JSON_STRING_BYTES,
+  ) {}
 
   parse(): unknown {
-    if (encoder.encode(this.source).byteLength > MAX_JSON_BYTES) {
-      fail("JSON input exceeds the MJKTIX V1 document-size limit.", "json", MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
+    if (encoder.encode(this.source).byteLength > this.maxInputBytes) {
+      fail(
+        this.maxInputBytes === MAX_JSON_BYTES
+          ? "JSON input exceeds the MJKTIX V1 document-size limit."
+          : "JSON input exceeds the configured response-size limit.",
+        "json",
+        MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED,
+      );
     }
     this.skipWhitespace();
-    const value = this.readValue(0);
+    const value = this.readValue(0, this.rootStringBudget);
     this.skipWhitespace();
     if (this.offset !== this.source.length) {
       fail("Unexpected trailing content after the JSON value.");
@@ -235,11 +246,34 @@ class StrictJsonReader {
  * Parse strict JSON with duplicate-name detection and V1-compatible bounds.
  * Native JSON.parse alone cannot detect duplicate object member names.
  */
-export function parseStrictJsonText(text: string): unknown {
+export interface StrictJsonTextOptions {
+  /** Optional request-scoped input ceiling. Never exceeds the 25 MiB refresh bound. */
+  readonly maxInputBytes?: number;
+  /** Optional root-value string ceiling. Never exceeds the V1 metadata Base64 bound. */
+  readonly maxStringBytes?: number;
+}
+
+/**
+ * Parse strict JSON with duplicate-name detection and bounded, optional
+ * request-scoped limits. The defaults remain the ordinary V1 document limits;
+ * metadata refresh may raise only the raw response-input ceiling.
+ */
+export function parseStrictJsonText(text: string, options: StrictJsonTextOptions = {}): unknown {
   if (typeof text !== "string") {
     fail("JSON text input must be a string.");
   }
-  return new StrictJsonReader(text).parse();
+  if (!options || typeof options !== "object") {
+    throw new TypeError("Strict JSON parser options must be an object.");
+  }
+  const maxInputBytes = options.maxInputBytes ?? MAX_JSON_BYTES;
+  const maxStringBytes = options.maxStringBytes ?? MAX_JSON_STRING_BYTES;
+  if (!Number.isSafeInteger(maxInputBytes) || maxInputBytes < 1 || maxInputBytes > MAX_METADATA_REFRESH_JSON_BYTES) {
+    throw new RangeError("Strict JSON input limit must be between 1 and 26214400 bytes.");
+  }
+  if (!Number.isSafeInteger(maxStringBytes) || maxStringBytes < 1 || maxStringBytes > MAX_METADATA_BASE64_STRING_BYTES) {
+    throw new RangeError("Strict JSON string limit exceeds the supported V1 metadata bound.");
+  }
+  return new StrictJsonReader(text, maxInputBytes, maxStringBytes).parse();
 }
 
 /**

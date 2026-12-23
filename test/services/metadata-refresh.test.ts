@@ -180,6 +180,22 @@ describe("MajikTicket metadata refresh service", () => {
     );
   });
 
+  it("parses refresh JSON bodies above the general V1 document JSON limit within the refresh bound", async () => {
+    const paddedJson = " ".repeat(4_194_305) + JSON.stringify({
+      name: "Updated After Large Response Padding",
+      startsAt: STARTS_AT,
+      description: "The response body is over the ordinary JSON document limit.",
+    });
+    const h = createHarness({
+      fetchOne: async () => responseText(paddedJson),
+    });
+
+    const result = await h.service.refresh(h.document);
+    expect(result.status).toBe("updated");
+    if (result.status !== "updated") return;
+    expect(result.document.metadata?.name).toBe("Updated After Large Response Padding");
+  });
+
   it("freezes the service and captures provider and trust methods at construction", async () => {
     const h = createHarness();
     const originalFetch = h.provider.fetchOne;
