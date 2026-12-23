@@ -79,11 +79,17 @@ describe("event-entry@2 profile", () => {
     ["duplicate dates", { access: { mode: "dates", timeZone: "Asia/Manila", dates: ["2027-04-01", "2027-04-01"] } }],
     ["unsorted dates", { access: { mode: "dates", timeZone: "Asia/Manila", dates: ["2027-04-02", "2027-04-01"] } }],
     ["zero party size", { partySize: 0 }],
+    ["party size above the maximum", { partySize: 10_001 }],
+    ["legacy singular seat in V2", { seat: "A-01" }],
     ["seat count mismatch", { partySize: 2, seatAssignments: ["A-01"] }],
     ["duplicate seats", { seatAssignments: ["A-01", "A-01", "A-03"] }],
     ["missing paid purchase reference", { inclusions: [{
       inclusionId: "addon", itemRef: "catalog:kit", quantity: 1,
       source: { mode: "paid-addon" }, redemption: { mode: "once" },
+    }] }],
+    ["inclusion quantity above the maximum", { inclusions: [{
+      inclusionId: "too-many", itemRef: "catalog:kit", quantity: 1_000_001,
+      source: { mode: "included" }, redemption: { mode: "once" },
     }] }],
     ["zero inclusion quantity", { inclusions: [{
       inclusionId: "zero", itemRef: "catalog:kit", quantity: 0,
