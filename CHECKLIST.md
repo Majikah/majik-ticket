@@ -203,7 +203,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Envelope seal and separate authority finalization-attestation tests (PR #20).
 - [x] Deterministic-CBOR round-trip tests (PR #7).
 - [x] Portable deterministic-CBOR fixed-byte conformance vectors (PR #17).
-- [x] JSON normalization tests (PR #10).
+- [x] JSON normalization tests, including rejection of high-confidence reusable-secret property names before interpretation (Phase 7 serialization hardening, PR #35).
 - [x] Typed event metadata and custom generic-extension type tests (PR #14).
 - [x] Event metadata timestamp, color, venue, display-reference, and URL validation tests (PR #15).
 - [x] MajikMoney JSON/CBOR round-trip and exact minor-unit preservation tests (PR #15).
@@ -247,7 +247,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 ## Adversarial and security-focused tests — release gate
 
 - [x] Run a deterministic 256-sample malformed-CBOR mutation corpus; every accepted item re-encodes byte-identically and every rejected sample fails with a typed MajikTicket error (`test/cbor/deterministic-cbor.test.ts`).
-- [ ] Extend mutation/fuzz coverage to strict JSON, hostile profile objects, session checkpoints, and authority-record chains with longer-running seeded campaigns.
+- [ ] Extend mutation/fuzz coverage to strict JSON, hostile profile objects, session checkpoints, and authority-record chains with longer-running seeded campaigns; the focused PR #35 regression cases are deterministic examples, not a fuzz campaign.
 
 - [x] Reject authority-key ID substitution in the signed policy while retaining the original authority proof (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Reject both a missing authority proof reference and removal of the authority signature record from the embedded envelope (`test/e2e/ticket-lifecycle.test.ts`).
@@ -273,8 +273,8 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Present against missing / stale status evidence or forked authority context fails closed (Phase 4 E2E tests).
 - [x] Reject oversized, deeply nested, malformed, duplicate-key, and non-deterministic CBOR (`test/cbor/deterministic-cbor.test.ts` and `test/protocol/v1/wire.test.ts`).
 - [x] Reject unsupported protocol/container versions without fallback (`test/protocol/v1/wire.test.ts`).
-- [ ] Add dedicated adversarial downgrade tests for unknown critical extension handling.
-- [ ] Attempt private-key, seed, mnemonic, or reusable-secret injection into serialization.
+- [x] Reject unknown critical extensions because the current SDK has no registered application-defined critical-extension handlers; preserve supported non-critical extension versions and prove that changing the signed criticality bit changes the canonical payload digest (PR #35).
+- [x] Reject high-confidence private-key, seed, mnemonic, recovery, password, reusable-token, symmetric-key, and backup property names across JSON input, extension/profile JSON values, and metadata serialization; do not claim arbitrary text-value secret detection (PR #35).
 - [x] Attempt to redirect metadata refresh through untrusted origins, insecure schemes, loops, and excessive redirects; the SDK refuses untrusted destinations before fetching them (Phase 7 SDK batch).
 - [x] Exercise loopback/private/link-local/multicast/reserved IP classifications and reject mixed public/private DNS results before connecting (Node provider unit tests).
 - [ ] Exercise live DNS rebinding, actual socket peer mismatch, proxy-environment bypass, and transport behavior against local HTTPS integration servers.
@@ -332,6 +332,7 @@ This map indexes the current automated suites by lifecycle and security responsi
 - `test/services/metadata-refresh.test.ts` covers explicit refresh success, authority-scoped origin checks, redirect revalidation, loops/limits, timeout/cancellation, strict JSON, response-size/content-type checks, reserved claim-key rejection, schema rejection, and original-snapshot fallback.
 - `test/node/metadata-refresh-provider.test.ts` covers public-IP classification, mixed DNS answer rejection, the pinned lookup callback, bodyless fixed GET options, rejection of POST/PUT/PATCH/DELETE/HEAD/OPTIONS/CONNECT before DNS, peer-address mismatch, manual redirects, compression rejection, and response-size bounds. These tests mock the network stack; live DNS/TLS/socket integration remains a separate gate.
 - `test/services/authority-trust-service.test.ts` covers authority-context signatures, predecessor-digest linkage, effective successor resolution, revision gaps, rollback below a ticket-pinned revision, revision regression, and competing forks.
+- `test/validation/untrusted-input.test.ts`, `test/protocol/v1/json.test.ts`, and `test/protocol/v1/wire.test.ts` cover secret-bearing property-name rejection, critical-extension fail-closed behavior, and criticality binding in canonical payload bytes/digests.
 - `test/e2e/ticket-lifecycle.test.ts` covers rescheduling without signed-claim or `eventId` mutation, the original `expiresAt` boundary, and immutable replacement tickets with exact predecessor ID/digest binding.
 - Focused unit/service suites cover authority records, codecs, provider/resolver behavior, local redemption storage, receipt reconciliation, validation, and parser limits.
 
