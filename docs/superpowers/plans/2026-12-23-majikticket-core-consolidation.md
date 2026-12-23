@@ -108,6 +108,7 @@
 - `serializeTicketJSON(document: MajikTicketDocument, options?: MajikTicketOptions): unknown`
 - `inspectTicket(document: MajikTicketDocument): TicketInspection`
 - `inspectTicketBytes(input: Uint8Array | ArrayBuffer, options?: MajikTicketOptions): Promise<TicketInspection>`
+- `TicketInspection` includes protocol version from the document and an optional container version only when the serialized input header was available.
 - Canonical payload helpers must call/re-export the existing `buildCanonicalTicketPayloadBytes` and `buildCanonicalTicketPayloadDigest` implementations with their existing typed data/registry requirements.
 
 - [ ] **Step 1: Write failing draft-builder tests.** Assert injected identifier, clock, and profile registry options are honored and the utility produces the same draft as `MajikTicketFactory`.
