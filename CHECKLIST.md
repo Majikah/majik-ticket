@@ -58,7 +58,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Keep metadata outside the authenticated payload, payload digest, document digest, signature envelope, and finalization attestation (PRs #12, #15–#16).
 - [x] Define metadata-only replacement as a new immutable document snapshot that preserves the exact signed payload and proof bundle (PR #16).
 - [x] Implement explicit metadata refresh through `MajikTicketMetadataRefreshService` and an injected single-hop provider; parsing, verification, serialization, and redemption never fetch automatically (Phase 7 SDK batch).
-- [x] Require metadata refresh origins to be independently trusted or allow-listed; an unsigned URL in the ticket is not proof of official origin (Phase 6).
+- [x] Require each metadata origin to be authenticated for the exact ticket `authorityId`; an unsigned URL in the ticket or a different authority's trust bundle cannot authorize refresh (Phase 6 / Phase 7).
 - [x] Preserve the exact original document snapshot when refresh is unavailable, untrusted, rejected, malformed, aborted, timed out, or exceeds the service response limit (Phase 7 SDK batch).
 - [x] Apply refreshed values only through immutable `withMetadata()`; ticket claims, proofs, validity, usage, and authorization state remain outside the display-metadata replacement (Phase 7 SDK batch).
 
