@@ -14,9 +14,9 @@ export class MajikTicketDraft<
 > {
   readonly #snapshot: TicketDraftSnapshot<P, TMetadata>;
 
-  private constructor(snapshot: TicketDraftSnapshot<P, TMetadata, V>, profiles: TicketProfileRegistry) {
+  private constructor(snapshot: TicketDraftSnapshot<P, TMetadata>, profiles: TicketProfileRegistry) {
     validateTicketDraftSnapshot(snapshot, profiles);
-    this.#snapshot = deepFreeze(snapshot) as TicketDraftSnapshot<P, TMetadata, V>;
+    this.#snapshot = deepFreeze(snapshot) as TicketDraftSnapshot<P, TMetadata>;
     Object.freeze(this);
   }
 
@@ -24,9 +24,8 @@ export class MajikTicketDraft<
   static create<
     P extends TicketProfileId,
     TMetadata extends TicketMetadata = TicketMetadata,
-    V extends number = number,
   >(
-    snapshot: TicketDraftSnapshot<P, TMetadata, V>,
+    snapshot: TicketDraftSnapshot<P, TMetadata>,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
   ): MajikTicketDraft<P, TMetadata> {
     return new MajikTicketDraft(snapshot, profiles);
@@ -49,7 +48,7 @@ export class MajikTicketDraft<
   get supersedes() { return this.#snapshot.supersedes; }
 
   /** Return the immutable normalized snapshot used by issuance services. */
-  toSnapshot(): TicketDraftSnapshot<P, TMetadata, V> {
+  toSnapshot(): TicketDraftSnapshot<P, TMetadata> {
     return this.#snapshot;
   }
 }
