@@ -247,7 +247,10 @@ This is the working implementation and release gate for MajikTicket. Items are n
 ## Adversarial and security-focused tests — release gate
 
 - [x] Run a deterministic 256-sample malformed-CBOR mutation corpus; every accepted item re-encodes byte-identically and every rejected sample fails with a typed MajikTicket error (`test/cbor/deterministic-cbor.test.ts`).
-- [ ] Extend mutation/fuzz coverage to strict JSON, hostile profile objects, session checkpoints, and authority-record chains with longer-running seeded campaigns; the focused PR #35 regression cases are deterministic examples, not a fuzz campaign.
+- [x] Add bounded, reproducible seeded campaigns for strict-JSON mutations and hostile profile objects, including accessor non-invocation (test/fuzzing/seeded-input-campaign.test.ts, PR #36).
+- [x] Mutate exported issuance-session checkpoints across schema, timestamp, draft, envelope, proof-list, duplicate-reference, and unknown-field boundaries; reject every malformed checkpoint with a typed SDK error (PR #36).
+- [x] Apply seeded single-bit mutations to signed authority trust bundles; accepted candidates must re-serialize byte-identically and rejected candidates must fail with a typed SDK error (test/protocol/v1/authority-records.test.ts, PR #36).
+- [ ] Run broader multi-seed and longer-running fuzz sessions before stable release; the PR #36 campaigns are intentionally bounded and do not establish exhaustive coverage.
 
 - [x] Reject authority-key ID substitution in the signed policy while retaining the original authority proof (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Reject both a missing authority proof reference and removal of the authority signature record from the embedded envelope (`test/e2e/ticket-lifecycle.test.ts`).
@@ -335,6 +338,7 @@ This map indexes the current automated suites by lifecycle and security responsi
 - `test/validation/untrusted-input.test.ts`, `test/protocol/v1/json.test.ts`, and `test/protocol/v1/wire.test.ts` cover secret-bearing property-name rejection, critical-extension fail-closed behavior, and criticality binding in canonical payload bytes/digests.
 - `test/e2e/ticket-lifecycle.test.ts` covers rescheduling without signed-claim or `eventId` mutation, the original `expiresAt` boundary, and immutable replacement tickets with exact predecessor ID/digest binding.
 - Focused unit/service suites cover authority records, codecs, provider/resolver behavior, local redemption storage, receipt reconciliation, validation, and parser limits.
+- `test/fuzzing/seeded-input-campaign.test.ts`, `test/services/issuance-coordinator.test.ts`, and `test/protocol/v1/authority-records.test.ts` cover bounded seeded JSON/object, issuance-session, and authority-bundle mutation campaigns (PR #36).
 
 The Phase 7 security PRs (#27 and #28) intentionally added overlapping adversarial coverage through the lifecycle and dedicated isolation suites. Keep the scenarios complementary: add new cases to the most appropriate existing suite rather than creating another parallel suite for the same behavior.
 
