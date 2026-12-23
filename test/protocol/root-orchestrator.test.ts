@@ -243,6 +243,23 @@ describe("MajikTicket profile creation shortcuts", () => {
     expect(draft.metadata).toBeUndefined();
   });
 
+  it("keeps signed attendance mode independent from display-only venue metadata", () => {
+    const sdk = new MajikTicket();
+    const metadata = {
+      name: "Conference",
+      startsAt: "2027-04-01T09:00:00.000Z",
+      venue: { name: "Convention Center", city: "Makati", countryCode: "PH" },
+    };
+
+    const draft = sdk.createOnlineEventDraft({
+      ...eventAttendanceInput(),
+      metadata,
+    });
+
+    expect(draft.profileData).toMatchObject({ attendanceMode: "online" });
+    expect(draft.metadata?.venue).toEqual(metadata.venue);
+  });
+
   it("delegates every profile and event-format issuance shortcut to the configured issuer", async () => {
     const issuedDrafts: MajikTicketDraft[] = [];
     const issuer = new MajikTicketIssuer({
