@@ -1,4 +1,5 @@
-import { MajikTicketValidationError } from "../errors/errors.js";
+import { MAJIK_TICKET_ERROR, MajikTicketValidationError } from "../errors/errors.js";
+import type { MajikTicketErrorCode } from "../errors/errors.js";
 
 /** Plain own-data-property record guard for untrusted JavaScript input. */
 export function isPlainRecord(value: unknown): value is Record<string, unknown> {
@@ -18,6 +19,71 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
     return true;
   } catch {
     return false;
+  }
+}
+
+
+const SECRET_PROPERTY_TOKENS = new Set([
+  "seed", "seeds", "mnemonic", "mnemonics", "secret", "secrets",
+  "passphrase", "passphrases", "password", "passwords", "passcode", "passcodes",
+  "credential", "credentials",
+]);
+
+const SECRET_PROPERTY_PAIRS = [
+  ["private", "key"], ["secret", "key"], ["symmetric", "key"],
+  ["encryption", "key"], ["decryption", "key"], ["signing", "key"],
+  ["content", "key"], ["raw", "key"], ["shared", "secret"],
+  ["derived", "secret"], ["activation", "secret"], ["unlock", "secret"],
+  ["otp", "secret"], ["totp", "secret"], ["seed", "phrase"],
+  ["recovery", "phrase"], ["recovery", "code"], ["recovery", "key"],
+  ["mnemonic", "phrase"], ["pass", "phrase"], ["api", "key"], ["api", "token"],
+  ["client", "secret"], ["access", "token"], ["refresh", "token"],
+  ["auth", "token"], ["bearer", "token"], ["session", "token"],
+  ["device", "token"], ["verification", "token"], ["keyvault", "backup"],
+  ["keystore", "backup"], ["wallet", "backup"], ["account", "export"],
+] as const;
+
+/**
+ * Reject property names that strongly indicate private or reusable secret
+ * material. This is a conservative name-based guard, not secret-value
+ * detection: arbitrary application text values are never scanned.
+ */
+export function assertSafePublicJsonKey(
+  key: string,
+  field: string,
+  code: MajikTicketErrorCode = MAJIK_TICKET_ERROR.INVALID_TICKET,
+): void {
+  const normalized = key
+    .normalize("NFKC")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .toLowerCase();
+  const tokens = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+  // Public key IDs, references, and fingerprints are not key material.
+  const suffix = tokens[tokens.length - 1];
+  if (suffix === "id" || suffix === "ref" || suffix === "reference" || suffix === "fingerprint") {
+    return;
+  }
+  const compact = tokens.join("");
+  const hasPair = (first: string, second: string): boolean =>
+    tokens.some((token, index) => token === first && tokens[index + 1] === second);
+  const compactFragments = [
+    "privatekey", "secretkey", "symmetrickey", "encryptionkey",
+    "decryptionkey", "signingkey", "contentkey", "rawkey",
+    "keymaterial", "keybackup", "keyvaultbackup", "keystorebackup",
+    "walletbackup", "accountbackup", "unlockedaccountexport",
+    "apikey", "apitoken",
+  ];
+  const forbidden = tokens.some((token) => SECRET_PROPERTY_TOKENS.has(token)) ||
+    compactFragments.some((fragment) => compact.includes(fragment)) ||
+    SECRET_PROPERTY_PAIRS.some(([first, second]) => hasPair(first, second)) ||
+    (tokens.includes("unlocked") && hasPair("account", "export"));
+
+  if (forbidden) {
+    throw new MajikTicketValidationError(
+      "Property names that indicate private or reusable secret material are not permitted in MJKTIX data.",
+      field,
+      code,
+    );
   }
 }
 
@@ -174,6 +240,7 @@ export function assertJsonValue(
       if (key === "__proto__" || key === "constructor" || key === "prototype") {
         throw new MajikTicketValidationError(`${field} contains a disallowed property name.`, field);
       }
+      assertSafePublicJsonKey(key, field + "." + key);
       visit(child, depth + 1);
     }
     ancestors.delete(current);

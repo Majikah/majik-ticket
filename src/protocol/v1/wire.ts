@@ -53,7 +53,7 @@ import {
   decodeDeterministicCbor,
 } from "../../cbor/deterministic-cbor.js";
 import type { DeterministicCborValue } from "../../cbor/deterministic-cbor.js";
-import { isPlainRecord } from "../../validation/common.js";
+import { assertSafePublicJsonKey, isPlainRecord } from "../../validation/common.js";
 import { validateTicketDocumentData } from "../../validation/ticket.js";
 import { TICKET_PROFILE_IDS } from "../../domain/profiles.js";
 import { encodeTicketMetadataCbor, decodeTicketMetadataCbor } from "./metadata-codec.js";
@@ -295,6 +295,7 @@ function jsonToCbor(
       if (key === "__proto__" || key === "constructor" || key === "prototype") {
         invalid(field, field + " contains a disallowed JSON object key.");
       }
+      assertSafePublicJsonKey(key, field + "." + key);
       const child = value[key];
       // Undefined object properties are omitted from the V1 JSON-like form.
       if (child === undefined) continue;
@@ -322,6 +323,7 @@ function cborToJson(value: DeterministicCborValue, field: string, depth = 0): un
       if (key === "__proto__" || key === "constructor" || key === "prototype") {
         invalid(field, field + " contains a disallowed object key.", MAJIK_TICKET_ERROR.INVALID_CBOR);
       }
+      assertSafePublicJsonKey(key as string, field + "." + String(key), MAJIK_TICKET_ERROR.INVALID_CBOR);
       result[key as string] = cborToJson(child, field + "." + String(key), depth + 1);
     }
     return result;
@@ -375,6 +377,7 @@ function profileDataToCbor(profile: TicketProfileDescriptor, data: unknown): Str
   assertProfileV1Timestamps(profile, data, "profileData");
   const output: StringMap = new Map();
   for (const key of Object.keys(data)) {
+    assertSafePublicJsonKey(key, "profileData." + key);
     const value = data[key];
     if (value === undefined) continue;
     if (profile.id === TICKET_PROFILE_IDS.EVENT_ENTRY && key === "eventId") {
@@ -400,6 +403,7 @@ function profileDataFromCbor(profile: TicketProfileDescriptor, value: unknown): 
     if (key === "__proto__" || key === "constructor" || key === "prototype") {
       invalid("payload.profileData", "profileData contains a disallowed key.", MAJIK_TICKET_ERROR.INVALID_CBOR);
     }
+    assertSafePublicJsonKey(key, "payload.profileData." + key, MAJIK_TICKET_ERROR.INVALID_CBOR);
     if (profile.id === TICKET_PROFILE_IDS.EVENT_ENTRY && key === "eventId") {
       output[key] = parseEventId(uuidFromBytes(child, "payload.profileData.eventId"));
     } else {

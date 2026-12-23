@@ -1,6 +1,6 @@
 import { MajikMoney } from "@thezelijah/majik-money";
 import { MajikTicketValidationError } from "../errors/errors.js";
-import { isPlainRecord } from "./common.js";
+import { assertSafePublicJsonKey, isPlainRecord } from "./common.js";
 import type {
   SupportedEventImageMediaType,
   TicketMetadata,
@@ -337,6 +337,7 @@ function validateGenericValue(
   for (const key of Object.keys(value)) {
     assertBoundedText(key, field + " key", 128);
     if (key === "__proto__" || key === "constructor" || key === "prototype") invalid(field + "." + key, "Disallowed metadata key.");
+    assertSafePublicJsonKey(key, field + "." + key);
     validateGenericValue(value[key], field + "." + key, depth + 1, ancestors, allowExtendedValues);
   }
   ancestors.delete(value);
@@ -407,6 +408,7 @@ export function validateTicketMetadata(metadata: unknown): asserts metadata is T
   for (const key of keys) {
     assertBoundedText(key, "metadata key", 128);
     if (key === "__proto__" || key === "constructor" || key === "prototype") invalid("metadata." + key, "Disallowed metadata key.");
+    assertSafePublicJsonKey(key, "metadata." + key);
     if (key === "__type") invalid("metadata.__type", "The metadata root cannot use a reserved serialization tag.");
     if (EVENT_RESERVED_KEYS.has(key)) continue;
     validateGenericValue(metadata[key], "metadata." + key, 0, ancestors, !Object.hasOwn(metadata, "name") && !Object.hasOwn(metadata, "startsAt"));

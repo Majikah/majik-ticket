@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assertJsonValue, deepFreeze, isPlainRecord } from "../../src/validation/common.js";
+import { MAJIK_TICKET_ERROR } from "../../src/errors/errors.js";
+import { snapshotJsonValue } from "../../src/validation/strict-json.js";
 
 describe("untrusted data validation helpers", () => {
   it("rejects accessor-backed plain records without invoking getters", () => {
@@ -41,6 +43,48 @@ describe("untrusted data validation helpers", () => {
     const unsafe = Object.create(null) as Record<string, unknown>;
     unsafe.__proto__ = "blocked";
     expect(() => assertJsonValue(unsafe, "metadata")).toThrow(/disallowed/);
+  });
+
+  it("rejects high-confidence reusable-secret property names across normalized spellings", () => {
+    const secretKeys = [
+      "privateKey", "private_key_pem", "SECRET-KEY", "seed", "seedPhrase",
+      "mnemonic", "recoveryPhrase", "recoveryCode", "passphrase", "password",
+      "symmetricKey", "sharedSecret", "activationSecret", "apiKey", "accessToken",
+      "clientSecret", "keyVaultBackup", "ｐｒｉｖａｔｅＫｅｙ",
+    ];
+
+    for (const key of secretKeys) {
+      const value = Object.create(null) as Record<string, unknown>;
+      Object.defineProperty(value, key, {
+        value: "test-only-placeholder",
+        enumerable: true,
+      });
+      expect(() => snapshotJsonValue(value), key).toThrow(
+        expect.objectContaining({ code: MAJIK_TICKET_ERROR.INVALID_JSON }),
+      );
+      expect(() => assertJsonValue(value, "extensions[0].value"), key).toThrow(
+        /private or reusable secret material/,
+      );
+    }
+  });
+
+  it("does not scan ordinary text values for secret-looking words", () => {
+    const value = {
+      description: "This explanation mentions private keys, seed phrases, and passwords.",
+      label: "Public access information",
+    };
+    expect(snapshotJsonValue(value)).toEqual(value);
+    expect(() => assertJsonValue(value, "extensions[0].value")).not.toThrow();
+  });
+
+  it("preserves public key IDs and fingerprints", () => {
+    const value = {
+      authorityKeyId: "authority-key-1",
+      signingKeyId: "issuer-key-1",
+      publicKeyFingerprint: "public-fingerprint",
+    };
+    expect(() => snapshotJsonValue(value)).not.toThrow();
+    expect(() => assertJsonValue(value, "extensions[0].value")).not.toThrow();
   });
 
   it("freezes nested values even when the outer container was frozen first", () => {
