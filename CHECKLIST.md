@@ -338,6 +338,7 @@ This map indexes the current automated suites by lifecycle and security responsi
 - `test/validation/untrusted-input.test.ts`, `test/protocol/v1/json.test.ts`, and `test/protocol/v1/wire.test.ts` cover secret-bearing property-name rejection, critical-extension fail-closed behavior, and criticality binding in canonical payload bytes/digests.
 - `test/e2e/ticket-lifecycle.test.ts` covers rescheduling without signed-claim or `eventId` mutation, the original `expiresAt` boundary, and immutable replacement tickets with exact predecessor ID/digest binding.
 - Focused unit/service suites cover authority records, codecs, provider/resolver behavior, local redemption storage, receipt reconciliation, validation, and parser limits.
+- `test/fuzzing/seeded-input-campaign.test.ts`, `test/services/issuance-coordinator.test.ts`, and `test/protocol/v1/authority-records.test.ts` cover bounded seeded JSON/object, issuance-session, and authority-bundle mutation campaigns (PR #36).
 
 The Phase 7 security PRs (#27 and #28) intentionally added overlapping adversarial coverage through the lifecycle and dedicated isolation suites. Keep the scenarios complementary: add new cases to the most appropriate existing suite rather than creating another parallel suite for the same behavior.
 
