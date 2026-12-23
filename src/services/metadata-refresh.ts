@@ -273,7 +273,7 @@ export class MajikTicketMetadataRefreshService {
           );
         } catch {
           if (controller.signal.aborted) {
-            fail(options.signal?.aborted ? "aborted" : "timeout");
+            fail(callerSignal?.aborted ? "aborted" : "timeout");
           }
           fail("trust-unavailable");
         }
