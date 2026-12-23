@@ -299,6 +299,27 @@ describe("NodeMetadataRefreshProvider", () => {
     )).rejects.toThrow(/peer identity or pinned address/);
   });
 
+  it("rejects every non-GET method before DNS or HTTPS", async () => {
+    const provider = new NodeMetadataRefreshProvider();
+    const url = new URL("https://metadata.example.test/events/one");
+    const commonOptions = {
+      redirect: "manual" as const,
+      timeoutMs: 5_000,
+      maxResponseBytes: 65_536,
+      signal: new AbortController().signal,
+    };
+
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS", "CONNECT"]) {
+      await expect(provider.fetchOne(
+        url,
+        { ...commonOptions, method } as unknown as Parameters<NodeMetadataRefreshProvider["fetchOne"]>[1],
+      )).rejects.toThrow(/GET-only/);
+    }
+
+    expect(mocks.dnsLookup).not.toHaveBeenCalled();
+    expect(mocks.httpsRequest).not.toHaveBeenCalled();
+  });
+
   it("returns redirect metadata without following the redirect", async () => {
     configureHttpsResponse({
       status: 302,
@@ -325,16 +346,5 @@ describe("NodeMetadataRefreshProvider", () => {
     expect(mocks.dnsLookup).toHaveBeenCalledTimes(1);
     expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
     expect((mocks.httpsRequest.mock.calls[0]![1] as RequestOptions).method).toBe("GET");
-    await expect(provider.fetchOne(
-      new URL("https://metadata.example.test/events/one"),
-      {
-        method: "POST",
-        redirect: "manual",
-        timeoutMs: 5_000,
-        maxResponseBytes: 65_536,
-        signal: new AbortController().signal,
-      } as unknown as Parameters<NodeMetadataRefreshProvider["fetchOne"]>[1],
-    )).rejects.toThrow(/GET-only/);
-    expect(mocks.httpsRequest).toHaveBeenCalledTimes(1);
   });
 });
