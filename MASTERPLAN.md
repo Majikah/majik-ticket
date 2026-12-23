@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phases 0–5 delivered; Phase 5 durable offline redemption was merged in PR #25 on 2026-12-23. Phase 6 authority trust lifecycle is implemented in consolidated branch `feat/phase-6-authority-trust-lifecycle` pending maintainer validation; concrete LAN/cloud transports and protected key backup remain host integrations. Phase 7 CLI/security hardening remains open.  
+**Status:** Phases 0–6 delivered. Phase 5 durable offline redemption was merged in PR #25 and Phase 6 authority trust lifecycle was merged in PR #26 on 2026-12-23. Phase 7 CLI and adversarial hardening is in progress; Batch 1 adds explicit event-owner, event-ID, payload-substitution, expiry, and holder-presentation coverage. Concrete LAN/cloud transports, protected key backup, and retention enforcement remain host integrations.
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix
@@ -193,7 +193,7 @@ The consumer verifier is a separate stateless service. It rebuilds the canonical
 
 The verifier performs no network I/O. Hosts supply local resolver adapters for authority trust, authenticated rosters, ticket status / revocation, holder identity, authority context, and application-specific eligibility. Missing or stale evidence is indeterminate, never an implicit pass. A successful verification is not a redemption receipt and does not establish that a single-use or limited-use ticket remains unused.
 
-The Phase 4 implementation is delivered in the consolidated review PR. Concrete trust-anchor provisioning, roster signature validation and key transitions, signer delegation / retirement / compromise, and signed status distribution remain host / Phase 6 responsibilities. Durable atomic redemption remains Phase 5.
+The Phase 4 verifier is delivered, and Phase 6 now supplies root-pinned manifests, key transitions, issuer delegation, signed status/context chains, and transport-neutral receipt reconciliation/synchronization (merged PR #26). Hosts still provision roots and checkpoints out of band and supply authenticated event, status, holder, and clock context. Durable atomic redemption remains the separate Phase 5 service.
 
 ### 3.7.1 Phase 5 signed redemption evidence and storage
 
@@ -281,3 +281,12 @@ The Phase 0 baseline records:
 ## Phase 1 execution plan
 
 The approved next step is [Phase 1 — Domain Model and API Contracts](docs/PHASE_1_PLAN.md). Phase 1 establishes typed domain contracts, provider ports, error and result models, protocol dispatch, the CLI shell, and tests. It does not implement deterministic CBOR, cryptographic issuance or verification, or durable redemption storage.
+
+
+## 5.3 Event and holder presentation boundaries (Phase 7)
+
+The `event-entry` profile signs its `eventId` into the canonical ticket payload. A scanner must compare that signed value with an event ID obtained from its own authenticated configuration through `TicketEligibilityEvaluator`; a ticket cannot tell the scanner which event it is currently attending. A scanner that does not trust the ticket's authority must reject it as untrusted.
+
+A holder-bound ticket can reject a different authenticated presenter key. Deployments that require device binding may provision the device key as the holder key. This does not protect against theft or cloning of that private key. Bearer tickets are copyable: two disconnected scanners with the same current authority trust and event context can independently verify the same copied bytes. Single-use enforcement requires a shared/appropriately coordinated redemption store or later receipt synchronization; disconnected devices cannot guarantee global uniqueness.
+
+The canonical payload digest, signer transcripts, envelope seal, and authority finalization attestation bind the ticket claims and proof bundle. Replacing claims, ticket ID, expiry, or proof material with values from another ticket must fail structural or cryptographic verification. V1 expiry is immutable; a later event schedule does not extend the original signed `expiresAt`.

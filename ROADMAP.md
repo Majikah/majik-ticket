@@ -156,7 +156,7 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Execution plan:** [Phase 6 plan](docs/PHASE_6_PLAN.md)
 
-**Status:** Implementation is consolidated on `feat/phase-6-authority-trust-lifecycle` for maintainer validation.
+**Status:** Complete — the Phase 6 core authority-trust lifecycle and receipt reconciliation/synchronization service were merged in [PR #26](https://github.com/Majikah/majik-ticket/pull/26) on 2026-12-23. Concrete authenticated LAN/cloud transports, protected key backup/recovery, and retention enforcement remain deployment integrations rather than core SDK dependencies.
 
 **Goal:** manage ticket authority, staff roster, key rotation, revocation, and multi-device operations.
 
@@ -174,11 +174,15 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [x] Add a transport-neutral synchronization service and store port without adding a network dependency to the core.
 - [x] Define signed audit and receipt retention policy fields; actual retention enforcement remains the host storage operator's responsibility.
 - [ ] Implement and review concrete authenticated local-network and cloud transport adapters.
-- [ ] Run maintainer typecheck, full tests, and build on the consolidated Phase 6 branch.
+- [x] Complete maintainer validation and merge of the consolidated Phase 6 implementation (PR #26).
 
-**Exit:** the trust-record implementation and test coverage are present in the consolidated PR. Phase 6 closes after maintainer validation and review of the host-provided key-backup and sync-transport boundaries.
+**Exit:** satisfied by merged PR #26. The SDK supplies the authority-record, trust-resolution, receipt-reconciliation, and transport-neutral synchronization core; protected key backup, authenticated transport, and retention enforcement remain explicit host/deployment responsibilities.
 
 ## Phase 7 — CLI, integrations, and adversarial hardening
+
+**Execution plan:** [Phase 7 plan](docs/PHASE_7_PLAN.md)
+
+**Status:** In progress — Batch 1 adds multi-organizer event isolation, event-scoped eligibility, cross-ticket payload/proof substitution, expiry tampering, holder/device binding, and explicit bearer-copy limitation tests in PR #27.
 
 **Goal:** operationalize the shared API through Commander and validate the system against realistic misuse.
 
@@ -189,7 +193,8 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 - [ ] Implement an opt-in metadata-refresh provider with HTTPS, redirect, destination, timeout, content-type, and response-size restrictions.
 - [ ] Preserve cached local metadata when an external refresh fails or is rejected; keep refresh separate from parse, verify, and redeem.
 - [ ] Add fuzzing and malformed-CBOR suites.
-- [ ] Add signer substitution, downgrade, expiry, replay, and stale-revocation suites.
+- [x] Add cross-organizer trust isolation, eventId-to-scanner binding, payload/proof injection rejection, holder-bound presenter mismatch, expiry-extension rejection, and bearer-copy limitation E2E tests (PR #27).
+- [ ] Complete the remaining signer substitution, downgrade, manipulated-clock, replay, and stale-revocation adversarial matrix.
 - [ ] Add event, queue, boarding, reservation, and claim profile tests.
 - [ ] Review dependency, packaging, and supported runtime compatibility.
 - [ ] Design CI and security automation with explicit workflow permissions.

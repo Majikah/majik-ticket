@@ -6,7 +6,7 @@ MajikTicket is being designed to create, issue, distribute, parse, verify, prese
 
 The canonical binary file extension is **.mjktix**.
 
-> **Project status:** Phases 0–5 are delivered. Phase 4's consumer-side V1 verifier was merged in PR #22. Phase 5's durable same-host redemption ledger, signed receipt lifecycle, import/export, checkpointed restore, and regression coverage were merged in PR #25 on 2026-12-23. Phase 6 is under implementation in the consolidated branch `feat/phase-6-authority-trust-lifecycle`: it adds deterministic-CBOR authority manifests and trust bundles, root-pinned manifest/key-transition validation, signed status and authority-context chains, issuer-delegation checks, authenticated metadata-origin policy, and a transport-neutral receipt reconciliation/synchronization service. Concrete LAN/cloud transports and host-specific key backup remain deployment integrations, not core dependencies. The maintainer-validated runtime baseline is Node.js `>=22.12.0`; no additional JavaScript runtimes are claimed. Parsing is distinct from cryptographic verification, and verification is distinct from redemption.
+> **Project status:** Phases 0–6 are delivered. Phase 6 authority manifests, root-pinned trust lifecycle, issuer delegation, revocation/context chains, and conflict-aware receipt synchronization were merged in [PR #26](https://github.com/Majikah/majik-ticket/pull/26) on 2026-12-23. Phase 7 is in progress; Batch 1 adds event-owner isolation, event-scoped eligibility, payload/proof substitution, signed-expiry tampering, holder-bound presentation, and explicit bearer-copy limitation tests. Concrete LAN/cloud transports, protected key backup, and retention enforcement remain deployment integrations. The maintainer-validated runtime baseline is Node.js `>=22.12.0`; no additional JavaScript runtimes are claimed. Parsing is distinct from cryptographic verification, and verification is distinct from redemption.
 
 ## Design goals
 
@@ -66,6 +66,8 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 - [Phase 3 execution plan](docs/PHASE_3_PLAN.md)
 - [Phase 4 execution plan](docs/PHASE_4_PLAN.md)
 - [Phase 5 execution plan](docs/PHASE_5_PLAN.md)
+- [Phase 6 execution plan](docs/PHASE_6_PLAN.md)
+- [Phase 7 execution plan](docs/PHASE_7_PLAN.md)
 - [Offline verification integration guide](docs/OFFLINE_VERIFICATION.md)
 - [Roadmap](ROADMAP.md)
 - [Development and security checklist](CHECKLIST.md)
@@ -93,7 +95,7 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 9. Private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, and reusable secrets MUST never be serialized into .mjktix files.
 10. Unknown protocol versions, unsupported critical extensions, malformed CBOR, and unsupported signature requirements fail closed. No downgrade retry is permitted.
 
-The V1 issuance and consumer-verification contracts are implemented in the SDK. A verifier still depends on host integrations to provision authority trust, authenticate roster / status / context data, and provide a trustworthy clock. Those integration responsibilities and the remaining release-security gates are documented in the roadmap and threat model.
+The V1 issuance, consumer-verification, and authority-trust lifecycle services are implemented in the SDK. A verifier still depends on the host to provision its root trust anchor and rollback checkpoint out of band, authenticate status and authority-context data, configure the expected event / gate, authenticate holder presentation, and provide a trustworthy clock. Offline bearer tickets remain copyable; redemption coordination is a separate stateful control. Deployment integration responsibilities and release-security gates are documented in the roadmap and threat model.
 
 ## Proposed package and CLI
 
@@ -105,6 +107,6 @@ The V1 issuance and consumer-verification contracts are implemented in the SDK. 
 
 ## Development status
 
-Phase 1 delivered the TypeScript domain model, public API, provider ports, protocol handler contracts, validators, error model, and Commander command shell. Phase 2 delivered the MJKTIX V1 deterministic-CBOR document boundary and maintainer validation on the declared Node.js runtime. Phase 3 delivered the Majik Key signing provider, immutable canonical issuance snapshots, authenticated-roster resolver boundary, multi-party proof collection, Majik Signature V2 envelope policy/seal, and separate authority finalization attestation (PRs #18–#20); PR #21 added comprehensive lifecycle E2E coverage. Phase 4's V1 verifier was merged in PR #22. It verifies every finalized proof against independently resolved public-key descriptors and returns typed authenticity / eligibility outcomes. The SDK does not implement the authority's root-trust or manifest-signature system, trusted status distribution, or signer key-transition / compromise lifecycle; those remain Phase 6 integration responsibilities. PR #24 starts Phase 5 with digest-bound requests and receipt contracts; the concrete durable adapter and receipt-signing lifecycle are not yet implemented. Cross-device coordination and operational CLI commands remain explicitly scoped to their respective deployment and roadmap work.
+Phase 1 delivered the TypeScript domain model, public API, provider ports, protocol handler contracts, validators, error model, and Commander command shell. Phase 2 delivered the MJKTIX V1 deterministic-CBOR document boundary and maintainer validation on the declared Node.js runtime. Phase 3 delivered the Majik Key signing provider, immutable canonical issuance snapshots, authenticated-roster resolver boundary, multi-party proof collection, Majik Signature V2 envelope policy/seal, and separate authority finalization attestation (PRs #18–#20); PR #21 added comprehensive lifecycle E2E coverage. Phase 4's V1 verifier was merged in PR #22. It verifies every finalized proof against independently resolved public-key descriptors and returns typed authenticity / eligibility outcomes. Phase 6's root-pinned authority manifests, key transitions, issuer delegation, signed status/context chains, receipt reconciliation, and transport-neutral sync service were merged in PR #26. The host still provisions root trust and checkpoints out of band, authenticates status and event context, and configures scanner-side eligibility. The operational CLI, optional metadata refresh, fuzzing, and remaining release-security gates are part of Phase 7. Cross-device global single-use remains impossible across disconnected offline ledgers without an explicit coordination mechanism.
 
 No command or API should claim an operation succeeded until its underlying service has completed and its result has been checked.
