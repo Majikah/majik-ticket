@@ -91,7 +91,10 @@ describe("NodeMetadataRefreshProvider", () => {
       "172.16.0.1",
       "192.0.0.1",
       "192.0.2.1",
+      "192.31.196.1",
+      "192.52.193.1",
       "192.168.1.1",
+      "192.175.48.1",
       "198.18.0.1",
       "198.51.100.1",
       "203.0.113.1",
@@ -184,6 +187,22 @@ describe("NodeMetadataRefreshProvider", () => {
         signal: new AbortController().signal,
       },
     )).rejects.toThrow(/non-public or reserved/);
+    expect(mocks.httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it("refuses callers that try to raise the fixed V1 metadata response ceiling", async () => {
+    const provider = new NodeMetadataRefreshProvider();
+    await expect(provider.fetchOne(
+      new URL("https://metadata.example.test/events/one"),
+      {
+        method: "GET",
+        redirect: "manual",
+        timeoutMs: 5_000,
+        maxResponseBytes: 25 * 1024 * 1024,
+        signal: new AbortController().signal,
+      },
+    )).rejects.toThrow(/response size is outside the supported bound/);
+    expect(mocks.dnsLookup).not.toHaveBeenCalled();
     expect(mocks.httpsRequest).not.toHaveBeenCalled();
   });
 
