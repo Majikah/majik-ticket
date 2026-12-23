@@ -14,6 +14,7 @@ export const MAJIK_TICKET_ERROR = Object.freeze({
   PROTOCOL_NOT_DETECTED: "PROTOCOL_NOT_DETECTED",
   AMBIGUOUS_PROTOCOL: "AMBIGUOUS_PROTOCOL",
   UNSUPPORTED_PROFILE: "UNSUPPORTED_PROFILE",
+  UNSUPPORTED_EXTENSION: "UNSUPPORTED_EXTENSION",
   PROFILE_REGISTRATION_CONFLICT: "PROFILE_REGISTRATION_CONFLICT",
   INVALID_CBOR: "INVALID_CBOR",
   INVALID_JSON: "INVALID_JSON",
@@ -121,6 +122,17 @@ export class UnsupportedProfileError extends MajikTicketError {
       MAJIK_TICKET_ERROR.UNSUPPORTED_PROFILE,
       `Unsupported critical ticket profile: ${profileId}@${version}`,
       { details: { profileId, version } },
+    );
+  }
+}
+
+/** Error raised when a critical extension has no registered handler. */
+export class UnsupportedExtensionError extends MajikTicketError {
+  constructor(namespace: string, name: string, version: number) {
+    super(
+      MAJIK_TICKET_ERROR.UNSUPPORTED_EXTENSION,
+      "Unsupported critical ticket extension: " + namespace + "/" + name + "@" + version,
+      { details: { namespace, name, version } },
     );
   }
 }
