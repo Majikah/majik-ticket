@@ -89,7 +89,8 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Every finalized ticket has a separate authority-signed finalization attestation (PR #20).
 - [x] The attestation binds the exact sealed envelope, ticket ID, protocol/container versions, roster version/digest, policy algorithms, signer proofs, expiry, and seal values (PR #20).
 - [x] Signature `validUntil` is fixed to ticket `expiresAt`; the V1 serializer and parser reject signature/attestation records whose validity does not cover ticket expiry (PR #20).
-- [x] Key rotation, signer delegation, compromise, and retirement boundaries are defined and covered by the Phase 6 authority-trust implementation; deployment key backup/recovery remains host-owned.
+- [x] Scheduled authority-key transitions and issuer delegation are signed and validated with proof-of-possession / scoped authorization checks (Phase 6, merged PR #26).
+- [ ] Operational root-compromise recovery and signer-retirement procedures / lifecycle tests remain deployment work; protected key backup is host-owned.
 - [x] Embedded public keys are not trusted by themselves; issuance and consumer verification require independent authority trust and signer descriptors. Phase 6 supplies root-pinned manifest, roster, key-transition, and trust-bundle validation (merged PR #26); production root-anchor provisioning remains a host responsibility.
 
 ## Ticket validity and redemption
@@ -259,11 +260,11 @@ This is the working release and review gate for MajikTicket. Items are not compl
 ## Documentation and release
 
 - [x] README reflects the merged Phase 0–6 implementation and identifies Phase 7 as the current CLI / integration / adversarial-hardening phase.
-- [x] MJKTIX V1 verification and offline eligibility requirements are cross-referenced with the verifier; trust, status, and amendment formats remain deferred.
+- [x] MJKTIX V1 verification and offline eligibility requirements are cross-referenced with the verifier; Phase 6 trust, status, and context record formats are documented, while ticket-amendment records remain future work.
 - [x] Architecture matches actual verifier, resolver, and issuance module boundaries (merged PR #22).
 - [x] Lifecycle documents the Phase 4 verification pipeline and preserves the separate redemption boundary (merged PR #22).
-- [x] Threat model includes the host-trust-adapter boundary, offline-cache freshness, and local-clock assumptions (merged PR #22).
-- [x] API reference documents the Phase 4 verification service, result types, and trust-bearing adapters; CLI remains phase-gated.
+- [x] Threat model includes host-trust-adapter and freshness boundaries, local-clock assumptions, event isolation, holder theft, bearer-copy limits, and offline coordination boundaries.
+- [x] API reference documents the V1 verification service, Phase 6 authority-trust lifecycle, result types, trust-bearing adapters, and host event / holder eligibility requirements; CLI remains phase-gated.
 - [ ] Examples use synthetic data and safe key references.
 - [ ] Release notes identify protocol and package versions independently.
 - [ ] No unsupported claims of anti-copy, anti-tamper, global offline single-use, or legal identity verification are published.
