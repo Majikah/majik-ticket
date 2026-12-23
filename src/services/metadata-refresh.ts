@@ -6,7 +6,8 @@ import { isPlainRecord } from "../validation/common.js";
 
 /** The authority integration must authenticate this resolver against an out-of-band trust anchor. */
 export interface MetadataOriginTrustResolver {
-  isMetadataOriginTrusted(input: string | URL): Promise<boolean>;
+  /** Return true only when this origin is authenticated for the exact ticket authority. */
+  isMetadataOriginTrustedForAuthority(authorityId: string, input: string | URL): Promise<boolean>;
 }
 
 /**
@@ -176,7 +177,7 @@ export class MajikTicketMetadataRefreshService {
     if (!options.provider || typeof options.provider.fetchOne !== "function") {
       throw new TypeError("A single-hop MetadataRefreshProvider is required.");
     }
-    if (!options.trustResolver || typeof options.trustResolver.isMetadataOriginTrusted !== "function") {
+    if (!options.trustResolver || typeof options.trustResolver.isMetadataOriginTrustedForAuthority !== "function") {
       throw new TypeError("An authenticated metadata-origin trust resolver is required.");
     }
     const timeoutMs = options.timeoutMs ?? 5_000;
@@ -251,7 +252,7 @@ export class MajikTicketMetadataRefreshService {
         let trusted: boolean;
         try {
           trusted = await waitForAbortable(
-            this.#trustResolver.isMetadataOriginTrusted(currentUrl),
+            this.#trustResolver.isMetadataOriginTrustedForAuthority(document.authorityId, currentUrl),
             controller.signal,
           );
         } catch {
