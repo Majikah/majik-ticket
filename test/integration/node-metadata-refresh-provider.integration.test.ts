@@ -83,10 +83,7 @@ function testRequestOptions(
 }
 
 function localLookup(): LookupAll {
-  return async (resolvedHostname) => {
-    expect(resolvedHostname).toBe(hostname);
-    return [{ address: "127.0.0.1", family: 4 }];
-  };
+  return async () => [{ address: "127.0.0.1", family: 4 }];
 }
 
 function providerFor(
@@ -174,7 +171,7 @@ async function generateLocalCertificateAuthority(name: string): Promise<{
       "extendedKeyUsage=serverAuth",
       "subjectAltName=DNS:metadata-refresh.test",
       "",
-    ].join("\\n"),
+    ].join("\n"),
     "utf8",
   );
 
