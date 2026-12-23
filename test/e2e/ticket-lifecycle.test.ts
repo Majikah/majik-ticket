@@ -9,7 +9,7 @@ import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { TicketHolderPolicy } from "../../src/domain/policy.js";
 import type { TicketSignerIdentity } from "../../src/domain/types.js";
 import type { TicketUsagePolicy } from "../../src/domain/validity.js";
-import type { AuthorityContextReference } from "../../src/domain/types.js";
+import type { AuthorityContextReference, TicketSupersessionReference } from "../../src/domain/types.js";
 import {
   EventTicket,
   FinalizedTicket,
@@ -141,6 +141,7 @@ interface LifecycleHarnessOptions {
   readonly usage?: TicketUsagePolicy;
   readonly holderPolicy?: TicketHolderPolicy;
   readonly authorityContext?: AuthorityContextReference;
+  readonly supersedes?: TicketSupersessionReference;
   /** Event identity embedded in the signed event-entry profile claims. */
   readonly eventId?: ReturnType<typeof parseEventId>;
 }
@@ -274,6 +275,7 @@ async function createHarness(options: LifecycleHarnessOptions = {}) {
     },
     ...(options.holderPolicy !== undefined ? { holderPolicy: options.holderPolicy } : {}),
     ...(options.authorityContext !== undefined ? { authorityContext: options.authorityContext } : {}),
+    ...(options.supersedes !== undefined ? { supersedes: options.supersedes } : {}),
     extensions: [{
       namespace: "example.majikah.e2e",
       name: "fixture",
@@ -1402,6 +1404,39 @@ describe("MajikTicket redemption boundary E2E", () => {
       status: "invalid",
       eligible: false,
       reasonCode: MAJIK_TICKET_ERROR.INVALID_FINALIZATION_ATTESTATION,
+    });
+  });
+
+  it("binds a replacement ticket to the exact predecessor digest and rejects predecessor substitution", async () => {
+    const previous = await issueCompleteTicket();
+    const previousDigest = buildCanonicalTicketPayloadDigest(previous.ticket.toData());
+    const replacement = await issueCompleteTicket({
+      supersedes: {
+        ticketId: previous.ticket.ticketId,
+        documentDigest: previousDigest,
+        reason: "Reissued after a ticket amendment.",
+      },
+    });
+
+    expect(replacement.ticket.supersedes?.ticketId).toBe(previous.ticket.ticketId);
+    expect(replacement.ticket.supersedes?.documentDigest.equals(previousDigest)).toBe(true);
+    expect(await createOfflineVerifier(replacement).verify(replacement.ticket)).toMatchObject({
+      status: "valid",
+      eligible: true,
+    });
+
+    const substitutedPredecessor = new FinalizedTicket({
+      ...replacement.ticket.toData(),
+      supersedes: {
+        ...replacement.ticket.supersedes!,
+        ticketId: parseTicketId("123e4567-e89b-42d3-a456-426614174777"),
+      },
+    } as never, replacement.sdk.profiles);
+
+    expect(await createOfflineVerifier(replacement).verify(substitutedPredecessor)).toMatchObject({
+      status: "invalid",
+      eligible: false,
+      reasonCode: MAJIK_TICKET_ERROR.INVALID_SIGNATURE,
     });
   });
 });
