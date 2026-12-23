@@ -203,20 +203,32 @@ function isExistingFile(error: unknown): boolean {
   return !!error && typeof error === "object" && "code" in error && error.code === "EEXIST";
 }
 
-function requireSessionFileOperations(files: TicketCliFileSystem): {
-  readonly writeFileAtomic: (path: string, data: Uint8Array) => Promise<void>;
-  readonly withExclusiveLock: <T>(path: string, operation: () => Promise<T>) => Promise<T>;
-  readonly removeFile: (path: string) => Promise<void>;
-} {
-  if (!files.writeFileAtomic || !files.withExclusiveLock || !files.removeFile) {
-    throw new CliUnavailableError("Persistent issuance requires atomic replace, exclusive session locking, and file removal support from the CLI filesystem adapter.");
+function requireSessionLock(
+  files: TicketCliFileSystem,
+): <T>(path: string, operation: () => Promise<T>) => Promise<T> {
+  if (!files.withExclusiveLock) {
+    throw new CliUnavailableError("Persistent issuance requires exclusive session locking from the CLI filesystem adapter.");
   }
-  return {
-    writeFileAtomic: (path, data) => files.writeFileAtomic!(path, data),
-    withExclusiveLock: <T>(path: string, operation: () => Promise<T>): Promise<T> =>
-      files.withExclusiveLock!(path, operation),
-    removeFile: (path) => files.removeFile!(path),
-  };
+  return <T>(path: string, operation: () => Promise<T>): Promise<T> =>
+    files.withExclusiveLock!(path, operation);
+}
+
+function requireSessionAtomicWrite(
+  files: TicketCliFileSystem,
+): (path: string, data: Uint8Array) => Promise<void> {
+  if (!files.writeFileAtomic) {
+    throw new CliUnavailableError("Co-signing requires atomic session replacement from the CLI filesystem adapter.");
+  }
+  return (path, data) => files.writeFileAtomic!(path, data);
+}
+
+function requireSessionRemoveFile(
+  files: TicketCliFileSystem,
+): (path: string) => Promise<void> {
+  if (!files.removeFile) {
+    throw new CliUnavailableError("Finalization requires pending-session removal support from the CLI filesystem adapter.");
+  }
+  return (path) => files.removeFile!(path);
 }
 
 function encodeSession(session: unknown): Uint8Array {
@@ -488,14 +500,15 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
       try {
         const runtime = requireHost();
         const sdk = await runtime.createSdk(keyReferences(commandOptions));
-        const sessionFiles = requireSessionFileOperations(files);
+        const withExclusiveLock = requireSessionLock(files);
+        const writeFileAtomic = requireSessionAtomicWrite(files);
         const signerId = parseSignerId(commandOptions.signerId);
-        const result = await sessionFiles.withExclusiveLock(pendingFile, async () => {
+        const result = await withExclusiveLock(pendingFile, async () => {
           const session = parseStrictJsonText(await readText(pendingFile));
           const pending = await sdk.issuer.restorePending(session);
           const updated = await sdk.issuer.collectSignature(pending, signerId);
           const saved = sdk.issuer.exportPending(updated);
-          await sessionFiles.writeFileAtomic(pendingFile, encodeSession(saved));
+          await writeFileAtomic(pendingFile, encodeSession(saved));
           return updated;
         });
         emit("success", "cosign", {
@@ -521,10 +534,11 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
       try {
         const runtime = requireHost();
         const sdk = await runtime.createSdk(keyReferences(commandOptions));
-        const sessionFiles = requireSessionFileOperations(files);
+        const withExclusiveLock = requireSessionLock(files);
+        const removeFile = requireSessionRemoveFile(files);
         const output = String(commandOptions.output);
         if (output === pendingFile) throw new TypeError("--output and the pending session path must be different.");
-        const finalized = await sessionFiles.withExclusiveLock(pendingFile, async () => {
+        const finalized = await withExclusiveLock(pendingFile, async () => {
           const session = parseStrictJsonText(await readText(pendingFile));
           const pending = await sdk.issuer.restorePending(session);
           if ((pending.missingSignerIds?.length ?? 0) > 0) {
@@ -538,7 +552,7 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
           await files.writeFileExclusive(output, bytes);
           let pendingFileRemoved = false;
           try {
-            await sessionFiles.removeFile(pendingFile);
+            await removeFile(pendingFile);
             pendingFileRemoved = true;
           } catch {
             // The finalized output is already durable. A retained unsealed
