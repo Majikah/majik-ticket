@@ -173,6 +173,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
   async fetchOne(
     url: URL,
     options: {
+      readonly method: "GET";
       readonly redirect: "manual";
       readonly timeoutMs: number;
       readonly maxResponseBytes: number;
@@ -180,7 +181,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
     },
   ): Promise<MetadataRefreshHttpResponse> {
     if (!(url instanceof URL)) throw new TypeError("Metadata refresh URL must be a URL instance.");
-    if (!options || options.redirect !== "manual" || !(options.signal instanceof AbortSignal)) {
+    if (!options || options.method !== "GET" || options.redirect !== "manual" || !(options.signal instanceof AbortSignal)) {
       throw new TypeError("Metadata refresh transport requires manual redirects and a valid AbortSignal.");
     }
 
