@@ -4,6 +4,7 @@ import { decodeDeterministicCbor, encodeDeterministicCbor } from "../../cbor/det
 import { createTicketDigest, assertTicketDigest, type TicketDigest } from "../../identity/digests.js";
 import { parseAuthorityId, parseAuthorityKeyId, parseIssuerId, parseMajikKeyFingerprint, parseSignerId, parseTicketId } from "../../identity/ids.js";
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../../errors/errors.js";
+import type { MajikTicketErrorCode } from "../../errors/errors.js";
 import { assertCanonicalUtcTimestamp, assertPositiveInteger, assertJsonValue, isPlainRecord } from "../../validation/common.js";
 import type {
   AuthorityContextUpdatePayload,
@@ -29,7 +30,7 @@ const MAX_AUTHORITY_RECORDS = 16_000;
 
 type CborMap = ReadonlyMap<string | number, DeterministicCborValue>;
 
-function fail(field: string, message: string, code = MAJIK_TICKET_ERROR.INVALID_TICKET): never {
+function fail(field: string, message: string, code: MajikTicketErrorCode = MAJIK_TICKET_ERROR.INVALID_TICKET): never {
   throw new MajikTicketValidationError(message, field, code);
 }
 

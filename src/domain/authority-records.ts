@@ -1,7 +1,8 @@
 import type { KeyId } from "@majikah/majik-key";
 import type { AuthorityId, IssuerId, TicketId, SignerId } from "../identity/ids.js";
 import type { TicketDigest } from "../identity/digests.js";
-import type { TicketSignerIdentity, TicketProfileDescriptor, TicketJsonValue, TicketAuthorityIdentity } from "./types.js";
+import type { TicketSignerIdentity, TicketJsonValue, TicketAuthorityIdentity } from "./types.js";
+import type { TicketProfileDescriptor } from "./profiles.js";
 import type { OpaqueSignatureArtifact } from "./proofs.js";
 import type { AuthoritySignerRosterSnapshot } from "../ports/authority-manifest.js";
 

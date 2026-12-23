@@ -27,6 +27,7 @@ import type { TicketAuthorityIdentity, TicketSignerIdentity, AuthorityContextRef
 import type { TicketDigest } from "../identity/digests.js";
 import { assertTicketDigest } from "../identity/digests.js";
 import { parseAuthorityId, parseIssuerId } from "../identity/ids.js";
+import type { TicketId } from "../identity/ids.js";
 import { MAJIK_TICKET_ERROR, TicketTrustError } from "../errors/errors.js";
 import { assertCanonicalUtcTimestamp, assertPositiveInteger } from "../validation/common.js";
 import {
@@ -413,7 +414,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
         requiredAlgorithms: payload.signer.algorithmCapabilities,
       }, update.signature);
       if (!valid) throw new Error("Ticket status update signature failed verification.");
-      const current = new Map(payload.revokedTickets.map((entry) => [entry.ticketId, { revokedAt: entry.revokedAt, ...(entry.reason !== undefined ? { reason: entry.reason } : {}) }] as const));
+      const current = new Map<TicketId, { readonly revokedAt: string; readonly reason?: string }>(payload.revokedTickets.map((entry) => [entry.ticketId, { revokedAt: entry.revokedAt, ...(entry.reason !== undefined ? { reason: entry.reason } : {}) }] as const));
       for (const [priorId, priorValue] of previousRevocations) {
         const nextValue = current.get(priorId);
         if (!nextValue || nextValue.revokedAt !== priorValue.revokedAt || nextValue.reason !== priorValue.reason) {

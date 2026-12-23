@@ -3,10 +3,6 @@ import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../../../src
 import type { OpaqueSignatureArtifact } from "../../../src/domain/proofs.js";
 import {
   authorityRecordContentType,
-  parseAuthorityTrustBundle,
-  parseSignedAuthorityManifest,
-  serializeAuthorityTrustBundle,
-  serializeSignedAuthorityManifest,
   type AuthorityManifestPayload,
   type AuthorityTrustBundle,
   type SignedAuthorityManifest,
@@ -17,6 +13,10 @@ import {
   digestSignedAuthorityContextUpdate,
   digestSignedAuthorityManifest,
   digestSignedTicketStatusUpdate,
+  parseAuthorityTrustBundle,
+  parseSignedAuthorityManifest,
+  serializeAuthorityTrustBundle,
+  serializeSignedAuthorityManifest,
 } from "../../../src/protocol/v1/authority-records.js";
 import { createAuthoritySignerRosterDigest } from "../../../src/ports/authority-manifest.js";
 import {

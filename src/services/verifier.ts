@@ -766,7 +766,7 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
   ): Promise<{ readonly authority: TicketAuthorityIdentity } | TicketVerificationResult> {
     let resolution;
     try {
-      const authorityReference = ticket.proofs.signerProofs.find((entry) => entry.role === "authority");
+      const authorityReference = ticket.proofs?.signerProofs.find((entry) => entry.role === "authority");
       if (!authorityReference) {
         return failed(
           ticket.ticketId,
