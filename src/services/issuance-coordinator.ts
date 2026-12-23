@@ -72,7 +72,7 @@ import { buildFinalizationAttestationBytes } from "./finalization-attestation.js
 interface ResolvedSigner {
   readonly identity: TicketSignerIdentity;
   readonly expected: ExpectedSignerV2;
-  readonly purpose: Exclude<TicketSignaturePurpose, "finalization-attestation">;
+  readonly purpose: TicketIssuanceSignaturePurpose;
   readonly required: boolean;
 }
 
@@ -334,7 +334,7 @@ function freezeAuthorityRoster(roster: AuthoritySignerRosterSnapshot): Authority
   });
 }
 
-function purposeForRole(role: TicketSignerRole): Exclude<TicketSignaturePurpose, "finalization-attestation"> {
+function purposeForRole(role: TicketSignerRole): TicketIssuanceSignaturePurpose {
   switch (role) {
     case "authority": return "ticket-authority";
     case "issuer": return "ticket-issuer";
@@ -1316,7 +1316,7 @@ export class MajikTicketIssuanceCoordinator implements TicketIssuerPort {
 
   #proofReference(
     signer: ResolvedSigner,
-    purpose: Exclude<TicketSignaturePurpose, "finalization-attestation">,
+    purpose: TicketIssuanceSignaturePurpose,
   ): TicketSignerProofReference {
     return Object.freeze({
       signerId: signer.identity.signerId,
