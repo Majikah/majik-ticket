@@ -1,0 +1,330 @@
+import type { TicketMetadata } from "../domain/metadata.js";
+import type { TicketProfileId } from "../domain/profiles.js";
+import type { MajikTicketDocument } from "../domain/ticket-document.js";
+
+/** The authority integration must authenticate this resolver against an out-of-band trust anchor. */
+export interface MetadataOriginTrustResolver {
+  isMetadataOriginTrusted(input: string | URL): Promise<boolean>;
+}
+
+/**
+ * A single HTTP response. Redirects are surfaced to the service and must never
+ * be followed automatically by the transport.
+ */
+export interface MetadataRefreshHttpResponse {
+  readonly status: number;
+  readonly contentType?: string;
+  readonly location?: string;
+  readonly body?: Uint8Array;
+}
+
+/**
+ * One-hop HTTPS transport for opt-in metadata refresh.
+ *
+ * Implementations are security-sensitive host code. For every request they
+ * MUST resolve all DNS answers immediately before connecting, reject the
+ * request if any answer is not globally routable, pin the socket to a checked
+ * address (and verify the connected peer), preserve TLS hostname validation,
+ * avoid untrusted proxy routing, enforce the supplied timeout and response
+ * byte ceiling while streaming, and return redirects without following them.
+ * The service validates every redirect as a new independently trusted hop.
+ */
+export interface MetadataRefreshProvider {
+  fetchOne(
+    url: URL,
+    options: {
+      readonly redirect: "manual";
+      readonly timeoutMs: number;
+      readonly maxResponseBytes: number;
+      readonly signal: AbortSignal;
+    },
+  ): Promise<MetadataRefreshHttpResponse>;
+}
+
+export type MetadataRefreshUnchangedReason =
+  | "missing-metadata"
+  | "missing-refresh-url"
+  | "invalid-refresh-url"
+  | "untrusted-origin"
+  | "trust-unavailable"
+  | "redirect-invalid"
+  | "redirect-loop"
+  | "redirect-limit"
+  | "http-error"
+  | "invalid-content-type"
+  | "response-too-large"
+  | "invalid-utf8"
+  | "invalid-json"
+  | "invalid-metadata"
+  | "provider-error"
+  | "timeout"
+  | "aborted";
+
+export type MetadataRefreshOutcome<
+  P extends TicketProfileId,
+  TMetadata extends TicketMetadata,
+> =
+  | {
+      readonly status: "updated";
+      readonly document: MajikTicketDocument<P, TMetadata>;
+      readonly sourceUrl: string;
+      readonly resolvedUrl: string;
+      readonly redirectsFollowed: number;
+    }
+  | {
+      readonly status: "unchanged";
+      /** Always the exact input snapshot; failed refreshes never replace local metadata. */
+      readonly document: MajikTicketDocument<P, TMetadata>;
+      readonly reason: MetadataRefreshUnchangedReason;
+    };
+
+export interface MajikTicketMetadataRefreshOptions {
+  readonly provider: MetadataRefreshProvider;
+  readonly trustResolver: MetadataOriginTrustResolver;
+  /** Overall operation deadline, including all network hops. Defaults to five seconds. */
+  readonly timeoutMs?: number;
+  /** Maximum uncompressed response body. The V1 outer metadata ceiling is 64 KiB. */
+  readonly maxResponseBytes?: number;
+  /** Maximum manually validated redirects. Defaults to three. */
+  readonly maxRedirects?: number;
+}
+
+const MAX_METADATA_RESPONSE_BYTES = 65_536;
+const MAX_METADATA_TIMEOUT_MS = 30_000;
+const MAX_METADATA_REDIRECTS = 3;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+class MetadataRefreshFailure extends Error {
+  constructor(readonly reason: MetadataRefreshUnchangedReason) {
+    super(reason);
+    this.name = "MetadataRefreshFailure";
+  }
+}
+
+function fail(reason: MetadataRefreshUnchangedReason): never {
+  throw new MetadataRefreshFailure(reason);
+}
+
+function parseHttpsUrl(value: string): URL | undefined {
+  try {
+    const url = new URL(value);
+    if (
+      url.protocol !== "https:" ||
+      url.username.length > 0 ||
+      url.password.length > 0 ||
+      url.hash.length > 0 ||
+      url.hostname.length === 0
+    ) return undefined;
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
+function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
+  try {
+    return Object.getPrototypeOf(value) === Object.prototype;
+  } catch {
+    return false;
+  }
+}
+
+function isJsonContentType(value: string | undefined): boolean {
+  if (typeof value !== "string") return false;
+  const mediaType = value.split(";", 1)[0]!.trim().toLowerCase();
+  return mediaType === "application/json" ||
+    /^application\/[a-z0-9!#$&^_.+-]+\+json$/.test(mediaType);
+}
+
+/**
+ * Explicit metadata refresh for an already-parsed ticket document.
+ *
+ * The service is deliberately absent from parse, verify, serialize, and redeem
+ * paths. Callers must invoke refresh() themselves. It authenticates each
+ * request origin using the independently trusted authority resolver, handles
+ * redirects one hop at a time, bounds/decodes the response, and delegates
+ * metadata schema validation and immutable snapshot creation to the document.
+ */
+export class MajikTicketMetadataRefreshService {
+  readonly #provider: MetadataRefreshProvider;
+  readonly #trustResolver: MetadataOriginTrustResolver;
+  readonly #timeoutMs: number;
+  readonly #maxResponseBytes: number;
+  readonly #maxRedirects: number;
+
+  constructor(options: MajikTicketMetadataRefreshOptions) {
+    if (!options || typeof options !== "object") {
+      throw new TypeError("Metadata refresh options are required.");
+    }
+    if (!options.provider || typeof options.provider.fetchOne !== "function") {
+      throw new TypeError("A single-hop MetadataRefreshProvider is required.");
+    }
+    if (!options.trustResolver || typeof options.trustResolver.isMetadataOriginTrusted !== "function") {
+      throw new TypeError("An authenticated metadata-origin trust resolver is required.");
+    }
+    const timeoutMs = options.timeoutMs ?? 5_000;
+    const maxResponseBytes = options.maxResponseBytes ?? MAX_METADATA_RESPONSE_BYTES;
+    const maxRedirects = options.maxRedirects ?? MAX_METADATA_REDIRECTS;
+    if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > MAX_METADATA_TIMEOUT_MS) {
+      throw new RangeError("Metadata refresh timeout must be between 1 and 30000 milliseconds.");
+    }
+    if (
+      !Number.isSafeInteger(maxResponseBytes) ||
+      maxResponseBytes < 1 ||
+      maxResponseBytes > MAX_METADATA_RESPONSE_BYTES
+    ) {
+      throw new RangeError("Metadata refresh response limit must be between 1 and 65536 bytes.");
+    }
+    if (!Number.isSafeInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > MAX_METADATA_REDIRECTS) {
+      throw new RangeError("Metadata refresh redirect limit must be between 0 and 3.");
+    }
+    this.#provider = options.provider;
+    this.#trustResolver = options.trustResolver;
+    this.#timeoutMs = timeoutMs;
+    this.#maxResponseBytes = maxResponseBytes;
+    this.#maxRedirects = maxRedirects;
+  }
+
+  /**
+   * Attempt an explicit refresh. On every failure the returned document is the
+   * original instance and its locally stored metadata remains available.
+   */
+  async refresh<
+    P extends TicketProfileId,
+    TMetadata extends TicketMetadata,
+  >(
+    document: MajikTicketDocument<P, TMetadata>,
+    options: { readonly signal?: AbortSignal } = {},
+  ): Promise<MetadataRefreshOutcome<P, TMetadata>> {
+    const unchanged = (
+      reason: MetadataRefreshUnchangedReason,
+    ): MetadataRefreshOutcome<P, TMetadata> => ({
+      status: "unchanged",
+      document,
+      reason,
+    });
+
+    const metadata = document.metadata;
+    if (metadata === undefined) return unchanged("missing-metadata");
+    const metadataRecord = metadata as Readonly<Record<string, unknown>>;
+    const refreshUrlValue = metadataRecord.metadataRefreshUrl;
+    if (refreshUrlValue === undefined) return unchanged("missing-refresh-url");
+    if (typeof refreshUrlValue !== "string") return unchanged("invalid-refresh-url");
+    const sourceUrl = parseHttpsUrl(refreshUrlValue);
+    if (!sourceUrl) return unchanged("invalid-refresh-url");
+    if (options.signal?.aborted) return unchanged("aborted");
+
+    const controller = new AbortController();
+    const abortFromCaller = () => controller.abort(options.signal?.reason);
+    options.signal?.addEventListener("abort", abortFromCaller, { once: true });
+    const timeout = setTimeout(() => controller.abort(new Error("Metadata refresh timed out.")), this.#timeoutMs);
+
+    try {
+      let currentUrl = sourceUrl;
+      let redirectsFollowed = 0;
+      const visited = new Set<string>();
+
+      while (true) {
+        if (controller.signal.aborted) {
+          fail(options.signal?.aborted ? "aborted" : "timeout");
+        }
+        if (visited.has(currentUrl.href)) fail("redirect-loop");
+        visited.add(currentUrl.href);
+
+        let trusted: boolean;
+        try {
+          trusted = await this.#trustResolver.isMetadataOriginTrusted(currentUrl);
+        } catch {
+          fail("trust-unavailable");
+        }
+        if (!trusted) fail("untrusted-origin");
+
+        const response = await this.#provider.fetchOne(currentUrl, {
+          redirect: "manual",
+          timeoutMs: this.#timeoutMs,
+          maxResponseBytes: this.#maxResponseBytes,
+          signal: controller.signal,
+        });
+
+        if (REDIRECT_STATUSES.has(response.status)) {
+          if (redirectsFollowed >= this.#maxRedirects) fail("redirect-limit");
+          if (typeof response.location !== "string" || response.location.trim().length === 0) {
+            fail("redirect-invalid");
+          }
+          let nextUrl: URL;
+          try {
+            nextUrl = new URL(response.location, currentUrl);
+          } catch {
+            fail("redirect-invalid");
+          }
+          const normalized = parseHttpsUrl(nextUrl.href);
+          if (!normalized) fail("redirect-invalid");
+          currentUrl = normalized;
+          redirectsFollowed += 1;
+          continue;
+        }
+
+        if (response.status !== 200) fail("http-error");
+        if (!isJsonContentType(response.contentType)) fail("invalid-content-type");
+        if (
+          !(response.body instanceof Uint8Array) ||
+          Object.getPrototypeOf(response.body) !== Uint8Array.prototype
+        ) fail("invalid-metadata");
+        if (response.body.byteLength > this.#maxResponseBytes) fail("response-too-large");
+
+        let jsonText: string;
+        try {
+          jsonText = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(response.body));
+        } catch {
+          fail("invalid-utf8");
+        }
+
+        let parsed: unknown;
+        try {
+          // Duplicate keys and non-JSON values are rejected by the strict parser.
+          const { parseStrictJsonText } = await import("../validation/strict-json.js");
+          parsed = parseStrictJsonText(jsonText);
+        } catch {
+          fail("invalid-json");
+        }
+        if (!isPlainJsonObject(parsed)) fail("invalid-metadata");
+
+        // The refresh endpoint is an unsigned source hint. A response cannot
+        // silently retarget future refreshes to another endpoint.
+        if (
+          Object.hasOwn(parsed, "metadataRefreshUrl") &&
+          parsed.metadataRefreshUrl !== refreshUrlValue
+        ) fail("invalid-metadata");
+        const replacementMetadata = {
+          ...parsed,
+          metadataRefreshUrl: refreshUrlValue,
+        } as TMetadata;
+
+        let updated: MajikTicketDocument<P, TMetadata>;
+        try {
+          updated = document.withMetadata(replacementMetadata);
+        } catch {
+          fail("invalid-metadata");
+        }
+
+        return {
+          status: "updated",
+          document: updated,
+          sourceUrl: sourceUrl.href,
+          resolvedUrl: currentUrl.href,
+          redirectsFollowed,
+        };
+      }
+    } catch (error) {
+      if (error instanceof MetadataRefreshFailure) return unchanged(error.reason);
+      if (controller.signal.aborted) {
+        return unchanged(options.signal?.aborted ? "aborted" : "timeout");
+      }
+      return unchanged("provider-error");
+    } finally {
+      clearTimeout(timeout);
+      options.signal?.removeEventListener("abort", abortFromCaller);
+    }
+  }
+}
