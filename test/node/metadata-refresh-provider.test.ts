@@ -190,11 +190,47 @@ describe("NodeMetadataRefreshProvider", () => {
       new URL("https://metadata.example.test:8443/events/one"),
       new URL("https://user:pass@metadata.example.test/events/one"),
       new URL("https://metadata.example.test/events/one#fragment"),
+      new URL("https://metadata.example.test/events/one?redirect=http://127.0.0.1"),
     ]) {
       await expect(provider.fetchOne(url, options)).rejects.toThrow();
     }
     expect(mocks.dnsLookup).not.toHaveBeenCalled();
     expect(mocks.httpsRequest).not.toHaveBeenCalled();
+  });
+
+  it("rejects compressed and oversized responses before returning a body", async () => {
+    const provider = new NodeMetadataRefreshProvider();
+    const options = {
+      redirect: "manual" as const,
+      timeoutMs: 5_000,
+      maxResponseBytes: 65_536,
+      signal: new AbortController().signal,
+    };
+
+    configureHttpsResponse({
+      headers: {
+        "content-type": "application/json",
+        "content-encoding": "gzip",
+      },
+      body: new TextEncoder().encode("{}"),
+    });
+    await expect(provider.fetchOne(
+      new URL("https://metadata.example.test/events/one"),
+      options,
+    )).rejects.toThrow(/Compressed metadata responses/);
+
+    vi.resetAllMocks();
+    mocks.dnsLookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
+    configureHttpsResponse({
+      headers: {
+        "content-type": "application/json",
+        "content-length": "65537",
+      },
+    });
+    await expect(provider.fetchOne(
+      new URL("https://metadata.example.test/events/one"),
+      options,
+    )).rejects.toThrow(/response-size limit/);
   });
 
   it("rejects a connected peer that differs from the DNS-pinned address", async () => {
