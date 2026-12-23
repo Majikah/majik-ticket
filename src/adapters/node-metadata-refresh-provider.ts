@@ -69,6 +69,27 @@ function abortError(signal: AbortSignal): Error {
     : new Error("Metadata refresh request was aborted.");
 }
 
+function waitForSignal<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(abortError(signal));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener("abort", onAbort);
+      reject(abortError(signal));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 function assertSafeRequest(url: URL, timeoutMs: number, maxResponseBytes: number): void {
   if (
     url.protocol !== "https:" ||
@@ -110,7 +131,7 @@ async function resolvePinnedAddress(
   } else {
     // Resolve all answers once. A mixed public/private answer set is rejected
     // in full instead of selecting only the apparently safe answer.
-    answers = await dnsLookup(hostname, { all: true, verbatim: true });
+    answers = await waitForSignal(dnsLookup(hostname, { all: true, verbatim: true }), signal);
   }
 
   if (signal.aborted) throw abortError(signal);
@@ -168,43 +189,53 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
     assertSafeRequest(requestUrl, timeoutMs, maxResponseBytes);
     if (signal.aborted) throw abortError(signal);
 
-    const pinned = await resolvePinnedAddress(requestUrl.hostname, signal);
-    if (signal.aborted) throw abortError(signal);
+    const controller = new AbortController();
+    const abortFromCaller = () => controller.abort(signal.reason);
+    signal.addEventListener("abort", abortFromCaller, { once: true });
+    const requestSignal = controller.signal;
+    const deadline = setTimeout(
+      () => controller.abort(new Error("Metadata refresh overall deadline exceeded.")),
+      timeoutMs,
+    );
 
-    const hostname = requestUrl.hostname.startsWith("[") && requestUrl.hostname.endsWith("]")
-      ? requestUrl.hostname.slice(1, -1)
-      : requestUrl.hostname;
+    try {
+      const pinned = await resolvePinnedAddress(requestUrl.hostname, requestSignal);
+      if (requestSignal.aborted) throw abortError(requestSignal);
 
-    // The lookup callback never performs a second DNS lookup. TLS still sees
-    // the original hostname, so certificate hostname verification is retained.
-    const pinnedLookup: NonNullable<RequestOptions["lookup"]> = (
-      _host,
-      lookupOptions,
-      callback,
-    ) => {
-      if (lookupOptions.all) {
-        callback(null, [{ address: pinned.address, family: pinned.family }]);
-      } else {
-        callback(null, pinned.address, pinned.family);
-      }
-    };
+      const hostname = requestUrl.hostname.startsWith("[") && requestUrl.hostname.endsWith("]")
+        ? requestUrl.hostname.slice(1, -1)
+        : requestUrl.hostname;
 
-    return new Promise<MetadataRefreshHttpResponse>((resolve, reject) => {
-      let settled = false;
-      const finish = (error?: Error, response?: MetadataRefreshHttpResponse): void => {
-        if (settled) return;
-        settled = true;
-        signal.removeEventListener("abort", onAbort);
-        agent.destroy();
-        if (error) reject(error);
-        else resolve(Object.freeze(response!));
-      };
-
-      const onAbort = (): void => {
-        request.destroy(abortError(signal));
+      // The lookup callback never performs a second DNS lookup. TLS still sees
+      // the original hostname, so certificate hostname verification is retained.
+      const pinnedLookup: NonNullable<RequestOptions["lookup"]> = (
+        _host,
+        lookupOptions,
+        callback,
+      ) => {
+        if (lookupOptions.all) {
+          callback(null, [{ address: pinned.address, family: pinned.family }]);
+        } else {
+          callback(null, pinned.address, pinned.family);
+        }
       };
 
       const agent = new Agent({ keepAlive: false, maxSockets: 1, maxFreeSockets: 0, proxyEnv: EMPTY_PROXY_ENV });
+
+      return await new Promise<MetadataRefreshHttpResponse>((resolve, reject) => {
+        let settled = false;
+        const finish = (error?: Error, response?: MetadataRefreshHttpResponse): void => {
+          if (settled) return;
+          settled = true;
+          requestSignal.removeEventListener("abort", onAbort);
+          agent.destroy();
+          if (error) reject(error);
+          else resolve(Object.freeze(response!));
+        };
+
+        const onAbort = (): void => {
+          request.destroy(abortError(requestSignal));
+        };
       const requestOptions: RequestOptions = Object.freeze({
         method: "GET",
         agent,
@@ -306,7 +337,11 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
       }
 
       // No body, custom headers, cookies, credentials, or alternate methods.
-      request.end();
-    });
+        request.end();
+      });
+    } finally {
+      clearTimeout(deadline);
+      signal.removeEventListener("abort", abortFromCaller);
+    }
   }
 }
