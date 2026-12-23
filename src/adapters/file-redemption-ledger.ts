@@ -17,8 +17,6 @@ import { MAJIK_TICKET_ERROR, TicketRedemptionError } from "../core/errors/errors
 import type { RedemptionConsumeRequest } from "../core/ports/redemption-store.js";
 import {
   parseTicketRedemptionReceipt,
-  serializeTicketRedemptionReceipt,
-  validateTicketRedemptionReceipt,
 } from "../core/protocol/v1/redemption-receipt.js";
 import { assertCanonicalUtcTimestamp, isPlainRecord } from "../core/validation/common.js";
 import { validateUsagePolicy } from "../core/validation/ticket.js";
