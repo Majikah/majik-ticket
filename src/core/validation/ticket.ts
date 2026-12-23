@@ -196,9 +196,8 @@ export function validateTicketSupersession(
 export function validateTicketDraftSnapshot<
   P extends TicketProfileId,
   TMetadata extends TicketMetadata,
-  V extends number,
 >(
-  snapshot: TicketDraftSnapshot<P, TMetadata, V>,
+  snapshot: TicketDraftSnapshot<P, TMetadata>,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
 ): void {
   if (!isPlainRecord(snapshot)) {
@@ -258,7 +257,7 @@ export function validateTicketDocumentData<
   TMetadata extends TicketMetadata,
   V extends number,
 >(
-  data: TicketDocumentData<P, TMetadata, V>,
+  data: TicketDocumentData<P, TMetadata>,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
   requireProofs = false,
 ): void {
