@@ -6,7 +6,7 @@ MajikTicket is being designed to create, issue, distribute, parse, verify, prese
 
 The canonical binary file extension is **.mjktix**.
 
-> **Project status:** Phases 0–5 are delivered. Phase 4's consumer-side V1 verifier was merged in PR #22. Phase 5's durable same-host redemption ledger, signed receipt lifecycle, import/export, checkpointed restore, and regression coverage were merged in PR #25 on 2026-12-23. Phase 6 is under implementation in the consolidated branch `feat/phase-6-authority-trust-lifecycle`: it adds deterministic-CBOR authority manifests and trust bundles, root-pinned manifest/key-transition validation, signed status and authority-context chains, issuer-delegation checks, authenticated metadata-origin policy, and a transport-neutral receipt reconciliation/synchronization service. Concrete LAN/cloud transports and host-specific key backup remain deployment integrations, not core dependencies. The maintainer-validated runtime baseline is Node.js `>=22.12.0`; no additional JavaScript runtimes are claimed. Parsing is distinct from cryptographic verification, and verification is distinct from redemption.
+> **Project status:** Phases 0–6 are delivered. Phase 6 authority manifests, root-pinned trust lifecycle, issuer delegation, status/context chains, and transport-neutral receipt reconciliation were merged in PR #26 on 2026-12-23. Phase 7 is in progress: its first adversarial test batch covers cross-event presentation, cross-owner payload substitution, bound-holder mismatch, expiry tampering, and bearer-copy limitations. Operational CLI handlers, metadata fetching, fuzzing, and remaining packaging/security gates are still open. Concrete LAN/cloud transports and protected key backup remain deployment integrations, not core dependencies. The declared runtime baseline is Node.js `>=22.12.0`; no additional JavaScript runtimes are claimed. Parsing is distinct from cryptographic verification, and verification is distinct from redemption.
 
 ## Design goals
 
@@ -38,7 +38,7 @@ The canonical binary file extension is **.mjktix**.
 | **Redeemer** | Verifier that also records consumption against a durable redemption ledger. |
 | **Ticket profile** | Typed interpretation of ticket-specific claims, such as event entry, queue position, boarding, or item claim. |
 
-MajikEvent is a planned higher-level SDK that composes Majik Key and MajikTicket to provide event-scoped identity, team management, ticket issuance, event updates, and organizer workflows. MajikTicket defines generic `TicketAuthorityProvider` and authority-context resolver ports; MajikEvent implements those ports. MajikTicket must never import MajikEvent, including type-only imports. The dependency direction is **MajikEvent → MajikTicket**. Event-specific schedule behavior stays in MajikEvent, while ticket serialization, proof validation, policy evaluation, ticket amendments, and redemption remain in MajikTicket.
+MajikEvent is a planned higher-level SDK that composes Majik Key and MajikTicket to provide event-scoped identity, team management, ticket issuance, event updates, and organizer workflows. MajikTicket defines generic `TicketAuthorityProvider` and authority-context resolver ports; MajikEvent implements those ports. MajikTicket must never import MajikEvent, including type-only imports. The dependency direction is **MajikEvent → MajikTicket**. Event-specific schedule behavior stays in MajikEvent. For EventTicket admission, the signed `eventId` must be compared with the independently selected event through the host eligibility evaluator; the generic SDK does not infer which event a scanner is serving.
 
 ## Authority updates and event rescheduling
 
@@ -66,6 +66,8 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 - [Phase 3 execution plan](docs/PHASE_3_PLAN.md)
 - [Phase 4 execution plan](docs/PHASE_4_PLAN.md)
 - [Phase 5 execution plan](docs/PHASE_5_PLAN.md)
+- [Phase 6 execution plan](docs/PHASE_6_PLAN.md)
+- [Phase 7 execution plan](docs/PHASE_7_PLAN.md)
 - [Offline verification integration guide](docs/OFFLINE_VERIFICATION.md)
 - [Roadmap](ROADMAP.md)
 - [Development and security checklist](CHECKLIST.md)
@@ -93,7 +95,7 @@ Parsing is not verification. Verification is not redemption. A valid signature d
 9. Private keys, seeds, mnemonics, recovery phrases, passphrases, unlocked key exports, and reusable secrets MUST never be serialized into .mjktix files.
 10. Unknown protocol versions, unsupported critical extensions, malformed CBOR, and unsupported signature requirements fail closed. No downgrade retry is permitted.
 
-The V1 issuance and consumer-verification contracts are implemented in the SDK. A verifier still depends on host integrations to provision authority trust, authenticate roster / status / context data, and provide a trustworthy clock. Those integration responsibilities and the remaining release-security gates are documented in the roadmap and threat model.
+The V1 issuance and consumer-verification contracts, durable local redemption, and Phase 6 authority trust lifecycle are implemented. A verifier still depends on host integrations to provision trust, authenticate status/context, authenticate presenter identity, compare event IDs with the target event, and provide a trustworthy clock. A bearer ticket can be copied; holder binding and coordinated redemption address different parts of that threat. Remaining CLI, metadata-refresh, fuzzing, and release-security gates are documented in the Phase 7 plan and threat model.
 
 ## Proposed package and CLI
 
@@ -105,6 +107,6 @@ The V1 issuance and consumer-verification contracts are implemented in the SDK. 
 
 ## Development status
 
-Phase 1 delivered the TypeScript domain model, public API, provider ports, protocol handler contracts, validators, error model, and Commander command shell. Phase 2 delivered the MJKTIX V1 deterministic-CBOR document boundary and maintainer validation on the declared Node.js runtime. Phase 3 delivered the Majik Key signing provider, immutable canonical issuance snapshots, authenticated-roster resolver boundary, multi-party proof collection, Majik Signature V2 envelope policy/seal, and separate authority finalization attestation (PRs #18–#20); PR #21 added comprehensive lifecycle E2E coverage. Phase 4's V1 verifier was merged in PR #22. It verifies every finalized proof against independently resolved public-key descriptors and returns typed authenticity / eligibility outcomes. The SDK does not implement the authority's root-trust or manifest-signature system, trusted status distribution, or signer key-transition / compromise lifecycle; those remain Phase 6 integration responsibilities. PR #24 starts Phase 5 with digest-bound requests and receipt contracts; the concrete durable adapter and receipt-signing lifecycle are not yet implemented. Cross-device coordination and operational CLI commands remain explicitly scoped to their respective deployment and roadmap work.
+Phases 1–6 have delivered the typed domain model, MJKTIX V1 deterministic-CBOR format, multi-party issuance, offline verification, durable same-host redemption, and authority trust lifecycle. Phase 7 is adding adversarial regression coverage and will continue with operational CLI handlers, safe provider selection, metadata refresh, fuzzing, packaging, and compatibility review.
 
 No command or API should claim an operation succeeded until its underlying service has completed and its result has been checked.

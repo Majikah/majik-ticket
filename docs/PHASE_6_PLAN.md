@@ -1,6 +1,6 @@
 # Phase 6 — Authority Trust Lifecycle and Optional Synchronization
 
-**Status:** Implementation is consolidated on `feat/phase-6-authority-trust-lifecycle` pending maintainer validation. This plan distinguishes completed core protocol work from deployment-specific operations that remain host responsibilities.
+**Status:** Complete — merged in PR #26 on 2026-12-23. This plan distinguishes delivered core protocol work from deployment-specific operations that remain host responsibilities.
 
 ## 1. Goal
 
@@ -49,7 +49,7 @@ The manifest signs minimum requested retention periods for audit and redemption 
 
 Implementation and focused tests are included for deterministic-CBOR trust-bundle round trips, root-pinned resolver behavior, revocation/context resolution, receipt deduplication, and conflict reporting.
 
-Phase 6 is ready for maintainer validation with:
+Phase 6 implementation was merged after the maintainer validation cycle. The commands below remain the standard local validation set for future changes:
 
 ```powershell
 npm run typecheck
@@ -57,5 +57,5 @@ npm test
 npm run build
 ```
 
-Phase 6 closes only after these commands pass and the deployment boundaries for protected key backup, authenticated transport, and retention enforcement are reviewed. Concrete transport providers and metadata fetching remain later host/Phase 7 work.
+Phase 6 is delivered. Protected key backup, authenticated LAN/cloud transport, and retention enforcement remain deployment responsibilities; opt-in metadata fetching and CLI workflows remain Phase 7 work.
 

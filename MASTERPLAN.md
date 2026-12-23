@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phases 0–5 delivered; Phase 5 durable offline redemption was merged in PR #25 on 2026-12-23. Phase 6 authority trust lifecycle is implemented in consolidated branch `feat/phase-6-authority-trust-lifecycle` pending maintainer validation; concrete LAN/cloud transports and protected key backup remain host integrations. Phase 7 CLI/security hardening remains open.  
+**Status:** Phases 0–6 delivered; Phase 6 authority trust lifecycle was merged in PR #26 on 2026-12-23. Phase 7 is in progress: the first adversarial regression batch covers event isolation, holder binding, cross-owner payload substitution, expiry tampering, and bearer-copy limits. CLI operations, metadata refresh, fuzzing, and remaining release hardening remain open.  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix
@@ -281,3 +281,12 @@ The Phase 0 baseline records:
 ## Phase 1 execution plan
 
 The approved next step is [Phase 1 — Domain Model and API Contracts](docs/PHASE_1_PLAN.md). Phase 1 establishes typed domain contracts, provider ports, error and result models, protocol dispatch, the CLI shell, and tests. It does not implement deterministic CBOR, cryptographic issuance or verification, or durable redemption storage.
+
+
+## Phase 7 execution plan
+
+The current Phase 7 security-boundary batch is tracked in [docs/PHASE_7_PLAN.md](docs/PHASE_7_PLAN.md). It strengthens the lifecycle E2E suite around signed event identity, authenticated holder presentation, independently issued tickets from distinct authorities, and immutable expiry claims.
+
+Event-specific matching remains a host integration: the generic SDK signs the EventTicket `eventId`, then delegates comparison with the independently selected event to `TicketEligibilityEvaluator`. Bearer tickets remain copyable; deployments requiring theft resistance must use a bound-holder policy and authenticate the holder at presentation. A holder binding is to the holder key, not to a specific physical device.
+
+Operational Commander commands, safe provider-handle selection, structured output, trust / ledger diagnostics, opt-in metadata refresh, malformed-input fuzzing, and final packaging / compatibility review remain outstanding Phase 7 work.
