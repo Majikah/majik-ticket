@@ -119,6 +119,21 @@ function createHarness(options: {
 }
 
 describe("MajikTicket metadata refresh service", () => {
+  it("rejects a response limit above the frozen V1 metadata ceiling", () => {
+    const provider: MetadataRefreshProvider = {
+      fetchOne: async () => jsonResponse({ name: "Unused", startsAt: STARTS_AT }),
+    };
+    const trustResolver = {
+      isMetadataOriginTrustedForAuthority: async () => true,
+    };
+
+    expect(() => new MajikTicketMetadataRefreshService({
+      provider,
+      trustResolver,
+      maxResponseBytes: 25 * 1024 * 1024,
+    })).toThrow(/response limit must be between 1 and 65536 bytes/);
+  });
+
   it("explicitly refreshes from a trusted origin into a new immutable display-only snapshot", async () => {
     const h = createHarness();
     const result = await h.service.refresh(h.document);
