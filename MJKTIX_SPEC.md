@@ -445,6 +445,8 @@ V1 timestamps are exactly UTC strings in the form `YYYY-MM-DDTHH:mm:ss.sssZ`, ma
 
 UUID fields are validated as canonical lowercase UUIDv4 values at the JSON boundary and encoded as 16-byte CBOR byte strings in RFC 9562 octet order. No mixed-endian UUID conversion is permitted. The event-entry profile's `profileData.eventId` uses the same mapping.
 
+`EventId` and `TicketId` are distinct UUIDv4 identifiers and MUST be generated using a cryptographically secure random source. `TicketId` is generated when a draft is created, before signing, and remains unchanged through parsing, serialization, issuance, and redemption. A replacement ticket receives a new `TicketId`; where applicable, its relationship to the predecessor is authenticated through the supersession reference. `EventId` identifies one event occurrence, is independent of `authorityId` and operational signing keys, and remains stable across ordinary schedule amendments and key rotation. MajikEvent owns event-ID creation and persistence; MajikTicket validates and authenticates the supplied event ID but does not own the event store or lifecycle.
+
 ### 9.7 Parsing and version dispatch
 
 A parser MUST:
@@ -610,4 +612,4 @@ No future field may be assigned an implicit interpretation. Any incompatible cha
 
 V1 implementation conformance is not claimed until the codec, protocol handler, conformance vectors, and adversarial parser tests pass.
 
-See also [Identity, identifiers, and crypto-agile hashing](docs/IDENTITY_AND_HASHING.md) for the normative identifier distinctions, digest scopes, and required test cases.
+The normative distinctions between UUID identifiers, authority/key/signer identifiers, `MajikKeyFingerprint`, and `MajikHash` are defined in §§5.1, 7.8, 9.5, and 9.6. `MajikKeyFingerprint` is the Base64 SHA-256 fingerprint of a MajikKey account's X25519 public key; it is not a `MajikHash` content digest.
