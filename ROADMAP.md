@@ -66,7 +66,6 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 - Keep metadata allowlisted origins dedicated to safe read-only JSON resources; the current manifest model is origin-scoped rather than path-scoped.
 - Expand seeded fuzzing for strict JSON, hostile objects, issuance sessions, and signed authority-record chains; add dedicated unknown-critical-extension downgrade and reusable-secret serialization cases.
 - Extend profile-specific adversarial and application-eligibility tests beyond the common all-profile issue/finalize/serialization round trips.
-- Add live local HTTPS integration tests for DNS pinning/rebinding, TLS peer and hostname verification, proxy bypass, cancellation, redirect boundaries, and response limits.
 - Run typecheck, the full Vitest suite, build, and package-export smoke tests on Node.js 22.12.0; review package contents, dependencies, and any additional claimed runtime compatibility. These are maintainer-run checks; no CI workflow is planned.
 - Complete deployment operational guidance, root/key recovery and retention reviews, independent security/interoperability review, and release hardening.
 
