@@ -11,7 +11,6 @@ const MAX_METADATA_RESPONSE_BYTES = 65_536;
 const MAX_METADATA_TIMEOUT_MS = 30_000;
 const MAX_METADATA_URL_LENGTH = 2_048;
 const MAX_METADATA_HEADER_BYTES = 8_192;
-const MAX_METADATA_HEADER_COUNT = 32;
 const EMPTY_PROXY_ENV = Object.freeze(Object.create(null) as NodeJS.ProcessEnv);
 
 const deniedIpv4 = new BlockList();
@@ -237,7 +236,6 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
           return;
         }
 
-        incoming.maxHeadersCount = MAX_METADATA_HEADER_COUNT;
         const status = incoming.statusCode ?? 0;
         const contentTypeHeader = incoming.headers["content-type"];
         const locationHeader = incoming.headers.location;
