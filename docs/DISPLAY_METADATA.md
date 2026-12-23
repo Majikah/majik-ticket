@@ -8,7 +8,7 @@
 - Metadata validation, JSON/CBOR serialization, MajikMoney values, URL/Base64/binary image handling, and V1 size bounds are implemented (PR #15).
 - Immutable metadata replacement creates a new document snapshot while preserving the authenticated payload, digest scopes, and proof bytes (PR #16).
 - Trusted refresh origins are configured through authenticated authority manifests (Phase 6). The `metadataRefreshUrl` embedded in an individual ticket remains an unsigned hint.
-- `MajikTicketMetadataRefreshService` provides an explicit SDK refresh operation using an injected single-hop provider and an independently authenticated origin resolver. Parsing, serialization, verification, and redemption never fetch metadata implicitly.
+- `MajikTicketMetadataRefreshService` provides an explicit SDK refresh operation using an injected single-hop provider and an independently authenticated origin resolver scoped to the ticket's exact `authorityId`. Parsing, serialization, verification, and redemption never fetch metadata implicitly.
 - The SDK validates each redirect as a separate HTTPS origin, applies an overall deadline and response-byte ceiling, parses strict JSON, validates replacement metadata through `withMetadata()`, and returns the original document unchanged on failure.
 - The injected provider remains security-critical: it must reject non-public DNS/IP destinations, pin the connection to validated addresses, verify the connected peer while preserving TLS hostname checks, avoid unsafe proxy routing, enforce timeout and streaming byte limits, and never follow redirects automatically. No general-purpose network adapter is provided by this batch.
 
@@ -151,9 +151,9 @@ Do not allow SVG or arbitrary active content as embedded images. Validate the me
 
 The refresh operation is opt-in and separate from parsing, verification, and redemption. It should use an injected provider and:
 
-1. Resolve the permitted origin from independently trusted authority configuration or an explicit caller allow-list.
+1. Resolve the permitted origin from independently trusted configuration for the exact authority ID on the ticket. A trust bundle for another authority must never authorize the refresh.
 2. Require HTTPS by default.
-3. Revalidate every redirect destination and block loopback, private, link-local, multicast, and other reserved destinations.
+3. Revalidate every redirect against the ticket authority's authenticated origin list. The injected network provider must also reject loopback, private, link-local, multicast, and other reserved destinations after DNS resolution.
 4. Apply request timeouts, response-byte limits, content-type checks, and strict metadata-schema validation.
 5. Reject attempts to update signed claims or security decisions through the metadata response.
 6. Preserve the locally stored metadata when the endpoint is absent, unreachable, untrusted, malformed, or over limit.
@@ -162,7 +162,7 @@ A successful refresh still yields display metadata, not a signed event amendment
 
 ## 7. Refresh integration boundary
 
-Refresh is an explicit caller action through `MajikTicketMetadataRefreshService`; it is not called by parsing, serialization, verification, or redemption. The service resolves each origin through the injected independently authenticated trust resolver, requires HTTPS, checks every redirect separately, applies an overall deadline and response-byte ceiling, checks JSON content type, and validates the returned metadata schema. A failed or rejected refresh returns the exact original document snapshot.
+Refresh is an explicit caller action through `MajikTicketMetadataRefreshService`; it is not called by parsing, serialization, verification, or redemption. For the initial URL and every redirect, the service calls the injected trust resolver with the ticket's `authorityId` and the candidate URL. It requires HTTPS, applies an overall deadline and response-byte ceiling, checks JSON content type, and validates the returned metadata schema. A failed or rejected refresh returns the exact original document snapshot.
 
 The provider is part of the trusted computing base. It must resolve every DNS answer immediately before connecting, reject loopback/private/link-local/multicast/reserved destinations, pin the socket to a validated public address, verify the connected peer, preserve TLS hostname validation, avoid untrusted proxies, enforce the timeout and response-byte limit while streaming, and return redirects without following them. A provider that cannot meet these requirements must not be used with untrusted ticket metadata.
 
