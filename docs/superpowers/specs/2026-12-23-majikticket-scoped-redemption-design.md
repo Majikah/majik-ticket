@@ -1,6 +1,6 @@
 # MajikTicket Scoped Redemption and Receipt Design
 
-**Status:** Proposed for review  
+**Status:** Approved design  
 **Date:** 2026-12-23  
 **Target:** `Majikah/majik-ticket`  
 **Related design:** [Event entitlements and inclusion model](2026-12-23-majikticket-event-entitlements-design.md)
