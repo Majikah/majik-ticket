@@ -17,14 +17,14 @@ function createLegacyEventDraft(
   factory: MajikTicketFactory,
   input: EventInput,
 ): MajikTicketDraft<"event-entry", never> {
-  return factory.createDraft(input);
+  return factory.createDraft<"event-entry", never>(input);
 }
 
 function createEntitledEventDraft(
   factory: MajikTicketFactory,
   input: EntitledEventInput,
 ): MajikTicketDraft<"event-entry", never> {
-  return factory.createDraft(input);
+  return factory.createDraft<"event-entry", never>(input);
 }
 
 function inferEventEntryVersionOne(
