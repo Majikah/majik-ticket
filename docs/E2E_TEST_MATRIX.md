@@ -1,6 +1,6 @@
 # Lifecycle End-to-End Test Matrix
 
-This matrix records the completed lifecycle coverage in test/e2e/ticket-lifecycle.test.ts and the focused suites that support it. It is a regression inventory for the implemented SDK surface, not a claim that every application-specific combination or deployment adapter has been exhaustively tested.
+This matrix records the lifecycle coverage in test/e2e/ticket-lifecycle.test.ts, the Phase 7 adversarial suite in test/e2e/ticket-isolation.test.ts, and the focused suites that support them. It is a regression inventory for the implemented SDK surface, not a claim that every application-specific combination or deployment adapter has been exhaustively tested.
 
 ## Lifecycle scenarios covered
 
@@ -18,12 +18,19 @@ This matrix records the completed lifecycle coverage in test/e2e/ticket-lifecycl
 | Holder theft and bearer-copy boundary | Bound-holder acceptance plus independently authenticated presenter fingerprint | Wrong presenter is rejected; bearer copies remain copyable and are explicitly not claimed to be device-bound |
 | Offline status | Current active status accepted | Revoked, stale, missing, invalid, or unavailable status fails closed |
 | Authority context / profile | Current authority-context snapshot and authorized caller profile context | Missing / incomplete / stale / invalid / forked context; denied gate / profile eligibility |
+| Event-owner isolation | Two independent organizers issue tickets that verify within their own trust domains | A scanner without foreign authority trust rejects the other organizer's ticket as untrusted |
+| Event-only presentation | Signed event-entry `eventId` matches the scanner's independently configured event | Same-authority ticket presented at another event is ineligible; missing scanner event context is indeterminate |
+| Payload and proof substitution | Two valid tickets from different organizers provide realistic source payloads and proof bundles | Cross-ticket ticket ID/profileData grafting fails canonical signature verification; foreign proof bundle fails signer/policy validation |
+| Holder/device presentation | Holder-bound ticket verifies with the authenticated holder/device key fingerprint | A different authenticated presenter/device fingerprint is ineligible |
+| Bearer-copy boundary | The same bearer ticket is checked by two independent offline verifiers | Both may verify successfully; the test records that cryptographic verification is not anti-copy or global redemption enforcement |
+| Expiry tampering | Ticket verifies before its signed expiry | Exact signed expiry returns expired; extending `expiresAt` without new proofs returns invalid |
 | Redemption | Valid same-ticket verification reaches the store; signed Majik Signature V2 receipt binds ticket digest, policy, validity, ordinal, verifier, and redemption identity | Expired or mismatched verification is blocked; duplicate, exhausted, collision, and store-error outcomes remain failures |
 | Durable local ledger | Same-host concurrent allowance enforcement, exact retry after expiry, receipt persistence across reopen, snapshot export/restore, ordered receipt import, duplicate idempotency | Corrupt ledger, invalid receipt/ticket binding, conflicting redemption ID, and rollback against an external checkpoint fail closed |
 
 ## Existing focused suites
 
 - test/domain/*: draft, metadata, profiles, policy, and immutable document behavior.
+- test/e2e/ticket-isolation.test.ts: independent organizer trust domains, scanner eventId enforcement, cross-ticket payload/proof substitution, expiry tampering, holder/device binding, and bearer-copy limits.
 - test/services/issuance-snapshot.test.ts: frozen payload bytes / digests and role / purpose transcript separation.
 - test/services/issuance-coordinator.test.ts: holder acceptance, all-of and K-of-N staff policies, trust / roster rejection, stale pending handles, hybrid signatures, sealing, and attestation.
 - test/adapters/majik-key-signing-provider.test.ts: key-provider identity resolution, key state, and signing constraints.
@@ -44,6 +51,7 @@ This matrix records the completed lifecycle coverage in test/e2e/ticket-lifecycl
 
     npm run typecheck
     npm test -- --run test/e2e/ticket-lifecycle.test.ts
+    npm test -- --run test/e2e/ticket-isolation.test.ts
     npm test
     npm run build
 

@@ -166,3 +166,17 @@ Before V1 is frozen, review:
 - Fuzzing and adversarial test coverage.
 
 This document is not a substitute for independent cryptographic review, secure implementation review, or deployment-specific threat analysis.
+
+
+## 8. Phase 7 event and holder presentation threats
+
+| Threat | Required mitigation | Residual risk |
+|---|---|---|
+| Ticket presented at a different event | Compare the signed event-entry `eventId` with the event ID independently configured on the scanner through `TicketEligibilityEvaluator`. Missing expected event context must not become authorized. | A scanner configured with the wrong event ID or a malicious eligibility adapter can still misroute an otherwise authentic ticket. |
+| Ticket from another organizer | Provision each accepted organizer's root authority independently and resolve the ticket authority against that trust domain before accepting its signer proofs. | An operator who intentionally trusts the wrong organizer can authorize the wrong trust domain. |
+| Payload or proof grafting | Rebuild the canonical payload digest and verify purpose-bound signer records, envelope seal, and authority finalization attestation for the exact ticket data. | A compromised authority/issuer key can create a new valid ticket; a genuine ticket remains valid only for its own signed event and authority context. |
+| Stolen holder-bound ticket or device | Bind the ticket to a holder/device public-key fingerprint and obtain that fingerprint from an authenticated presenter challenge or trusted device identity. Reject mismatches. | Theft, export, or cloning of the holder private key can reproduce a valid presenter identity; a compromised scanner may bypass the check. |
+| Stolen bearer-ticket copy | Explain that bearer ticket bytes are copyable. Use holder binding for presenter restriction and a shared/appropriately coordinated redemption store or receipt synchronization for duplicate-use enforcement. | Independent disconnected scanners can both verify and redeem copies before coordination; the core does not provide anti-screenshot or global offline single-use. |
+| Expiry extension by mutation or injection | Keep `expiresAt` in the signed canonical payload and bind cryptographic record `validUntil` values to that boundary. Any extension requires fresh authority/issuer proofs. | A verifier with an untrusted clock can mis-evaluate time; protect or monitor the injected ClockProvider. |
+
+An `eventId` inside a valid ticket proves which event the authority signed the ticket for. It does not identify the event currently being scanned. The scanner's expected event identity must come from its own authenticated configuration, not from the presented document.

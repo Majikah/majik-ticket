@@ -52,13 +52,13 @@ The SDK never interprets absence of a record as active. Stale or missing status 
 
 ### Holder identity
 
-For a bound-holder ticket, configure HolderSignerResolver to resolve the holder public identity independently from staff / issuer roster trust. Verification context must also include the authenticated presenter's public-key fingerprint. A mismatch is ineligible; missing presenter identity or local identity data is indeterminate.
+For a bound-holder ticket, configure HolderSignerResolver to resolve the holder public identity independently from staff / issuer roster trust. Verification context must also include the authenticated presenter's public-key fingerprint. A mismatch is ineligible; missing presenter identity or local identity data is indeterminate. A deployment may use a device key as the holder key, but this cannot protect against private-key theft or cloning. A bearer ticket has no presenter-key proof: copying its bytes to another disconnected device does not invalidate its signatures, so both devices may independently verify it. Use holder binding to restrict the presenter and a shared/appropriately coordinated redemption store or later receipt synchronization for duplicate-use enforcement.
 
 ### Authority context and eligibility
 
 When a ticket pins AuthorityContextReference, configure AuthorityContextResolver to authenticate the append-only successor chain. Return current only after validating every required predecessor / digest / signature link and checking that no fork invalidates the selected revision. The SDK maps stale, missing, incomplete, and unavailable data to indeterminate, and forked / invalid to invalid verification.
 
-TicketEligibilityEvaluator owns application-specific meaning. It receives the ticket, verification time, caller context, and independently resolved authority context. Return authorized only when required gate / venue / schedule / route / resource rules pass. Return denied for a definitive policy mismatch and indeterminate when application state cannot be established.
+TicketEligibilityEvaluator owns application-specific meaning. It receives the ticket, verification time, caller context, and independently resolved authority context. For `event-entry`, compare signed `ticket.profileData.eventId` with an expected event ID supplied by the scanner's authenticated configuration (for example, `profileContext: { expectedEventId }`). Never take the expected event ID from the presented ticket. A mismatch is denied/ineligible; missing event context is indeterminate. Return authorized only when required event / gate / venue / schedule / route / resource rules pass. Return denied for a definitive policy mismatch and indeterminate when application state cannot be established.
 
 ## Clock and offline operation
 

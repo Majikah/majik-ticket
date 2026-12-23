@@ -193,7 +193,7 @@ The consumer verifier is a separate stateless service. It rebuilds the canonical
 
 The verifier performs no network I/O. Hosts supply local resolver adapters for authority trust, authenticated rosters, ticket status / revocation, holder identity, authority context, and application-specific eligibility. Missing or stale evidence is indeterminate, never an implicit pass. A successful verification is not a redemption receipt and does not establish that a single-use or limited-use ticket remains unused.
 
-The Phase 4 implementation is delivered in the consolidated review PR. Concrete trust-anchor provisioning, roster signature validation and key transitions, signer delegation / retirement / compromise, and signed status distribution remain host / Phase 6 responsibilities. Durable atomic redemption remains Phase 5.
+The Phase 4 verifier is delivered, and Phase 6 now supplies root-pinned manifests, key transitions, issuer delegation, signed status/context chains, and transport-neutral receipt reconciliation/synchronization (merged PR #26). Hosts still provision roots and checkpoints out of band and supply authenticated event, status, holder, and clock context. Durable atomic redemption remains the separate Phase 5 service.
 
 ### 3.7.1 Phase 5 signed redemption evidence and storage
 
