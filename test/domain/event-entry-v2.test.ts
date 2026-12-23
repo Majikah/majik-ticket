@@ -75,6 +75,7 @@ describe("event-entry@2 profile", () => {
   it.each([
     ["impossible calendar day", { access: { mode: "dates", timeZone: "Asia/Manila", dates: ["2027-02-29"] } }],
     ["unknown time zone", { access: { mode: "dates", timeZone: "Mars/Olympus", dates: ["2027-04-01"] } }],
+    ["numeric offset instead of IANA zone", { access: { mode: "dates", timeZone: "+08:00", dates: ["2027-04-01"] } }],
     ["duplicate dates", { access: { mode: "dates", timeZone: "Asia/Manila", dates: ["2027-04-01", "2027-04-01"] } }],
     ["unsorted dates", { access: { mode: "dates", timeZone: "Asia/Manila", dates: ["2027-04-02", "2027-04-01"] } }],
     ["zero party size", { partySize: 0 }],
@@ -120,5 +121,6 @@ describe("event-entry@2 profile", () => {
       eventId,
       scheduleRevisionAtIssue: 1,
     })).toThrow();
+    expect(() => registry.validate({ id: "event-entry", version: 3 }, {})).toThrow();
   });
 });

@@ -533,6 +533,15 @@ describe("MajikTicket lifecycle E2E", () => {
       status: "valid",
       eligible: true,
     });
+
+    const json = harness.sdk.serializeJSON(finalized);
+    const parsedJson = harness.sdk.parseJSON(json);
+    expect(parsedJson.profile).toEqual({ id: "event-entry", version: 2, critical: true });
+    expect(parsedJson.profileData).toEqual(eventProfileData);
+    await expect(createOfflineVerifier(harness).verify(parsedJson)).resolves.toMatchObject({
+      status: "valid",
+      eligible: true,
+    });
   });
   it("creates drafts for every built-in profile with unique UUIDv4 ticket IDs", async () => {
     const { sdk, draft } = await createHarness();
