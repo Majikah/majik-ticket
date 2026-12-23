@@ -352,9 +352,15 @@ export class NodeMetadataRefreshProviderTransport implements MetadataRefreshProv
                 const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
                 totalBytes += bytes.byteLength;
                 if (totalBytes > maxResponseBytes) {
-                  incoming.destroy();
-                  request?.destroy(new Error("Metadata response exceeds the configured response-size limit."));
-                  finish(new Error("Metadata response exceeds the configured response-size limit."));
+                  const sizeLimitError = new Error(
+                    "Metadata response exceeds the configured response-size limit.",
+                  );
+                  // Settle with the specific limit violation before destroying the
+                  // stream. Readable.destroy() can synchronously emit "aborted";
+                  // that generic event must not mask the actual failure reason.
+                  finish(sizeLimitError);
+                  incoming.destroy(sizeLimitError);
+                  request?.destroy(sizeLimitError);
                   return;
                 }
                 chunks.push(bytes);

@@ -11,11 +11,11 @@ This document describes the supported public TypeScript surface exported by Maji
 
 | Import | Purpose | Runtime |
 | --- | --- | --- |
-| majik-ticket | Public orchestrator, domain types, protocols, services, ports, and supported adapters | Portable core plus exported adapters |
-| majik-ticket/node | File-backed redemption and Node HTTPS metadata transport | Node.js |
-| majik-ticket/cli | CLI creation, host-provider types, and command helpers | Node.js |
-| majik-ticket/cbor | Deterministic CBOR encoder and decoder | Portable |
-| majik-ticket/utils | Parsing, serialization, and inspection helpers | Portable |
+| @majikah/majik-ticket | Public orchestrator, domain types, protocols, services, ports, and supported adapters | Portable core plus exported adapters |
+| @majikah/majik-ticket/node | File-backed redemption and Node HTTPS metadata transport | Node.js |
+| @majikah/majik-ticket/cli | CLI creation, host-provider types, and command helpers | Node.js |
+| @majikah/majik-ticket/cbor | Deterministic CBOR encoder and decoder | Portable |
+| @majikah/majik-ticket/utils | Parsing, serialization, and inspection helpers | Portable |
 
 The package requires Node.js 22.12.0 or newer for the Node.js package and CLI. The portable core can be composed in browser-capable runtimes, provided the application supplies suitable providers and storage.
 
@@ -30,9 +30,9 @@ import {
   MajikTicketRedeemer,
   MajikKeySigningProvider,
   AuthorityTrustService,
-} from "majik-ticket";
+} from "@majikah/majik-ticket";
 
-import { FileRedemptionStore } from "majik-ticket/node";
+import { FileRedemptionStore } from "@majikah/majik-ticket/node";
 ~~~
 
 ## Main orchestrator
@@ -212,13 +212,13 @@ Persist the exact attempt and reuse it after an uncertain response. The store re
 
 ### FileRedemptionStore
 
-Import from majik-ticket/node. It provides same-host atomic file-backed redemption and signed receipt persistence. It is not a cross-device global coordination service.
+Import from @majikah/majik-ticket/node. It provides same-host atomic file-backed redemption and signed receipt persistence. It is not a cross-device global coordination service.
 
 Important methods include initialize, consume, exportReceipt, listReceipts, getReceipt, importReceipt, exportSnapshot, getCheckpoint, restoreSnapshot, and recoverStaleLock. See the JSDoc on FileRedemptionStoreOptions and FileRedemptionStoreImportOptions for storage and import contracts.
 
 ### Redemption receipt services
 
-MajikTicketRedemptionReceiptVerifier checks a receipt against an injected trusted signer resolver and clock. RedemptionSyncService exchanges receipt batches through an injected transport and independently verifies both each receipt and its binding to the originating ticket before import.
+MajikTicketRedemptionReceiptVerifier checks a receipt against an injected trusted signer resolver and clock. `reconcileRedemptionReceipts` validates signed receipts, collapses exact duplicates and reports conflicting redemption IDs, ordinals, ticket digests, usage policies, or validity snapshots. `RedemptionSyncService` exchanges bounded receipt batches through an injected transport and independently verifies each receipt and its binding to the originating ticket before import. The transport must authenticate and authorize its peer. Synchronization reconciles committed histories; it does not provide a globally atomic redemption transaction or guarantee uniqueness across disconnected scanners.
 
 ## Authority and signer trust
 
@@ -327,8 +327,8 @@ Use signed profileData for admission claims such as event ID, attendance mode, d
 
 - TicketProfileRegistry and createDefaultTicketProfileRegistry register and validate versioned ticket profile handlers.
 - TicketProtocolRegistry, TicketProtocolDispatcher, TicketProtocolHandler, and TicketProtocolDescriptor select one exact protocol/container implementation.
-- Deterministic CBOR helpers are exported from majik-ticket/cbor.
-- Parsing, serialization, and inspection helpers are exported from majik-ticket/utils.
+- Deterministic CBOR helpers are exported from @majikah/majik-ticket/cbor.
+- Parsing, serialization, and inspection helpers are exported from @majikah/majik-ticket/utils.
 - Identity helpers include parseEventId, parseTicketId, parseRedemptionId, parseAuthorityId, parseIssuerId, parseSignerId, parseAuthorityKeyId, and parseVerifierId.
 - Error classes and MAJIK_TICKET_ERROR codes provide typed failure reporting.
 

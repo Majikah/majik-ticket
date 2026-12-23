@@ -299,6 +299,31 @@ describe("FileRedemptionStore", () => {
     expect(secondUnlimited).toMatchObject({ status: "redeemed", ordinal: 2, remainingUses: null });
   });
 
+  it("fails closed when another recovery operation owns the stale-lock recovery guard", async () => {
+    const path = join(root, "recovery-guard.ledger");
+    const store = new FileRedemptionStore({ filePath: path });
+    const lockPath = path + ".lock";
+    const recoveryPath = lockPath + ".recovery";
+    const lockContents = JSON.stringify({
+      pid: 2_000_000_000,
+      hostname: (await import("node:os")).hostname(),
+      token: "stale-test-lock",
+      createdAt: REDEEMED_AT,
+    });
+    await writeFile(lockPath, lockContents);
+    await writeFile(recoveryPath, JSON.stringify({
+      pid: process.pid,
+      hostname: (await import("node:os")).hostname(),
+      token: "active-recovery",
+      createdAt: REDEEMED_AT,
+    }));
+
+    await expect(store.recoverStaleLock()).rejects.toMatchObject({
+      code: MAJIK_TICKET_ERROR.REDEMPTION_STORE_ERROR,
+    });
+    expect(await readFile(lockPath, "utf8")).toBe(lockContents);
+  });
+
   it("fails closed when a persisted lock is stale until an operator explicitly reclaims it", async () => {
     const path = join(root, "stale-lock.ledger");
     const store = new FileRedemptionStore({ filePath: path, lockTimeoutMs: 20, lockPollIntervalMs: 2 });

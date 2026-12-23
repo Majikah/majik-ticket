@@ -1,8 +1,8 @@
 {
-  "name": "majik-ticket",
+  "name": "@majikah/majik-ticket",
   "type": "module",
-  "version": "1.0.0",
-  "description": "An offline-first, CBOR-first TypeScript SDK and ticket-document protocol for cryptographically verifiable event, queue, boarding, reservation, claim, and access tickets.",
+  "version": "0.1.0",
+  "description": "Offline-first TypeScript SDK for the MJKTIX ticket protocol: deterministic CBOR, cryptographic issuance and verification, authority trust, and durable redemption.",
   "license": "Apache-2.0",
   "author": "Zelijah",
   "main": "./dist/index.js",
@@ -14,12 +14,17 @@
   },
   "files": [
     "dist",
+    "README.md",
+    "LICENSE",
     "API_REFERENCE.md",
     "INSTALLATION_GUIDE.md",
     "CLI_README.md",
     "SECURITY.md",
     "MJKTIX_SPEC.md",
-    "CONTRIBUTING.md"
+    "CONTRIBUTING.md",
+    "MAJIK_EVENT_README.md",
+    "CHANGELOG.md",
+    "RELEASE_CHECKLIST.md"
   ],
   "repository": {
     "type": "git",
@@ -35,8 +40,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "docs": "typedoc",
-    "prepublishOnly": "npm run typecheck && npm test && npm run test:package",
-    "test:package": "npm run build && node scripts/verify-package-exports.mjs",
+    "prepublishOnly": "npm run typecheck && npm test && npm run test:integration && npm run test:package",
+    "test:package": "npm run build && node scripts/verify-package-exports.mjs && npm pack --dry-run --json",
     "test:integration": "vitest run --config vitest.integration.config.ts"
   },
   "dependencies": {
@@ -105,5 +110,8 @@
   },
   "engines": {
     "node": ">=22.12.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

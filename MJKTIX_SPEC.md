@@ -3,11 +3,11 @@
 **File extension:** .mjktix  
 **Format identifier:** MJKTIX  
 **Proposed media type:** application/vnd.majikah.mjktix (proposal only; registration not asserted)  
-**Specification version:** 0.3 (V1 wire-contract candidate)  
-**Proposed current protocol:** MJKTIX V1  
-**Proposed payload schema:** 1  
-**Proposed container version:** 1  
-**Status:** MJKTIX V1's schema, deterministic-CBOR codec, strict version dispatcher, JSON normalization, digest vectors, typed display metadata, immutable metadata replacement, and portable fixed-byte vectors are implemented for the declared Node.js `>=22.12.0` runtime. Phase 3 issuance, Phase 4 consumer verification, Phase 5 durable local redemption, and Phase 6 authority trust records are also implemented. Phase 7 adversarial regression coverage was extended in merged PRs #27–#28. No additional JavaScript runtimes are declared or claimed. This document remains a V1 implementation-candidate specification: do not claim full conformance or a frozen protocol until the open items in Section 16 and the release checklist are closed and the complete conformance suite has been reviewed.
+**Specification version:** 1.0.0 (MJKTIX V1)  
+**Current protocol:** MJKTIX V1  
+**Payload schema:** 1  
+**Container version:** 1  
+**Status:** Normative MJKTIX V1.0.0 specification. The reference TypeScript SDK implements deterministic-CBOR ticket documents, strict protocol dispatch, canonical payload/digest handling, issuance, consumer verification, authority trust records, durable local redemption, receipt reconciliation, and transport-neutral receipt synchronization. The declared Node.js support floor is `>=22.12.0`; CI validates the floor and the current Node.js 24 line, including live HTTPS transport integration tests. This specification describes the implemented V1 contract and explicitly identifies the application-owned and future-version capabilities that are not V1 guarantees.
 
 ## 1. Purpose and scope
 
@@ -30,7 +30,7 @@ MajikTicket is a protocol and SDK, not a ticket marketplace, payment processor, 
 
 ## 2. Normative language and terminology
 
-The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**, and **MAY** express proposed protocol requirements. Because this document is a draft, implementations should not claim MJKTIX V1 conformance until the specification is frozen and conformance vectors are published.
+The key words **MUST**, **MUST NOT**, **REQUIRED**, **SHOULD**, **SHOULD NOT**, and **MAY** express normative requirements of this specification. They are to be interpreted as requirements on a conforming MJKTIX V1 implementation.
 
 - **Ticket authority:** organization or scoped entity that authorizes the entitlement and provides the mandatory authority-role signature.
 - **Event owner:** the event-profile authority represented by the dedicated MajikEvent event-owner key.
@@ -197,7 +197,7 @@ Authority and issuer signer IDs and key IDs MUST be distinct. The exact supporte
 
 ### 5.3 Holder and transfer policy
 
-Bearer tickets use `mode: bearer` and `acceptance: none`. Bound tickets carry an opaque holder reference, an algorithm-tagged public-key fingerprint, and optional or required acceptance. Transfer policy is separate from holder binding and is immutable once signed. The V1 issuance coordinator collects optional or required bound-holder acceptance through an injected holder resolver (Phase 3). Consumer-side holder proof verification and enrollment/trust policy remain Phase 4 / host integration work.
+Bearer tickets use `mode: bearer` and `acceptance: none`. Bound tickets carry an opaque holder reference, an algorithm-tagged public-key fingerprint, and optional or required acceptance. Transfer policy is separate from holder binding and is immutable once signed. The V1 issuance coordinator collects optional or required bound-holder acceptance through an injected holder resolver. The consumer verifier validates holder-purpose proof records and the signed holder policy; the host application remains responsible for enrolling the holder and authenticating the presenter identity supplied to verification.
 
 ### 5.4 Extensions and metadata
 
@@ -310,7 +310,7 @@ Ticket-authority key rotation must be authenticated by the previously trusted au
 
 Issuer and staff key enrollment, role changes, and removal must be covered by an authority-authenticated roster / manifest version. Old finalized tickets must remain verifiable under their historical signer snapshot, subject to explicit revocation / compromise policy.
 
-The authority-manifest and key-transition representation is not finalized in this draft.
+V1 authority manifests, dual-control key transitions, issuer delegations, cumulative revocation snapshots, authority-context updates, and portable trust bundles are implemented and defined in §10.2. The root trust anchor and monotonic manifest checkpoint are deliberately provisioned and retained out of band; a trust bundle never authenticates itself. Authority-key rotation is accepted only through the authenticated manifest chain and the replacement key's proof of possession.
 
 ### 7.8 Authority-context updates, event rescheduling, and ticket amendments
 
@@ -476,7 +476,7 @@ Each signer-proof reference map uses 0=`signerId` (text, MajikTicket's authority
 
 The inner CBOR byte strings are produced and parsed only with public APIs from the pinned `@majikah/majik-signature` V2 envelope and signature-record models. MajikTicket MUST NOT duplicate their schemas or reinterpret their keys, public-key descriptors, signatures, seal, or policy internals.
 
-The V2 envelope carries its seal and signer records. The top-level proof map therefore does not duplicate an `envelopeSeal` object or a separate holder-acceptance object. Holder acceptance, when required, is represented by the holder-purpose signer record in the envelope and the matching signer-proof reference; its key fingerprint MUST equal `holderPolicy.publicKeyFingerprint`. The separate finalization-attestation record remains outside the envelope because it authenticates the exact sealed envelope. The V1 mapper MUST establish a one-to-one match between signer references and envelope records using `keyFingerprint`, and validate the application signer ID, manifest key ID, role, purpose, and exact algorithms without conflating these identifiers. The finalization attestation's record fingerprint MUST match the authority-role proof. Cryptographic verification remains Phase 4.
+The V2 envelope carries its seal and signer records. The top-level proof map therefore does not duplicate an `envelopeSeal` object or a separate holder-acceptance object. Holder acceptance, when required, is represented by the holder-purpose signer record in the envelope and the matching signer-proof reference; its key fingerprint MUST equal `holderPolicy.publicKeyFingerprint`. The separate finalization-attestation record remains outside the envelope because it authenticates the exact sealed envelope. The V1 mapper MUST establish a one-to-one match between signer references and envelope records using `keyFingerprint`, and validate the application signer ID, manifest key ID, role, purpose, and exact algorithms without conflating these identifiers. The finalization attestation's record fingerprint MUST match the authority-role proof. These cryptographic checks are performed by the MJKTIX V1 consumer verifier using the authenticated authority and signer inputs described above.
 
 The envelope's byte string contains exactly the raw CBOR bytes returned by the Majik Signature public V2 envelope serializer. It does not contain `.mjksig` magic bytes or a second container header. The finalization-attestation byte string contains the raw CBOR bytes returned by the public V2 signature-record serializer.
 
@@ -568,8 +568,34 @@ The nested `ticketDigest` map uses text keys `alg` and `hash`; `hash` is a nativ
 
 The signature input is the UTF-8 domain separator `MajikTicket/MJKTIX/V1/redemption-receipt` followed by a zero byte and the deterministic-CBOR encoding of the payload map. The Majik Signature V2 record MUST use SHA3-512, content type `application/vnd.majikah.mjktix; purpose=ticket-redemption-receipt`, timestamp exactly equal to `redeemedAt`, no `validUntil`, and the exact algorithm set declared by the receipt signer.
 
-The receipt signer is the configured verifier / redemption operator, not a required ticket-authority countersignature. A valid receipt signature proves that the configured signer signed these claims; it does not independently prove that the scanner executed a correct verifier or that its local ledger was not rolled back. Consumers MUST authenticate receipt signers using independently provisioned trust. Receipt import MUST additionally bind the receipt's ticket digest, validity, and usage to the originating finalized ticket. An exact duplicate import is idempotent; conflicting content for the same redemption identity MUST be surfaced. Import order within one local ledger is sequential by ticket ordinal; cross-ledger reconciliation remains Phase 6.
+The receipt signer is the configured verifier / redemption operator, not a required ticket-authority countersignature. A valid receipt signature proves that the configured signer signed these claims; it does not independently prove that the scanner executed a correct verifier or that its local ledger was not rolled back. Consumers MUST authenticate receipt signers using independently provisioned trust. Receipt import MUST additionally bind the receipt's ticket digest, validity, and usage to the originating finalized ticket. An exact duplicate import is idempotent; conflicting content for the same redemption identity MUST be surfaced. Import into an individual file ledger is sequential by ticket ordinal. V1 also defines receipt-history reconciliation and a transport-neutral synchronization service (§12), but neither service supplies global atomicity or makes disconnected concurrent redemptions mutually exclusive.
 
+
+### 10.2 V1 authority-control records and trust bundles
+
+Authority control data is separate from the immutable `.mjktix` ticket. V1 defines deterministic-CBOR records for authority manifests, authority-key transitions, ticket-status snapshots, authority-context snapshots, and a portable trust bundle. The signatures use Majik Signature V2 records through the public SDK APIs; MJKTIX does not redefine that signature-record schema.
+
+The following exact UTF-8 domain separators, each followed by one zero byte, are used for the signed payload transcripts:
+
+| Record | Domain separator |
+|---|---|
+| Authority manifest | `MajikTicket/MJKTIX/V1/authority-manifest\0` |
+| Authority key transition proof | `MajikTicket/MJKTIX/V1/authority-key-transition\0` |
+| Ticket status update | `MajikTicket/MJKTIX/V1/ticket-status-update\0` |
+| Authority-context update | `MajikTicket/MJKTIX/V1/authority-context-update\0` |
+| Trust-bundle framing | `MajikTicket/MJKTIX/V1/authority-trust-bundle\0` |
+
+A signed authority manifest is a deterministic-CBOR map with key 0=`payload` and key 1=`signature`. Its payload is a fixed integer-key map: 0=`MJKTIX-AUTHORITY-MANIFEST`, 1=version `1`, 2=`authorityId`, 3=positive `revision`, 4=optional previous manifest digest (CBOR null when absent), 5=`issuedAt`, 6=`validUntil`, 7=active authority signer, 8=authenticated signer roster, 9=issuer delegation array, 10=exact HTTPS metadata-origin allowlist, 11=freshness/retention policy, 12=optional key-transition map, and 13=the active authority identity descriptor. Issuer delegations are normalized by issuer ID; metadata origins are sorted. The active manifest signer MUST be an authority signer present in the roster. Later manifest revisions MUST link to the digest of the exact preceding signed manifest.
+
+The optional key-transition map uses 0=`nextSigner`, 1=`effectiveAt`, 2=`proofOfPossession`, and 3=`nextAuthority`. Its proof transcript binds the authority ID, replacement signer, effective time, preceding manifest revision, and replacement authority identity. The replacement authority signer MUST be distinct, enrolled in the authorizing roster, and prove possession of the corresponding key. The transition is not trusted merely because the manifest names it; the trust service validates the transition against the prior trusted authority and the signed effective time.
+
+A signed ticket-status update is a map with key 0=`payload` and key 1=`signature`. The payload uses 0=`MJKTIX-TICKET-STATUS`, 1=version `1`, 2=`authorityId`, 3=positive `revision`, 4=optional previous update digest (null when absent), 5=`issuedAt`, 6=`validUntil`, 7=authority signer, and 8=cumulative revocation array. Each revocation entry uses 0=`ticketId`, 1=`revokedAt`, and 2=optional bounded reason (null when absent). Revocation is terminal and later snapshots MUST retain all previous revoked entries.
+
+A signed authority-context update is a map with key 0=`payload` and key 1=`signature`. The payload uses 0=`MJKTIX-AUTHORITY-CONTEXT`, 1=version `1`, 2=`authorityId`, 3=profile ID, 4=profile version, 5=positive `revision`, 6=optional previous update digest (null when absent), 7=`issuedAt`, 8=`effectiveAt`, 9=`validUntil`, 10=authority signer, 11=`active` or `cancelled`, and 12=the bounded JSON-compatible profile-context payload. Context records are append-only; cancellation is a context state and is distinct from ticket revocation.
+
+A portable authority trust bundle is the trust-bundle domain separator followed by deterministic-CBOR map 0=`MJKTIX-AUTHORITY-TRUST-BUNDLE`, 1=version `1`, 2=`authorityId`, 3=ordered signed manifest array, 4=ordered signed status-update array, and 5=ordered signed context-update array. The trust anchor, initial manifest pin, and rollback checkpoint are not included in the bundle. An operator MUST provision the root signer/authority identity independently, verify the entire manifest and update chains, and retain the monotonic checkpoint separately from replaceable bundle storage. Parsing a bundle establishes structural validity only; it does not authenticate the bundle.
+
+The authority record serializers reject unsupported schemas, unknown fixed keys, non-canonical encodings, broken predecessor chains, invalid signatures, stale records, and rollback/fork conditions when evaluated by `AuthorityTrustService`. V1 parser ceilings for the bundle are bounded independently from ticket-file ceilings; implementations MUST reject a bundle exceeding its own 4 MiB hard size ceiling or record-count limits before trust evaluation.
 ## 11. Bounded input and parser hardening
 
 The V1 hard ceilings are defined normatively in §9.8. Applications may choose lower limits but MUST NOT raise those protocol limits.
@@ -586,7 +612,9 @@ Redemption state is external to the immutable ticket. A local ledger can coordin
 
 Revocation and cancellation require authenticated status records or lists. An offline verifier can only apply the status data it has received; it must expose freshness and cannot infer that the latest status is known.
 
-The V1 redemption receipt format and local file-ledger semantics are specified in §10.1. Authenticated status-record distribution, multi-ledger synchronization, and cross-ledger conflict resolution remain later-phase decisions.
+The V1 receipt format and local file-ledger semantics are specified in §10.1. The SDK also implements `reconcileRedemptionReceipts` and `RedemptionSyncService`: they verify receipt signatures and ticket bindings, collapse byte-identical duplicates, detect ID/ordinal/digest/usage/validity conflicts, and exchange bounded receipt batches through an injected transport. A transport adapter MUST authenticate its peer, protect the channel, authorize the requested authorities, and validate remote responses. These mechanisms reconcile already-committed receipt histories; they do not provide a globally atomic redemption service, distributed consensus, or exactly-once admission across disconnected scanners. Two disconnected stores may independently accept the same ticket use and later report an ordinal conflict.
+
+The V1 usage counter is ticket-wide. Event date/session allowlists and inclusion redemption schedules are authenticated claims for eligibility and application policy; the generic V1 redemption store does not maintain separate consumed counters for each date, session, or inclusion. Applications requiring one-use-per-date, one-use-per-session, or item-level quotas MUST enforce those rules in their own atomic transaction model.
 
 ## 13. Extensions and unknown fields
 
@@ -611,50 +639,37 @@ Unknown fixed map keys are rejected. Adding or changing a fixed payload field re
 
 No version may be inferred from an absent field, key length, decoder behavior, or a failed attempt to parse another version. Every parser uses strict version dispatch. No downgrade or cross-version retry is allowed. Legacy support must be explicit and isolated.
 
-## 15. Required conformance vectors
+## 15. V1 conformance and adversarial test coverage
 
-Before V1 freeze, publish vectors for:
-- Valid authority + issuer ticket.
-- Valid ticket with additional staff co-signers.
-- Required holder acceptance.
-- Each supported usage mode.
-- Ticket before, at, and after expiry boundaries.
-- Exact multi-algorithm signature policy.
-- Missing / duplicate / unauthorized signer.
-- Signer-role substitution and threshold duplication.
-- Invalid seal and invalid finalization attestation.
-- Altered payload and altered envelope.
-- Unknown version and critical extension.
-- Duplicate map keys, trailing data, malformed and oversized CBOR.
-- Deterministic re-encoding across supported runtimes.
-- Duplicate and exhausted redemption attempts using a reference ledger.
+The reference implementation's V1 regression vectors and executable conformance tests are maintained with the source. The primary coverage is:
 
-## 16. Open and deferred specification decisions
+| Requirement | Reference tests |
+|---|---|
+| Canonical payload, digest transcript, metadata exclusion, fixed CBOR mapping, exact version dispatch | `test/protocol/v1/wire.test.ts`, `test/cbor/portable-conformance.test.ts`, `test/protocol/root-orchestrator.test.ts` |
+| Deterministic CBOR shortest forms, map ordering, duplicate keys, malformed UTF-8, hard ceilings, and malformed-input mutations | `test/cbor/deterministic-cbor.test.ts` |
+| Event-entry@1 date/session/party/seat/inclusion entitlement schema and wire encoding | `test/domain/event-entry-entitlements.test.ts`, `test/protocol/v1/event-entry-entitlements-wire.test.ts` |
+| Authority/issuer/staff/holder signatures, threshold policy, issuance sessions, and replacement-ticket linkage | `test/services/issuance-coordinator.test.ts`, `test/e2e/ticket-lifecycle.test.ts`, `test/e2e/ticket-isolation.test.ts` |
+| Authority root pinning, manifest/key transition chain, delegation, status/context freshness, rollback, and fork rejection | `test/services/authority-trust-service.test.ts`, `test/protocol/v1/authority-records.test.ts` |
+| Atomic use allocation, exact retry, receipt import, ledger corruption, lock handling, and rollback checkpoints | `test/services/redeemer.test.ts`, `test/adapters/file-redemption-store.test.ts` |
+| Receipt merge conflicts, duplicate collapse, trust/binding rejection, and transport synchronization | `test/services/redemption-reconciliation.test.ts`, `test/services/redemption-sync.test.ts` |
+| Strict JSON/object validation, secret-field denylist, accessors, prototypes, cycles, and seeded adversarial input | `test/validation/untrusted-input.test.ts`, `test/fuzzing/seeded-input-campaign.test.ts` |
+| Metadata HTTPS DNS pinning, address filtering, TLS identity, redirects, proxy bypass, abort, and streamed-size enforcement | `test/node/metadata-refresh-provider.test.ts`, `test/integration/node-metadata-refresh-provider.integration.test.ts` |
+| Published package export map, runtime importability, binary aliases, Node engine metadata, and package contents | `scripts/verify-package-exports.mjs` and `npm pack --dry-run` |
 
-The Phase 2 wire-contract PR closes the following V1 wire decisions:
+The CI matrix runs the full unit, integration, type-check, build, package-export, and pack validation gates on the declared Node.js minimum (`22.12.0`) and Node.js `24.x`. These tests are implementation regression and conformance evidence; they are not a claim that an independent third-party implementation has completed interoperability testing.
 
-1. Top-level document, payload, proof, and metadata fields, including exact fixed integer map keys.
-2. The logical payload representation and the profile-data map boundary.
-3. The canonical payload transcript, domain-separation prefix, and payload/document digest scopes.
-4. UUIDv4 JSON and 16-byte CBOR mapping in RFC octet order.
-5. MajikHash JSON and CBOR mapping using the public Majik Signature value object.
-6. Opaque Majik Signature V2 envelope and finalization-attestation embedding.
-7. V1 canonical UTC timestamp representation.
-8. Hard parser size, depth, item, collection, extension, signer, and artifact limits.
+## 16. Deferred capabilities and explicit V1 boundaries
 
-The following decisions remain open and are assigned to later phases:
+The following capabilities are intentionally outside the MJKTIX V1.0.0 contract. Their absence does not make the defined V1 ticket, authority-record, verification, or local-redemption behavior ambiguous:
 
-1. The authority manifest/trust-bundle wire format and whether it is separately provisioned or embedded by a future protocol.
-2. Key rotation, delegation, recovery, revocation, cancellation, and authority-context update record formats.
-3. Consumer-side verification of authority, issuer, staff and holder records, envelope seal, and finalization-attestation binding against independent trust; Phase 4.
-4. Holder enrollment and proof-of-possession policy beyond the V1 pre-finalization bound-holder acceptance port; Phases 4–6.
-5. Current authority-context trust and freshness evaluation; Phase 4.
-6. Redemption receipts, atomic store transactions, quotas, and multi-device synchronization; Phase 5.
-7. Transport profiles for QR, barcode, and NFC; Phase 7.
-8. Media-type registration and stable public interoperability commitments; Phase 8.
+1. **Ticket-scoped amendments.** V1 tickets are immutable. Changes requiring new claims or validity beyond the signed expiry use a new ticket ID and an authenticated supersession reference. A separate append-only ticket-amendment protocol is deferred.
+2. **Scoped consumption counters.** V1 supports signed event date/session access and inclusion redemption schedules as claims, but the generic redemption receipt and ledger track only the ticket-wide usage allowance. Per-date, per-session, per-inclusion and item-inventory consumption belongs to an application-owned atomic transaction model.
+3. **Global/distributed redemption guarantees.** The SDK supplies a local file ledger, receipt-history reconciliation, and a transport-neutral sync service. It does not provide a hosted coordination service, distributed consensus, global atomicity, or exactly-once admission for disconnected scanners.
+4. **Production synchronization transports.** Network/cloud transports, peer authentication, authorization, durable cursors, conflict operations and service availability are supplied by the application. The SDK's transport port does not authenticate a remote peer by itself.
+5. **Transport presentation profiles.** QR, barcode, NFC, wallet pass and device-to-device presentation encodings are not defined by the V1 `.mjktix` container.
+6. **Event-domain schedule records.** Event creation, stable EventId lifecycle and event-specific schedule amendment formats are owned by MajikEvent or another application. The generic authority-context update carries profile context but does not define an event platform's full domain model.
+7. **Independent interoperability validation.** The repository includes deterministic byte vectors and a multi-version Node.js implementation test matrix. Independent third-party implementation testing and a separately published cross-language vector package remain future interoperability work.
 
-No future field may be assigned an implicit interpretation. Any incompatible change to the V1 fixed schema, security semantics, canonicalization, or parser ceilings requires an explicit reviewed specification update and, where compatibility requires it, a new schema or protocol version.
-
-V1 implementation conformance is not claimed until the codec, protocol handler, conformance vectors, and adversarial parser tests pass.
+No future field may be assigned an implicit interpretation. An incompatible change to V1 fixed schemas, signed transcripts, proof semantics, parser ceilings, or redemption meaning requires an explicit versioning decision and the corresponding compatibility review.
 
 The normative distinctions between UUID identifiers, authority/key/signer identifiers, `MajikKeyFingerprint`, and `MajikHash` are defined in §§5.1, 7.8, 9.5, and 9.6. `MajikKeyFingerprint` is the Base64 SHA-256 fingerprint of a MajikKey account's X25519 public key; it is not a `MajikHash` content digest.

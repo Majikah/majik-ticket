@@ -205,8 +205,10 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
 
   /**
    * Import one historical receipt after independently verifying its signer.
-   * Imports are ordered: the next receipt for a ticket must be the next ordinal.
-   * Cross-ledger reconciliation and unordered merge are intentionally Phase 6.
+   * Imports into this ledger are ordered: the next receipt for a ticket must be
+   * the next ordinal. Callers can reconcile complete histories with
+   * reconcileRedemptionReceipts and exchange batches with RedemptionSyncService;
+   * those services do not provide global atomicity or peer authentication.
    */
   async importReceipt(
     input: Uint8Array | ArrayBuffer,
@@ -381,37 +383,52 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
    * Foreign-host or malformed locks are never deleted automatically.
    */
   async recoverStaleLock(): Promise<void> {
-    let raw: string;
+    // Preserve the no-op behavior when there is no lock to recover. The
+    // exclusive recovery guard below serializes every subsequent inspection.
     try {
-      raw = await fs.readFile(this.lockPath, "utf8");
+      await fs.lstat(this.lockPath);
     } catch (error) {
       if (isNodeError(error) && error.code === "ENOENT") return;
       throw storageError("Unable to inspect redemption lock.", error);
     }
-    let lock: unknown;
+
+    const releaseRecoveryGuard = await this.#acquireRecoveryGuard();
     try {
-      lock = JSON.parse(raw);
-    } catch (cause) {
-      throw storageError("Redemption lock metadata is malformed; inspect it manually before removal.", cause);
-    }
-    if (
-      !isPlainRecord(lock) ||
-      lock.hostname !== hostname() ||
-      !Number.isSafeInteger(lock.pid) ||
-      (lock.pid as number) <= 0
-    ) {
-      throw storageError("Redemption lock is foreign or invalid; automatic stale-lock recovery is refused.");
-    }
-    try {
-      process.kill(lock.pid as number, 0);
-      throw storageError("The recorded lock owner process is still running; the lock cannot be reclaimed.");
-    } catch (error) {
-      if (error instanceof TicketRedemptionError) throw error;
-      if (!isNodeError(error) || error.code !== "ESRCH") {
-        throw storageError("The lock owner process could not be proven absent.", error);
+      let raw: string;
+      try {
+        raw = await fs.readFile(this.lockPath, "utf8");
+      } catch (error) {
+        if (isNodeError(error) && error.code === "ENOENT") return;
+        throw storageError("Unable to inspect redemption lock.", error);
       }
+
+      let lock: unknown;
+      try {
+        lock = JSON.parse(raw);
+      } catch (cause) {
+        throw storageError("Redemption lock metadata is malformed; inspect it manually before removal.", cause);
+      }
+      if (
+        !isPlainRecord(lock) ||
+        lock.hostname !== hostname() ||
+        !Number.isSafeInteger(lock.pid) ||
+        (lock.pid as number) <= 0
+      ) {
+        throw storageError("Redemption lock is foreign or invalid; automatic stale-lock recovery is refused.");
+      }
+      try {
+        process.kill(lock.pid as number, 0);
+        throw storageError("The recorded lock owner process is still running; the lock cannot be reclaimed.");
+      } catch (error) {
+        if (error instanceof TicketRedemptionError) throw error;
+        if (!isNodeError(error) || error.code !== "ESRCH") {
+          throw storageError("The lock owner process could not be proven absent.", error);
+        }
+      }
+      await fs.unlink(this.lockPath);
+    } finally {
+      await releaseRecoveryGuard();
     }
-    await fs.unlink(this.lockPath);
   }
 
   async #withLock<T>(
@@ -440,6 +457,55 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
     } finally {
       await release();
     }
+  }
+
+  async #acquireRecoveryGuard(): Promise<() => Promise<void>> {
+    const recoveryPath = this.lockPath + ".recovery";
+    const token = randomUUID();
+    let handle: Awaited<ReturnType<typeof fs.open>>;
+
+    try {
+      handle = await fs.open(recoveryPath, "wx", 0o600);
+    } catch (error) {
+      if (await isLockContentionError(error, recoveryPath)) {
+        throw storageError(
+          "Another stale-lock recovery operation already owns the recovery guard.",
+          error,
+        );
+      }
+      throw storageError("Unable to acquire the stale-lock recovery guard.", error);
+    }
+
+    try {
+      await handle.writeFile(JSON.stringify({
+        pid: process.pid,
+        hostname: hostname(),
+        token,
+        createdAt: new Date().toISOString(),
+      }));
+      await handle.sync();
+    } catch (error) {
+      await handle.close().catch(() => undefined);
+      try {
+        await fs.unlink(recoveryPath);
+      } catch {
+        // Preserve the initialization failure; an operator can inspect a
+        // leftover guard if cleanup itself is not possible.
+      }
+      throw storageError("Unable to initialize the stale-lock recovery guard.", error);
+    }
+    await handle.close();
+
+    return async () => {
+      try {
+        const current = JSON.parse(await fs.readFile(recoveryPath, "utf8")) as { token?: unknown };
+        if (current.token === token) await fs.unlink(recoveryPath);
+      } catch (error) {
+        if (!(isNodeError(error) && error.code === "ENOENT")) {
+          throw storageError("Unable to release the stale-lock recovery guard.", error);
+        }
+      }
+    };
   }
 
   async #acquireLock(): Promise<() => Promise<void>> {

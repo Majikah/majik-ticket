@@ -2,7 +2,7 @@
 
 The MajikTicket command-line interface is a Node.js tool for validating draft files, issuing tickets through an installed host integration, inspecting tickets, verifying them, redeeming them, and managing local redemption evidence.
 
-The executable names are **mjktix** and **majik-ticket**. The CLI does not generate cryptographic keys and does not invent authority trust. It calls the same MajikTicket services used by TypeScript applications.
+The scoped package is **@majikah/majik-ticket**. The installed executable names remain **mjktix** and **majik-ticket**. The CLI does not generate cryptographic keys and does not invent authority trust. It calls the same MajikTicket services used by TypeScript applications.
 
 For a complete organizer and scanner setup, see [INSTALLATION_GUIDE.md](INSTALLATION_GUIDE.md). For security requirements, see [SECURITY.md](SECURITY.md).
 
@@ -15,7 +15,7 @@ For a complete organizer and scanner setup, see [INSTALLATION_GUIDE.md](INSTALLA
 Once MajikTicket has been published to the npm registry, install it globally:
 
 ~~~sh
-npm install --global majik-ticket
+npm install --global @majikah/majik-ticket
 mjktix --help
 ~~~
 
