@@ -76,7 +76,7 @@ This prohibition applies to ticket payloads, proof bundles, public metadata, pro
 
 A ticket MAY contain public-key descriptors, public-key fingerprints, key IDs, algorithm IDs, signatures, signed policy descriptors, and public verification evidence. Embedded public keys are not trusted solely because the file contains them. The authority key must be resolved from independently trusted authority configuration; actor keys must be authorized through authority-authenticated policy / roster material.
 
-Parsers and serializers MUST use explicit allowlisted schemas and reject secret-field injection at security-relevant boundaries. Extensions MUST contain public, bounded data only. The SDK cannot reliably infer whether arbitrary application-defined text is secret, so extension authors remain responsible for supplying non-secret values.
+Parsers and serializers MUST use explicit allowlisted schemas and reject secret-field injection at security-relevant boundaries. The current SDK applies a conservative, case- and separator-insensitive property-name denylist to high-confidence secret-bearing names, including private/secret keys, seeds, mnemonics, recovery phrases/codes, passphrases, passwords, reusable credentials/tokens, symmetric/content keys, and key-vault or account backups. This is a structural safeguard, not secret-value detection: the SDK MUST NOT claim to identify secrets hidden in arbitrary text values. Extensions MUST contain public, bounded data only, and extension authors remain responsible for supplying non-secret values.
 
 ## 5. MJKTIX V1 payload schema
 
@@ -156,7 +156,7 @@ Bearer tickets use `mode: bearer` and `acceptance: none`. Bound tickets carry an
 
 ### 5.4 Extensions and metadata
 
-Extensions are an ordered-on-wire array normalized by `(namespace, name)`, with duplicate pairs rejected. Each extension has a namespace, name, criticality flag, optional positive schema version (omitted means V1), and bounded public JSON value. Unknown critical extensions fail closed. Unknown non-critical extensions may be preserved only when their bounded representation is unambiguous.
+Extensions are an ordered-on-wire array normalized by `(namespace, name)`, with duplicate pairs rejected. Each extension has a namespace, name, criticality flag, optional positive schema version (omitted means V1), and bounded public JSON value. Unknown critical extensions fail closed. The current SDK does not ship application-defined critical-extension handlers, so it rejects every `critical: true` extension rather than silently treating it as understood. Unknown non-critical extensions may be preserved only when their bounded representation is unambiguous. The criticality flag is part of the canonical signed payload; changing it changes the payload bytes and digest.
 
 Top-level `metadata` is optional display/inspection information only. It is not part of the signed payload, not a source of authority or eligibility claims, and not included in the ticket document digest. Applications MUST NOT display it as authenticated issuer data unless they separately authenticate it.
 
@@ -547,7 +547,7 @@ The V1 redemption receipt format and local file-ledger semantics are specified i
 
 Extensions are namespaced and carry a criticality flag. Unknown critical extensions fail closed. Unknown non-critical extensions may be preserved only when their bounds, encoding, and canonical signed representation are unambiguous.
 
-Extensions contain public data only. They cannot contain private keys, seeds, mnemonics, passphrases, reusable secrets, or unbounded opaque structures.
+Extensions contain public data only. They cannot contain private keys, seeds, mnemonics, passphrases, reusable secrets, or unbounded opaque structures. The SDK rejects high-confidence secret-bearing property names in generic extension, profile-data, and metadata objects, but does not inspect arbitrary text values for secret content.
 
 The core protocol owns common invariants. A profile or extension cannot override authority signature, issuer signature, exact algorithm policy, expiry, secret exclusion, or immutable usage claims.
 
