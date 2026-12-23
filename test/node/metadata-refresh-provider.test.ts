@@ -12,6 +12,14 @@ vi.mock("node:dns/promises", () => ({
 }));
 
 vi.mock("node:https", () => ({
+  Agent: class MockAgent {
+    readonly options: Record<string, unknown>;
+    readonly destroy = vi.fn();
+
+    constructor(options: Record<string, unknown>) {
+      this.options = options;
+    }
+  },
   request: mocks.httpsRequest,
 }));
 
