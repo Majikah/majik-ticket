@@ -1,6 +1,6 @@
 import { lookup as dnsLookup } from "node:dns/promises";
 import { BlockList, isIP } from "node:net";
-import { request as httpsRequest, type RequestOptions } from "node:https";
+import { Agent, request as httpsRequest, type RequestOptions } from "node:https";
 import type { TLSSocket } from "node:tls";
 import type {
   MetadataRefreshHttpResponse,
@@ -72,6 +72,7 @@ function abortError(signal: AbortSignal): Error {
 function assertSafeRequest(url: URL, timeoutMs: number, maxResponseBytes: number): void {
   if (
     url.protocol !== "https:" ||
+    url.search.length > 0 ||
     url.username.length > 0 ||
     url.password.length > 0 ||
     url.hash.length > 0 ||
@@ -155,18 +156,24 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
     },
   ): Promise<MetadataRefreshHttpResponse> {
     if (!(url instanceof URL)) throw new TypeError("Metadata refresh URL must be a URL instance.");
-    if (!options || options.redirect !== "manual") {
-      throw new TypeError("Metadata refresh transport requires manual redirect handling.");
+    if (!options || options.redirect !== "manual" || !(options.signal instanceof AbortSignal)) {
+      throw new TypeError("Metadata refresh transport requires manual redirects and a valid AbortSignal.");
     }
-    assertSafeRequest(url, options.timeoutMs, options.maxResponseBytes);
-    if (options.signal.aborted) throw abortError(options.signal);
+    // Snapshot mutable inputs before the DNS await; callers cannot retarget an
+    // in-flight request by mutating the URL or options object.
+    const requestUrl = new URL(url.href);
+    const signal = options.signal;
+    const timeoutMs = timeoutMs;
+    const maxResponseBytes = maxResponseBytes;
+    assertSafeRequest(requestUrl, timeoutMs, maxResponseBytes);
+    if (signal.aborted) throw abortError(signal);
 
-    const pinned = await resolvePinnedAddress(url.hostname, options.signal);
-    if (options.signal.aborted) throw abortError(options.signal);
+    const pinned = await resolvePinnedAddress(requestUrl.hostname, signal);
+    if (signal.aborted) throw abortError(signal);
 
-    const hostname = url.hostname.startsWith("[") && url.hostname.endsWith("]")
-      ? url.hostname.slice(1, -1)
-      : url.hostname;
+    const hostname = requestUrl.hostname.startsWith("[") && requestUrl.hostname.endsWith("]")
+      ? requestUrl.hostname.slice(1, -1)
+      : requestUrl.hostname;
 
     // The lookup callback never performs a second DNS lookup. TLS still sees
     // the original hostname, so certificate hostname verification is retained.
@@ -181,7 +188,8 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
       const finish = (error?: Error, response?: MetadataRefreshHttpResponse): void => {
         if (settled) return;
         settled = true;
-        options.signal.removeEventListener("abort", onAbort);
+        signal.removeEventListener("abort", onAbort);
+        agent.destroy();
         if (error) reject(error);
         else resolve(Object.freeze(response!));
       };
@@ -190,9 +198,10 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
         request.destroy(abortError(options.signal));
       };
 
-      const requestOptions: RequestOptions = {
+      const agent = new Agent({ keepAlive: false, maxSockets: 1, maxFreeSockets: 0, proxyEnv: null });
+      const requestOptions: RequestOptions = Object.freeze({
         method: "GET",
-        agent: false,
+        agent,
         lookup: pinnedLookup,
         family: pinned.family,
         rejectUnauthorized: true,
@@ -205,9 +214,9 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
           connection: "close",
         }),
         ...(isIP(hostname) === 0 ? { servername: hostname } : {}),
-      };
+      });
 
-      const request = httpsRequest(url, requestOptions, (incoming) => {
+      const request = httpsRequest(requestUrl, requestOptions, (incoming) => {
         const socket = incoming.socket as TLSSocket;
         const peer = socket.remoteAddress;
         if (
@@ -285,8 +294,8 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
       request.setTimeout(options.timeoutMs, () => {
         request.destroy(new Error("Metadata HTTPS request timed out."));
       });
-      options.signal.addEventListener("abort", onAbort, { once: true });
-      if (options.signal.aborted) {
+      signal.addEventListener("abort", onAbort, { once: true });
+      if (signal.aborted) {
         onAbort();
         return;
       }
