@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MajikTicketRedeemer } from "../../src/services/redeemer.js";
+import { MajikTicketRedeemer } from "../../src/core/services/redeemer.js";
 import {
   parseTicketId,
   parseVerifierId,
@@ -8,13 +8,13 @@ import {
   parseAuthorityKeyId,
   parseSignerId,
   parseMajikKeyFingerprint,
-} from "../../src/identity/ids.js";
+} from "../../src/core/identity/ids.js";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
-import { FinalizedTicket } from "../../src/domain/ticket-document.js";
-import type { FinalizedTicketData } from "../../src/domain/types.js";
-import { TicketRedemptionError, MAJIK_TICKET_ERROR } from "../../src/errors/errors.js";
-import { buildCanonicalTicketPayloadDigest } from "../../src/protocol/v1/wire.js";
-import type { RedemptionConsumeRequest, RedemptionReceiptFactory } from "../../src/ports/redemption-store.js";
+import { FinalizedTicket } from "../../src/core/domain/ticket-document.js";
+import type { FinalizedTicketData } from "../../src/core/domain/types.js";
+import { TicketRedemptionError, MAJIK_TICKET_ERROR } from "../../src/core/errors/errors.js";
+import { buildCanonicalTicketPayloadDigest } from "../../src/core/protocol/v1/wire.js";
+import type { RedemptionConsumeRequest, RedemptionReceiptFactory } from "../../src/core/ports/redemption-store.js";
 
 const authorityFingerprint = parseMajikKeyFingerprint(
   btoa(String.fromCharCode(...new Uint8Array(32).fill(1))),
@@ -170,7 +170,7 @@ describe("MajikTicketRedeemer", () => {
   });
 
   it("supports exact retries through a persisted redemption attempt", async () => {
-    const requests: import("../../src/ports/redemption-store.js").RedemptionConsumeRequest[] = [];
+    const requests: import("../../src/core/ports/redemption-store.js").RedemptionConsumeRequest[] = [];
     const redeemer = new MajikTicketRedeemer({
       receiptSigner,
       store: {

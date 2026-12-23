@@ -6,14 +6,14 @@ import { KeyId, MajikKey } from "@majikah/majik-key";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import { FileRedemptionStore } from "../../src/adapters/file-redemption-store.js";
 import { MajikKeyRedemptionReceiptSigner } from "../../src/adapters/majik-key-redemption-receipt-signer.js";
-import type { RedemptionConsumeRequest, RedemptionReceiptFactory } from "../../src/ports/redemption-store.js";
-import type { TicketRedemptionReceipt } from "../../src/domain/redemption-receipt.js";
+import type { RedemptionConsumeRequest, RedemptionReceiptFactory } from "../../src/core/ports/redemption-store.js";
+import type { TicketRedemptionReceipt } from "../../src/core/domain/redemption-receipt.js";
 import {
   TICKET_REDEMPTION_RECEIPT_SCHEMA,
   TICKET_REDEMPTION_RECEIPT_VERSION,
   TICKET_REDEMPTION_RECEIPT_PURPOSE,
-} from "../../src/domain/redemption-receipt.js";
-import { buildTicketRedemptionReceiptSigningBytes } from "../../src/protocol/v1/redemption-receipt.js";
+} from "../../src/core/domain/redemption-receipt.js";
+import { buildTicketRedemptionReceiptSigningBytes } from "../../src/core/protocol/v1/redemption-receipt.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
@@ -21,8 +21,8 @@ import {
   parseSignerId,
   parseTicketId,
   parseVerifierId,
-} from "../../src/identity/ids.js";
-import { TicketRedemptionError, MAJIK_TICKET_ERROR } from "../../src/errors/errors.js";
+} from "../../src/core/identity/ids.js";
+import { TicketRedemptionError, MAJIK_TICKET_ERROR } from "../../src/core/errors/errors.js";
 
 const AUTHORITY_ID = parseAuthorityId("file-store-authority");
 const VERIFIER_ID = parseVerifierId("file-store-scanner");
@@ -205,7 +205,7 @@ describe("FileRedemptionStore", () => {
       requiredAlgorithms: signer.identity.algorithms,
     });
     const conflictingReceipt = Object.freeze({ payload: changedPayload, signature: changedSignature });
-    const { serializeTicketRedemptionReceipt } = await import("../../src/protocol/v1/redemption-receipt.js");
+    const { serializeTicketRedemptionReceipt } = await import("../../src/core/protocol/v1/redemption-receipt.js");
     const conflict = await target.importReceipt(serializeTicketRedemptionReceipt(conflictingReceipt), importOptions);
     expect(conflict.status).toBe("conflict");
   });

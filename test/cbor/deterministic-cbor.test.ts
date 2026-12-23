@@ -4,9 +4,9 @@ import {
   MJKTIX_V1_CBOR_HARD_LIMITS,
   decodeDeterministicCbor,
   encodeDeterministicCbor,
-} from "../../src/cbor/index.js";
-import { MAJIK_TICKET_ERROR, MajikTicketError } from "../../src/errors/errors.js";
-import type { DeterministicCborValue } from "../../src/cbor/deterministic-cbor.js";
+} from "../../src/core/cbor/index.js";
+import { MAJIK_TICKET_ERROR, MajikTicketError } from "../../src/core/errors/errors.js";
+import type { DeterministicCborValue } from "../../src/core/cbor/deterministic-cbor.js";
 
 const bytes = (...values: number[]): Uint8Array => Uint8Array.from(values);
 

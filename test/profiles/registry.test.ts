@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { TicketProfileRegistry, createDefaultTicketProfileRegistry } from "../../src/profiles/registry.js";
-import { UnsupportedProfileError } from "../../src/errors/errors.js";
+import { TicketProfileRegistry, createDefaultTicketProfileRegistry } from "../../src/core/profiles/registry.js";
+import { UnsupportedProfileError } from "../../src/core/errors/errors.js";
 
 describe("TicketProfileRegistry", () => {
   it("registers the six built-in ticket profiles", () => {

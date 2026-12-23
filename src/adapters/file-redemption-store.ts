@@ -7,35 +7,35 @@ import type {
   RedemptionLedgerCheckpoint,
   RedemptionReceiptImportResult,
   TicketRedemptionReceipt,
-} from "../domain/redemption-receipt.js";
-import type { TicketUsagePolicy, TicketValidity } from "../domain/validity.js";
-import type { TicketDigest } from "../identity/digests.js";
-import { assertTicketDigest } from "../identity/digests.js";
+} from "../core/domain/redemption-receipt.js";
+import type { TicketUsagePolicy, TicketValidity } from "../core/domain/validity.js";
+import type { TicketDigest } from "../core/identity/digests.js";
+import { assertTicketDigest } from "../core/identity/digests.js";
 import {
   parseAuthorityId,
   parseRedemptionId,
   parseTicketId,
   parseVerifierId,
-} from "../identity/ids.js";
+} from "../core/identity/ids.js";
 import {
   MAJIK_TICKET_ERROR,
   MajikTicketValidationError,
   TicketRedemptionError,
-} from "../errors/errors.js";
-import type { RedemptionReceiptSyncStore } from "../ports/redemption-sync.js";
+} from "../core/errors/errors.js";
+import type { RedemptionReceiptSyncStore } from "../core/ports/redemption-sync.js";
 import type {
   RedemptionConsumeRequest,
   RedemptionReceiptFactory,
   RedemptionStore,
   RedemptionStoreResult,
-} from "../ports/redemption-store.js";
+} from "../core/ports/redemption-store.js";
 import {
   parseTicketRedemptionReceipt,
   serializeTicketRedemptionReceipt,
   validateTicketRedemptionReceipt,
-} from "../protocol/v1/redemption-receipt.js";
-import { assertCanonicalUtcTimestamp, isPlainRecord } from "../validation/common.js";
-import { validateUsagePolicy } from "../validation/ticket.js";
+} from "../core/protocol/v1/redemption-receipt.js";
+import { assertCanonicalUtcTimestamp, isPlainRecord } from "../core/validation/common.js";
+import { validateUsagePolicy } from "../core/validation/ticket.js";
 
 const LEDGER_SCHEMA = "MJKTIX-REDEMPTION-LEDGER";
 const LEDGER_VERSION = 1;

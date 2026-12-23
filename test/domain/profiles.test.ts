@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseEventId } from "../../src/identity/ids.js";
+import { parseEventId } from "../../src/core/identity/ids.js";
 import {
   validateAccessPassProfileData,
   validateBoardingPassProfileData,
@@ -7,7 +7,7 @@ import {
   validateEventTicketProfileData,
   validateQueueTicketProfileData,
   validateReservationTicketProfileData,
-} from "../../src/validation/profiles.js";
+} from "../../src/core/validation/profiles.js";
 
 const eventId = parseEventId("123e4567-e89b-42d3-a456-426614174000");
 

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { MajikTicketError } from "../../../src/errors/errors.js";
+import { MajikTicketError } from "../../../src/core/errors/errors.js";
 import { createSeededRandom } from "../../fuzzing/seeded-random.js";
-import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../../../src/domain/types.js";
-import type { OpaqueSignatureArtifact } from "../../../src/domain/proofs.js";
+import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../../../src/core/domain/types.js";
+import type { OpaqueSignatureArtifact } from "../../../src/core/domain/proofs.js";
 import {
   authorityRecordContentType,
   type AuthorityManifestPayload,
@@ -10,7 +10,7 @@ import {
   type SignedAuthorityManifest,
   type SignedAuthorityContextUpdate,
   type SignedTicketStatusUpdate,
-} from "../../../src/domain/authority-records.js";
+} from "../../../src/core/domain/authority-records.js";
 import {
   digestSignedAuthorityContextUpdate,
   digestSignedAuthorityManifest,
@@ -19,15 +19,15 @@ import {
   parseSignedAuthorityManifest,
   serializeAuthorityTrustBundle,
   serializeSignedAuthorityManifest,
-} from "../../../src/protocol/v1/authority-records.js";
-import { createAuthoritySignerRosterDigest } from "../../../src/ports/authority-manifest.js";
+} from "../../../src/core/protocol/v1/authority-records.js";
+import { createAuthoritySignerRosterDigest } from "../../../src/core/ports/authority-manifest.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
   parseMajikKeyFingerprint,
   parseSignerId,
   parseTicketId,
-} from "../../../src/identity/ids.js";
+} from "../../../src/core/identity/ids.js";
 
 const authorityId = parseAuthorityId("phase-six-authority");
 const authorityKeyId = parseAuthorityKeyId("phase-six-authority-key");

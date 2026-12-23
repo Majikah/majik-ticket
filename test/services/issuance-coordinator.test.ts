@@ -1,17 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { KeyId, MajikKey } from "@majikah/majik-key";
 import { MajikSignatureEnvelopeV2, MajikSignatureRecordV2 } from "@majikah/majik-signature";
-import type { TicketSignerIdentity } from "../../src/domain/types.js";
-import { MajikTicketError } from "../../src/errors/errors.js";
+import type { TicketSignerIdentity } from "../../src/core/domain/types.js";
+import { MajikTicketError } from "../../src/core/errors/errors.js";
 import { createSeededRandom } from "../fuzzing/seeded-random.js";
 import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-provider.js";
 import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
-import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, parseSignerId } from "../../src/identity/ids.js";
-import { MajikTicketFactory } from "../../src/services/factory.js";
-import { MajikTicket } from "../../src/majik-ticket.js";
-import { MajikTicketIssuanceCoordinator } from "../../src/services/issuance-coordinator.js";
-import { createAuthoritySignerRosterDigest, type AuthoritySignerRosterSnapshot } from "../../src/ports/authority-manifest.js";
-import type { TrustResolver } from "../../src/ports/trust.js";
+import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, parseSignerId } from "../../src/core/identity/ids.js";
+import { MajikTicketFactory } from "../../src/core/services/factory.js";
+import { MajikTicket } from "../../src/core/majik-ticket.js";
+import { MajikTicketIssuanceCoordinator } from "../../src/core/services/issuance-coordinator.js";
+import { createAuthoritySignerRosterDigest, type AuthoritySignerRosterSnapshot } from "../../src/core/ports/authority-manifest.js";
+import type { TrustResolver } from "../../src/core/ports/trust.js";
 
 const PASSPHRASE = "TestPassphrase123!";
 const AUTHORITY_ID = parseAuthorityId("coordinator-authority");

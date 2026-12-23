@@ -1,7 +1,7 @@
-import type { MajikTicket } from "../majik-ticket.js";
-import type { MajikTicketDocument } from "../domain/ticket-document.js";
-import type { TicketVerificationContext } from "../services/verifier.js";
-import type { VerifierId } from "../identity/ids.js";
+import type { MajikTicket } from "../core/majik-ticket.js";
+import type { MajikTicketDocument } from "../core/domain/ticket-document.js";
+import type { TicketVerificationContext } from "../core/services/verifier.js";
+import type { VerifierId } from "../core/identity/ids.js";
 
 /** CLI operations supported by the public command surface. */
 export type TicketCliOperation =

@@ -3,7 +3,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FileRedemptionStore } from "../../src/adapters/file-redemption-store.js";
-import type { MajikTicket } from "../../src/majik-ticket.js";
+import type { MajikTicket } from "../../src/core/majik-ticket.js";
 import type { TicketCliHost } from "../../src/cli/types.js";
 import { createMajikTicketCli, parseTicketCliKeyReference, reportTicketCliError } from "../../src/cli/create-cli.js";
 

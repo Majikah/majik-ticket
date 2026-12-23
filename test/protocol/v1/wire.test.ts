@@ -3,14 +3,14 @@ import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import {
   parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId,
   parseSignerId, parseTicketId,
-} from "../../../src/identity/ids.js";
-import type { TicketDocumentData } from "../../../src/domain/types.js";
+} from "../../../src/core/identity/ids.js";
+import type { TicketDocumentData } from "../../../src/core/domain/types.js";
 import {
   buildCanonicalTicketPayloadBytes, buildCanonicalTicketPayloadDigest,
   parseMajikTicketV1, serializeMajikTicketV1,
-} from "../../../src/protocol/v1/wire.js";
-import { decodeDeterministicCbor, encodeDeterministicCbor } from "../../../src/cbor/deterministic-cbor.js";
-import { MAJIK_TICKET_ERROR } from "../../../src/errors/errors.js";
+} from "../../../src/core/protocol/v1/wire.js";
+import { decodeDeterministicCbor, encodeDeterministicCbor } from "../../../src/core/cbor/deterministic-cbor.js";
+import { MAJIK_TICKET_ERROR } from "../../../src/core/errors/errors.js";
 
 const data = (): TicketDocumentData<"event-entry"> => ({
   format: "MJKTIX",

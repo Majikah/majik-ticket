@@ -6,7 +6,7 @@ import {
   assertTicketDigest,
   isTicketDigest,
   parseTicketDigest,
-} from "../../src/identity/digests.js";
+} from "../../src/core/identity/digests.js";
 
 describe("MajikHash integration", () => {
   it("uses the Phase 0 SHA3-512 digest profile through MajikHash", () => {

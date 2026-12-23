@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   decodeDeterministicCbor,
   encodeDeterministicCbor,
-} from "../../src/cbor/deterministic-cbor.js";
-import type { DeterministicCborValue } from "../../src/cbor/deterministic-cbor.js";
+} from "../../src/core/cbor/deterministic-cbor.js";
+import type { DeterministicCborValue } from "../../src/core/cbor/deterministic-cbor.js";
 
 const fromHex = (hex: string): Uint8Array =>
   Uint8Array.from(hex.match(/.{2}/g) ?? [], (pair) => Number.parseInt(pair, 16));

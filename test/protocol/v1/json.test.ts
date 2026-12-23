@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { Buffer } from "node:buffer";
 import { HASH_ALGORITHM_ID, MajikHash } from "@majikah/majik-signature";
 import { MajikMoney } from "@thezelijah/majik-money";
-import { MajikTicket } from "../../../src/majik-ticket.js";
-import { buildCanonicalTicketPayloadBytes } from "../../../src/protocol/v1/wire.js";
-import { MAJIK_TICKET_ERROR, UnsupportedContainerVersionError, UnsupportedProtocolVersionError } from "../../../src/errors/errors.js";
+import { MajikTicket } from "../../../src/core/majik-ticket.js";
+import { buildCanonicalTicketPayloadBytes } from "../../../src/core/protocol/v1/wire.js";
+import { MAJIK_TICKET_ERROR, UnsupportedContainerVersionError, UnsupportedProtocolVersionError } from "../../../src/core/errors/errors.js";
 
 type TicketJsonInput = Record<string, unknown> & {
   payload: Record<string, unknown>;

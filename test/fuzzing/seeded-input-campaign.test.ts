@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MajikTicketError } from "../../src/errors/errors.js";
-import { parseStrictJsonText, snapshotJsonValue } from "../../src/validation/strict-json.js";
+import { MajikTicketError } from "../../src/core/errors/errors.js";
+import { parseStrictJsonText, snapshotJsonValue } from "../../src/core/validation/strict-json.js";
 import { createSeededRandom } from "./seeded-random.js";
 
 const CAMPAIGN_SEED = 0x51a7ed42;

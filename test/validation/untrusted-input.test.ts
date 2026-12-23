@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { assertJsonValue, deepFreeze, isPlainRecord } from "../../src/validation/common.js";
-import { MAJIK_TICKET_ERROR } from "../../src/errors/errors.js";
-import { snapshotJsonValue } from "../../src/validation/strict-json.js";
+import { assertJsonValue, deepFreeze, isPlainRecord } from "../../src/core/validation/common.js";
+import { MAJIK_TICKET_ERROR } from "../../src/core/errors/errors.js";
+import { snapshotJsonValue } from "../../src/core/validation/strict-json.js";
 
 describe("untrusted data validation helpers", () => {
   it("rejects accessor-backed plain records without invoking getters", () => {

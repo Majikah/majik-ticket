@@ -11,26 +11,26 @@ import {
   MAJIK_TICKET_ERROR,
   MajikTicketValidationError,
   ProviderUnavailableError,
-} from "../errors/errors.js";
+} from "../core/errors/errors.js";
 import type {
   TicketAuthorityIdentity,
   TicketSignatureRequest,
   TicketSignatureResponse,
   TicketSignerIdentity,
-} from "../domain/types.js";
-import type { TicketSignaturePurpose, TicketSignerRole } from "../domain/policy.js";
-import type { OpaqueSignatureArtifact } from "../domain/proofs.js";
+} from "../core/domain/types.js";
+import type { TicketSignaturePurpose, TicketSignerRole } from "../core/domain/policy.js";
+import type { OpaqueSignatureArtifact } from "../core/domain/proofs.js";
 import {
   parseAuthorityId,
   parseAuthorityKeyId,
   parseSignerId,
-} from "../identity/ids.js";
-import type { AuthorityId, AuthorityKeyId, IssuerId, SignerId } from "../identity/ids.js";
-import type { TicketAuthorityProvider } from "../ports/authority.js";
-import type { SignerProvider } from "../ports/signer.js";
-import type { HolderSignerResolver } from "../ports/holder-signer.js";
-import { majikTicketSignatureContentType } from "../domain/signature-content-type.js";
-export { majikTicketSignatureContentType } from "../domain/signature-content-type.js";
+} from "../core/identity/ids.js";
+import type { AuthorityId, AuthorityKeyId, IssuerId, SignerId } from "../core/identity/ids.js";
+import type { TicketAuthorityProvider } from "../core/ports/authority.js";
+import type { SignerProvider } from "../core/ports/signer.js";
+import type { HolderSignerResolver } from "../core/ports/holder-signer.js";
+import { majikTicketSignatureContentType } from "../core/domain/signature-content-type.js";
+export { majikTicketSignatureContentType } from "../core/domain/signature-content-type.js";
 
 /**
  * A Majik Key account assigned to one authority-scoped signer identity.

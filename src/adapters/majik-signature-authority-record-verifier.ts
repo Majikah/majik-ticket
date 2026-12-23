@@ -4,11 +4,11 @@ import {
 } from "@majikah/majik-signature";
 import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { KeyId } from "@majikah/majik-key";
-import type { AuthorityRecordSignatureRequest } from "../domain/authority-records.js";
-import type { OpaqueSignatureArtifact } from "../domain/proofs.js";
-import type { AuthorityRecordSignatureVerifier } from "../ports/authority-record-crypto.js";
-import { authorityRecordContentType } from "../domain/authority-records.js";
-import { assertCanonicalUtcTimestamp } from "../validation/common.js";
+import type { AuthorityRecordSignatureRequest } from "../core/domain/authority-records.js";
+import type { OpaqueSignatureArtifact } from "../core/domain/proofs.js";
+import type { AuthorityRecordSignatureVerifier } from "../core/ports/authority-record-crypto.js";
+import { authorityRecordContentType } from "../core/domain/authority-records.js";
+import { assertCanonicalUtcTimestamp } from "../core/validation/common.js";
 
 /**
  * Public-key-only verifier for authority-control records.

@@ -7,13 +7,13 @@ import {
 import type { KeyId } from "@majikah/majik-key";
 import type {
   TicketRedemptionReceiptSignerIdentity,
-} from "../domain/redemption-receipt.js";
+} from "../core/domain/redemption-receipt.js";
 import type {
   TicketRedemptionReceiptSigner,
   TicketRedemptionReceiptSigningRequest,
-} from "../ports/redemption-receipt-signer.js";
-import { ProviderUnavailableError, MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
-import { ticketRedemptionReceiptContentType } from "../protocol/v1/redemption-receipt.js";
+} from "../core/ports/redemption-receipt-signer.js";
+import { ProviderUnavailableError, MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../core/errors/errors.js";
+import { ticketRedemptionReceiptContentType } from "../core/protocol/v1/redemption-receipt.js";
 
 /** Majik Key-backed local signing adapter for V1 redemption receipts. */
 export class MajikKeyRedemptionReceiptSigner implements TicketRedemptionReceiptSigner {
