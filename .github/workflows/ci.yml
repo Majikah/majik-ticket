@@ -17,7 +17,6 @@ concurrency:
 jobs:
   validate:
     name: Validate (Node.js ${{ matrix.node-version }})
-    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
