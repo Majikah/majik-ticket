@@ -209,7 +209,7 @@ The existing `TicketUsagePolicy` continues to govern how many times a scope may 
 
 MajikEvent owns event and organizer identity lifecycle; event categories and type-specific workflows; schedule, time zone, date/session catalogue, and signed context updates; venue details and online join authorization; seat maps/inventory, admission classes, gates, and booking allocation; catalogue items, inclusion definitions, stock, campaign/giveaway records, prices, paid order lines, payment settlement, refunds, and fulfillment; deciding whether a holder/booking may receive each entitlement; and mapping authenticated scanner/event/session context into MajikTicket's generic ports.
 
-MajikTicket owns versioned event-entry claim definitions and strict validation; canonical signing and verification; generic admission and inclusion redemption scopes; atomic use accounting within the configured store boundary; signed scope-aware redemption receipts; and typed verification, eligibility, duplicate-redemption, exhaustion, and persistence outcomes.
+MajikTicket owns event-entry claim definitions and strict validation; canonical signing and verification; generic admission and inclusion redemption scopes; atomic use accounting within the configured store boundary; signed scope-aware redemption receipts; and typed verification, eligibility, duplicate-redemption, exhaustion, and persistence outcomes.
 
 MajikTicket must not import MajikEvent, depend on MajikEvent storage, query a payment provider, infer item value from metadata, or issue online-access secrets. MajikEvent composes MajikKey and MajikTicket and supplies trusted provider/resolver implementations.
 
