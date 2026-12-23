@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phases 0–6 delivered. Phase 5 durable offline redemption was merged in PR #25 and Phase 6 authority trust lifecycle was merged in PR #26 on 2026-12-23. Phase 7 CLI and adversarial hardening is in progress; Batch 1 adds explicit event-owner, event-ID, payload-substitution, expiry, and holder-presentation coverage. Concrete LAN/cloud transports, protected key backup, and retention enforcement remain host integrations.
+**Status:** Phases 0–6 delivered; Phase 6 authority trust lifecycle was merged in PR #26 on 2026-12-23. Phase 7 is in progress: the first adversarial regression batch covers event isolation, holder binding, cross-owner payload substitution, expiry tampering, and bearer-copy limits. CLI operations, metadata refresh, fuzzing, and remaining release hardening remain open.  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix
@@ -283,10 +283,10 @@ The Phase 0 baseline records:
 The approved next step is [Phase 1 — Domain Model and API Contracts](docs/PHASE_1_PLAN.md). Phase 1 establishes typed domain contracts, provider ports, error and result models, protocol dispatch, the CLI shell, and tests. It does not implement deterministic CBOR, cryptographic issuance or verification, or durable redemption storage.
 
 
-## 5.3 Event and holder presentation boundaries (Phase 7)
+## Phase 7 execution plan
 
-The `event-entry` profile signs its `eventId` into the canonical ticket payload. A scanner must compare that signed value with an event ID obtained from its own authenticated configuration through `TicketEligibilityEvaluator`; a ticket cannot tell the scanner which event it is currently attending. A scanner that does not trust the ticket's authority must reject it as untrusted.
+The current Phase 7 security-boundary batch is tracked in [docs/PHASE_7_PLAN.md](docs/PHASE_7_PLAN.md). It strengthens the lifecycle E2E suite around signed event identity, authenticated holder presentation, independently issued tickets from distinct authorities, and immutable expiry claims.
 
-A holder-bound ticket can reject a different authenticated presenter key. Deployments that require device binding may provision the device key as the holder key. This does not protect against theft or cloning of that private key. Bearer tickets are copyable: two disconnected scanners with the same current authority trust and event context can independently verify the same copied bytes. Single-use enforcement requires a shared/appropriately coordinated redemption store or later receipt synchronization; disconnected devices cannot guarantee global uniqueness.
+Event-specific matching remains a host integration: the generic SDK signs the EventTicket `eventId`, then delegates comparison with the independently selected event to `TicketEligibilityEvaluator`. Bearer tickets remain copyable; deployments requiring theft resistance must use a bound-holder policy and authenticate the holder at presentation. A holder binding is to the holder key, not to a specific physical device.
 
-The canonical payload digest, signer transcripts, envelope seal, and authority finalization attestation bind the ticket claims and proof bundle. Replacing claims, ticket ID, expiry, or proof material with values from another ticket must fail structural or cryptographic verification. V1 expiry is immutable; a later event schedule does not extend the original signed `expiresAt`.
+Operational Commander commands, safe provider-handle selection, structured output, trust / ledger diagnostics, opt-in metadata refresh, malformed-input fuzzing, and final packaging / compatibility review remain outstanding Phase 7 work.

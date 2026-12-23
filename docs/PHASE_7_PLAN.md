@@ -1,50 +1,51 @@
 # Phase 7 — CLI, Integrations, and Adversarial Hardening
 
-**Status:** In progress. Batch 1 introduces focused event-owner, event-ID, payload-substitution, expiry, and holder-presentation E2E coverage in PR #28. Maintainer typecheck, test, and build validation remains outstanding for this batch.
+**Status:** In progress. Batch 1 adds event, holder, payload-substitution, and expiry-boundary regression coverage. Operational CLI and metadata-refresh work remain open.
 
 ## 1. Goal
 
-Operationalize the shared MajikTicket services through the Commander CLI and close application-integration and security-hardening gaps without moving cryptographic, verification, or redemption logic into the presentation layer.
+Operationalize the shared MajikTicket API and validate it against realistic ticket misuse without overstating the guarantees of bearer tickets, holder binding, or disconnected offline scanners.
 
-## 2. Batch 1 — Event and holder isolation
+## 2. Batch 1 — Ticket security boundaries
 
-Batch 1 adds `test/e2e/ticket-isolation.test.ts` with two independently provisioned organizer authorities, issuer keys, holder keys, and signed EventTicket documents.
+The lifecycle E2E suite covers these cases:
 
-- Each organizer's ticket verifies only under its independently provisioned authority trust.
-- The scanner compares the ticket's signed `profileData.eventId` with an expected event ID supplied from authenticated local configuration. A different event is ineligible even when the event owner is trusted.
-- A second organizer's ticket ID and valid event profile payload cannot be grafted onto the first organizer's ticket while retaining the first ticket's proofs.
-- One organizer's proof bundle cannot be grafted onto another organizer's ticket and satisfy its signer/policy structure.
-- `expiresAt` is tested as an immutable signed boundary. Changing it to a later value without new signatures does not revive an expired ticket.
-- A holder-bound ticket rejects a different authenticated presenter/device public-key fingerprint.
-- A bearer-copy boundary test intentionally demonstrates that two independent offline verifiers can both verify the copied bearer bytes. This is not a false-positive test: it records the protocol limitation and prevents anti-copy claims.
+- **Stolen bound-holder ticket:** a ticket requiring holder acceptance is verified only when the presentation context contains the independently authenticated holder fingerprint. A different presenter is ineligible.
+- **Bearer-copy limitation:** bearer tickets do not authenticate a presenter or a device. Two independent stateless verifiers can both cryptographically validate a copied bearer ticket. Replay prevention belongs to the redemption store, and disconnected stores do not provide global single-use enforcement.
+- **Event isolation:** the EventTicket `eventId` is part of the canonical signed payload. The host `TicketEligibilityEvaluator` must compare it with an independently selected target event. The generic SDK deliberately does not invent the current event for a scanner.
+- **Cross-owner payload substitution:** two tickets are issued under distinct authority identities and distinct signing keys. Replacing one ticket's signed event claims with claims from the other ticket, while retaining the target proof bundle, must fail cryptographic verification.
+- **Expiry tampering:** increasing the signed `expiresAt` without replacing all valid signatures and attestations must fail verification. The authentic ticket becomes expired at the exact signed boundary.
 
-## 3. Security semantics and integration responsibilities
+These tests verify the core SDK boundary and host-adapter contract. They are not a claim of anti-screenshot protection, device binding, real-world identity proof, or global offline coordination.
 
-An event ID inside the signed ticket identifies the event authorized by the ticket issuer. It does not identify the event currently being scanned. The scanner must supply an expected event ID from its independently provisioned event configuration, and its `TicketEligibilityEvaluator` must compare that value with the signed ticket claim. If that context cannot be established, the scanner must fail closed.
+## 3. Remaining Phase 7 work
 
-Holder binding prevents presentation by a different key only when the host authenticates the presenter fingerprint. A deployment may bind to a device key, but this is not resistant to private-key theft or cloning. Bearer tickets are inherently copyable. Cryptographic verification alone cannot detect the same copied bytes on isolated devices; single-use enforcement requires a shared/appropriately coordinated redemption store or subsequent receipt synchronization.
+- Implement operational `mjktix` commands by calling the same public factory, issuer, verifier, redeemer, and trust services used by the TypeScript API.
+- Define safe local key-handle / provider selection. The CLI must never accept private-key bytes, seeds, mnemonics, or recovery phrases as arguments.
+- Add structured JSON output, stable exit codes, trust-bundle import/inspection, ledger diagnostics, and explicit unverified-inspection labeling.
+- Implement opt-in metadata refresh through a host-provided or Node-specific provider with exact HTTPS-origin checks, redirect restrictions, destination-address validation, bounded timeout, content type, and response size. Refresh must remain separate from parse, verify, and redeem.
+- Preserve cached local display metadata when refresh fails; refreshed display data must not override signed claims or eligibility.
+- Add fuzzing and malformed-CBOR adversarial suites, plus remaining signer-substitution, algorithm-downgrade, replay, and stale-revocation scenarios.
+- Complete profile-specific event, queue, boarding, reservation, and claim coverage.
+- Review dependencies, package contents, executable aliases, the declared Node.js runtime, and public exports.
+- Review threat-model assumptions and publish operational security guidance.
 
-The signed canonical payload, purpose-bound signer transcripts, Majik Signature V2 envelope seal, and authority finalization attestation detect claim/proof substitution. Extending `expiresAt` requires a new ticket issuance with valid authority and issuer proofs; V1 event-context updates cannot extend it.
+## 4. Security invariants
 
-## 4. Remaining Phase 7 batches
+- The signed EventTicket `eventId` cannot be changed without invalidating the ticket proof bundle.
+- Event-specific admission requires a trusted host comparison between that signed ID and the event currently being served.
+- Bound-holder presentation requires an authenticated presenter identity. The key may be available on more than one device; the protocol does not identify a physical device.
+- Bearer tickets are copyable. Durable redemption only limits replay within the store's coordination scope.
+- `expiresAt` is immutable signed business validity. A schedule/context update cannot extend it; issue a replacement ticket when the entitlement must be extended.
 
-- Implement operational CLI handlers through the existing shared factory, issuer, verifier, redeemer, trust service, and ledger services.
-- Add safe Majik Key handle / provider selection; never accept private-key bytes, mnemonics, seeds, or passphrases in command-line arguments.
-- Add structured JSON output, stable exit behavior, local trust/ledger diagnostics, and import/export workflows.
-- Implement opt-in metadata refresh with exact-origin authorization plus redirect, DNS/IP destination, timeout, content-type, and response-size restrictions. Keep refresh outside parse, verify, and redeem.
-- Add fuzzing and malformed-CBOR/resource-bound suites, remaining signer-substitution/downgrade/manipulated-clock/replay/stale-revocation cases, and broad profile lifecycle tests.
-- Review packaging, supported runtime compatibility, dependency risk, and security automation permissions.
-- Update threat-model and host-integration guidance as the remaining CLI and provider work is completed.
+## 5. Exit criteria
 
-## 5. Validation
-
-Run the declared maintainer checks from the repository root:
+Phase 7 is not complete until the remaining CLI, safe provider selection, metadata-refresh, fuzzing, profile, compatibility, and operational-documentation work above is implemented and reviewed. Run the maintainer gates before merge:
 
 ```powershell
 npm run typecheck
-npm test -- --run test/e2e/ticket-isolation.test.ts
 npm test
 npm run build
 ```
 
-Phase 7 exits only after the CLI and integrations share the same tested service behavior and the remaining adversarial/security release gates are reviewed. No network adapter, scanner hardware, or global offline redemption guarantee is implied by the core SDK.
+No CI/workflow changes are included in this batch.

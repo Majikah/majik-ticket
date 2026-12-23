@@ -12,7 +12,10 @@ This matrix records the lifecycle coverage in test/e2e/ticket-lifecycle.test.ts,
 | Finalization | Exact algorithm set; Majik Signature V2 policy integrity; envelope seal; shared authority finalization-attestation transcript | Incomplete signature set and invalid finalization state |
 | Serialization | Canonical V1 CBOR and JSON-text round trips while preserving claims and unverified parse state | Malformed, duplicate-key, trailing, non-deterministic, and unsupported-version inputs in focused suites |
 | Cryptographic verification | Rebuild canonical payload digest; verify authority, issuer, staff, and holder records; verify envelope seal and authority attestation; exact role / algorithm policy | Signed claim mutation with original proofs, invalid / missing proof structure, untrusted resolver states |
-| Time eligibility | Injected-clock not-before and exact expiry boundaries; bounded clock-skew policy | Ticket issued in future, before not-before, at / after expiry, and future-dated proof beyond tolerance |
+| Time eligibility | Injected-clock not-before and exact expiry boundaries; bounded clock-skew policy | Ticket issued in future, before not-before, at / after expiry, future-dated proof beyond tolerance, and attempted signed-expiry extension |
+| Event isolation | Signed `eventId` is compared with the independently supplied target event by the host eligibility evaluator | A ticket for event A is rejected at event B, including when both events share an authority |
+| Cross-owner payload substitution | Two tickets are issued under distinct authority identities and distinct authority / issuer keys | Valid event claims from one organizer are injected into another organizer's ticket while retaining the target ticket's proofs; signature verification rejects the result |
+| Holder theft and bearer-copy boundary | Bound-holder acceptance plus independently authenticated presenter fingerprint | Wrong presenter is rejected; bearer copies remain copyable and are explicitly not claimed to be device-bound |
 | Offline status | Current active status accepted | Revoked, stale, missing, invalid, or unavailable status fails closed |
 | Authority context / profile | Current authority-context snapshot and authorized caller profile context | Missing / incomplete / stale / invalid / forked context; denied gate / profile eligibility |
 | Event-owner isolation | Two independent organizers issue tickets that verify within their own trust domains | A scanner without foreign authority trust rejects the other organizer's ticket as untrusted |
@@ -38,12 +41,11 @@ This matrix records the lifecycle coverage in test/e2e/ticket-lifecycle.test.ts,
 
 ## Explicit implementation boundaries — not claimed as completed by these tests
 
-1. **Authority root provisioning and key lifecycle.** Phase 6 implements root-pinned manifests, key transitions, issuer delegations, status/context records, and trust resolution. A production host must still provision the root and rollback checkpoint out of band, protect keys, and authenticate its deployed trust bundle.
-2. **Status authentication and distribution.** The verifier enforces status freshness and result mapping. Production hosts must authenticate status / revocation records and provision updates; the SDK does not define a signed status-feed format or network synchronization protocol.
-3. **Cross-host redemption.** Phase 5 includes a Node.js same-host local filesystem adapter with atomic usage accounting and signed receipts. Phase 6 adds reconciliation and a transport-neutral synchronization port, but does not provide multi-host locking, a global quota allocator, or global single-use across disconnected offline ledgers.
-4. **Authority-context and application adapters.** The SDK verifies signed/revisioned authority context, but a production host must supply the scanner's expected event ID and implement event / gate / venue / route semantics through the eligibility adapter. Never infer the scanner's expected event from the presented ticket.
-5. **CLI and app-specific adapters.** Operational CLI handlers, external storage, scanner hardware, and concrete synchronization transports remain separate integration work.
-6. **Bearer-ticket copying.** The test intentionally demonstrates that a bearer ticket can verify on independent offline scanners. Deployments requiring presenter/device binding must use a bound-holder identity and authenticate the presenter key; deployments requiring one-time redemption across scanners need a shared/appropriately coordinated store or synchronization policy. A copied holder private key or compromised scanner remains outside the protocol's prevention guarantee.
+1. **Authority root and key lifecycle (Phase 6).** The core authority-record and trust lifecycle implementation was delivered in merged PR #26. Deployments must still provision root anchors and checkpoints independently, protect key backup, and use authenticated adapters; the E2E fixture remains deterministic and is not a production key-management service.
+2. **Status authentication and distribution.** Phase 6 defines signed status records and local trust-bundle validation. Production hosts still provision updates and choose a trusted distribution mechanism; this package does not add a built-in network service.
+3. **Cross-host redemption.** Phase 5 provides same-host atomic storage; Phase 6 provides receipt reconciliation and a transport-neutral synchronization service. Neither creates a global single-use guarantee across disconnected scanners or supplies a concrete authenticated LAN/cloud transport.
+4. **Authority-context and application adapters.** Phase 6 validates signed authority-context revision chains. Production hosts must implement profile semantics; in particular, event-entry verifiers must compare signed `eventId` with the independently selected event in `TicketEligibilityEvaluator`.
+5. **CLI and app-specific adapters (Phase 7).** Operational CLI handlers, external storage, scanner hardware, synchronization services, and application workflows remain their own integration suites.
 
 ## Running the suite
 
@@ -53,4 +55,4 @@ This matrix records the lifecycle coverage in test/e2e/ticket-lifecycle.test.ts,
     npm test
     npm run build
 
-The E2E tests use generated in-memory MajikKey fixtures and never serialize mnemonic or private-key material into ticket documents. Maintainers should run the commands above in the declared Node.js runtime before merge.
+The E2E tests use generated in-memory MajikKey fixtures and never serialize mnemonic or private-key material into ticket documents. Event-specific matching is intentionally supplied by a host `TicketEligibilityEvaluator`; MajikTicket signs the event ID but does not infer which event a scanner is currently serving. Maintainers should run the commands above in the declared Node.js runtime before merge.
