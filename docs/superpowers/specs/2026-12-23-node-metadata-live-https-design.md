@@ -77,6 +77,7 @@ The live integration suite must exercise:
 ## Runtime and execution
 
 - Preserve the declared Node.js floor of `>=22.12.0`.
+- Node documents `https.Agent({ proxyEnv })` support as added in Node.js `22.21.0`; therefore run the general live transport suite on the full supported floor, but run the environment-proxy behavior assertion on Node.js `22.21.0` or newer. Do not raise the package engine floor solely for this test.
 - Add a dedicated `test:integration` command for the local live transport suite; retain `npm test` as the fast/unit suite unless repository CI conventions make a separate job more appropriate.
 - Run the integration suite on the minimum supported Node.js runtime and the current CI runtime.
 - Avoid timing-only assertions where socket/server events can provide deterministic synchronization.
