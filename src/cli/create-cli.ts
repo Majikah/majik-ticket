@@ -163,7 +163,6 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
   const program = new Command()
     .name("mjktix")
     .description("MajikTicket protocol and ticket operations")
-    .showHelpAfterError()
     .exitOverride();
 
   const emit = (status: TicketCliEnvelope["status"], operation: TicketCliOperation, data?: unknown): void => {
@@ -233,7 +232,7 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
   const invokeExtension = async (
     operation: TicketCliOperation,
     args: readonly string[],
-    commandOptions: Record<string, unknown>,
+    commandOptions: Readonly<Record<string, string | boolean | undefined>>,
   ): Promise<void> => {
     // Validate every option whose name denotes a key before it reaches a
     // deployment-specific handler. Extensions receive opaque handles only.
@@ -262,7 +261,8 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     .description("Validate a draft through MajikTicket.createDraft")
     .action(async (input: string) => {
       try {
-        const sdk = new MajikTicket();
+        const runtime = host;
+        const sdk = runtime ? await runtime.createSdk({}) : new MajikTicket();
         const value = asRecord(parseStrictJsonText(await readText(input)));
         const result = sdk.createDraft(value as unknown as TicketDraftInput);
         emit("success", "draft.validate", {
@@ -282,12 +282,30 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     .description("Read draft JSON without issuing or authenticating it")
     .action(async (input: string) => {
       try {
+        const runtime = host;
+        const sdk = runtime ? await runtime.createSdk({}) : new MajikTicket();
         const value = asRecord(parseStrictJsonText(await readText(input)));
+        const draft = sdk.createDraft(value as unknown as TicketDraftInput);
         emit("success", "draft.inspect", {
           state: "unsigned_draft",
           trustState: "not_applicable",
-          draft: value,
-          notice: "Draft inspection does not issue a ticket or establish authority trust.",
+          draft: {
+            ticketId: draft.ticketId,
+            authorityId: draft.authorityId,
+            issuerId: draft.issuerId,
+            profile: draft.profile,
+            profileData: draft.profileData,
+            validity: draft.validity,
+            usage: draft.usage,
+            signingPolicy: draft.signingPolicy,
+            holderPolicy: draft.holderPolicy,
+            extensions: draft.extensions,
+            metadata: draft.metadata,
+            transferPolicy: draft.transferPolicy,
+            authorityContext: draft.authorityContext,
+            supersedes: draft.supersedes,
+          },
+          notice: "Draft inspection validates the draft shape but does not issue a ticket or establish authority trust.",
         });
         io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
       } catch (error) {
@@ -454,7 +472,7 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
 
   program.configureOutput({
     writeOut: (line) => io.stdout(line.trimEnd()),
-    writeErr: (line) => io.stderr(line.trimEnd()),
+    writeErr: () => undefined,
   });
 
   return program;
@@ -463,12 +481,15 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
 /** Convert Commander usage errors to the stable JSON/exit-code contract. */
 export function reportTicketCliError(error: unknown, io: TicketCliIO = DEFAULT_IO): void {
   if (error instanceof CommanderError) {
-    const code = error.exitCode === 0 ? TICKET_CLI_EXIT_CODE.SUCCESS : TICKET_CLI_EXIT_CODE.USAGE;
-    const output = envelope("error", "usage", {
+    if (error.exitCode === 0) {
+      // Explicit --help output has already been written by Commander.
+      io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      return;
+    }
+    io.stderr(envelope("error", "usage", {
       error: { code: error.code, message: error.message },
-    });
-    (code === TICKET_CLI_EXIT_CODE.SUCCESS ? io.stdout : io.stderr)(output);
-    io.setExitCode?.(code);
+    }));
+    io.setExitCode?.(TICKET_CLI_EXIT_CODE.USAGE);
     return;
   }
   io.stderr(envelope("error", "usage", errorDetails(error)));

@@ -108,7 +108,7 @@ The host provider resolves an opaque reference into a local protected key handle
 
 ## Machine-readable output
 
-Every command emits one JSON envelope:
+Every command result emits one JSON envelope. Explicit `--help` requests display Commander help text instead:
 
 ```json
 {
