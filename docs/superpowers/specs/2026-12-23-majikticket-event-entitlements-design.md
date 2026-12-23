@@ -14,8 +14,8 @@ MajikTicket remains a portable credential, verification, and redemption SDK. Maj
 
 ## 2. Goals
 
-1. Preserve the current `event-entry@1` claim schema and existing serialized documents.
-2. Introduce `event-entry@1` as an explicit, versioned schema for richer admission and inclusion claims.
+1. Keep the profile descriptor at `event-entry@1`; the SDK has not been released, so this model can be added before a compatibility/version split is needed.
+2. Extend the existing event-entry profile with richer admission and inclusion claims.
 3. Put attendance mode, access dates/sessions, party size, seat assignments, and inclusion grants inside the canonical signed ticket payload.
 4. Make date scopes explicit and stable at issuance; adding event dates later must not silently broaden an existing ticket.
 5. Model complimentary ticket inclusions, giveaways, and paid add-ons using one inclusion structure.
@@ -35,15 +35,15 @@ MajikTicket remains a portable credential, verification, and redemption SDK. Maj
 
 ## 4. Approaches considered
 
-### A. Add optional fields to event-entry@1 or hide entitlements in generic extensions — not selected
+### A. Introduce a second event-entry profile version before the first SDK release — not selected
 
-This looks small, but changes the meaning of an existing profile version or makes core admission rules depend on application-defined extension handlers. That risks inconsistent parsing and eligibility decisions. Generic extensions are not a substitute for first-class signed admission and redemption semantics.
+A separate profile version would be appropriate after a released event-entry@1 schema needs an incompatible change. That compatibility constraint does not exist yet. Introducing another version now would add unnecessary branching to domain types, the registry, authoring APIs, and tests.
 
-### B. Add a versioned event-entry@2 profile and scope-aware redemption — selected
+### B. Extend event-entry@1 in place — selected
 
-Keep `event-entry@1` unchanged. Define a new strict `event-entry@2` schema for signed admission and inclusion claims, then add a generic redemption-scope abstraction. The existing ticket-level usage rule remains the rule for ordinary unscoped tickets; event admission and each inclusion get their own signed, bounded scopes.
+Keep the profile ID and descriptor version at `event-entry@1`. Accept the existing basic event claim shape and a complete entitlement-bearing shape under the same handler. In the entitlement-bearing shape, `attendanceMode`, `access`, and `partySize` are mandatory together; partial entitlement sets fail closed. All attendance and inclusion claims remain first-class signed `profileData`, not application-defined extensions. Scoped redemption remains a separate implementation workstream.
 
-This gives MajikEvent one portable event credential while retaining version dispatch, explicit entitlement boundaries, and a generic store contract.
+This gives MajikEvent one portable event credential without adding an unreleased schema-version branch or weakening the signed entitlement boundaries.
 
 ### C. Issue a separate ticket for each day, guest, and add-on — not selected as the primary model
 
@@ -195,13 +195,13 @@ The existing `TicketUsagePolicy` continues to govern how many times a scope may 
 
 ## 8. Profile and metadata compatibility
 
-- `event-entry@1` validation, typing, canonical CBOR mapping, parsing, and redemption behavior remain unchanged.
-- The default registry registers both `event-entry@1` and `event-entry@2`.
+- The profile descriptor remains version `1`; the default registry registers one event-entry handler.
+- The default registry registers one `event-entry@1` handler.
 - Unknown critical profile versions continue to fail closed.
 - The existing generic custom profile registry remains available.
-- The implementation offers a strongly typed V2 authoring/projection path without silently widening or breaking existing V1 TypeScript call sites. Version-aware helpers or dedicated V2 projections are acceptable; the plan must settle the exact API.
-- The V2 `eventId` keeps the existing UUID authoring and 16-byte deterministic-CBOR representation.
-- Other V2 fields use the existing bounded, deterministic generic CBOR value rules unless an explicitly documented type-specific mapping is required.
+- `EventTicketEntitlementProfileData` provides a strongly typed authoring shape for complete entitlements without adding a profile-version type parameter to common draft/document APIs.
+- The event-entry `eventId` keeps the existing UUID authoring and 16-byte deterministic-CBOR representation.
+- Other entitlement fields use the existing bounded, deterministic generic CBOR value rules unless an explicitly documented type-specific mapping is required.
 - Existing `claim@1` and other built-in profiles are unchanged.
 - No new top-level payload key is required for these profile claims. If implementation discovers that a common payload field or its security meaning must change, stop and produce a separate protocol-version design rather than quietly expanding MJKTIX V1.
 
@@ -232,7 +232,7 @@ When an organizer awards a prize, the prize can be represented as a giveaway inc
 
 ## 12. Validation and acceptance
 
-Tests must cover V1 event-entry compatibility; V2 strict validation, version dispatch, typed projections, canonical CBOR and JSON round trips; attendance modes and venue metadata; date/time-zone validation and explicit allowlists; session allowlists and authenticated context mismatches; party-size limits and atomic admission; seat assignment uniqueness; all inclusion sources and required purchase references; quantity boundaries; once/per-date/per-session collection; inclusion-scope subset checks; independent attendance and inclusion consumption; idempotency, scope substitution, concurrency, signed receipt verification, and receipt reconciliation; legacy ledger/receipt compatibility; offline operation and the stated same-store boundary; and absence of dependencies on MajikEvent, payment SDKs, or online access systems.
+Tests must cover legacy event-entry claim acceptance; event-entry@1 entitlement validation and complete-shape enforcement, canonical CBOR and JSON round trips; attendance modes and venue metadata; date/time-zone validation and explicit allowlists; session allowlists and authenticated context mismatches; party-size limits and atomic admission; seat assignment uniqueness; all inclusion sources and required purchase references; quantity boundaries; once/per-date/per-session collection; inclusion-scope subset checks; independent attendance and inclusion consumption; idempotency, scope substitution, concurrency, signed receipt verification, and receipt reconciliation; legacy ledger/receipt compatibility; offline operation and the stated same-store boundary; and absence of dependencies on MajikEvent, payment SDKs, or online access systems.
 
 Every implementation PR must run the repository's applicable maintainer validation commands:
 
