@@ -19,7 +19,7 @@ export interface TicketSignerProofReference {
   /** MajikKey X25519 identity fingerprint matching the V2 record signerId. */
   readonly keyFingerprint: MajikKeyFingerprint;
   readonly role: TicketSignerRole;
-  readonly purpose: TicketSignaturePurpose;
+  readonly purpose: Exclude<TicketSignaturePurpose, "finalization-attestation">;
   readonly algorithms: readonly KeyId[];
 }
 
