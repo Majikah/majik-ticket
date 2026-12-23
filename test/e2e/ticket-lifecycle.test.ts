@@ -9,7 +9,7 @@ import type { ExpectedSignerV2 } from "@majikah/majik-signature";
 import type { TicketHolderPolicy } from "../../src/core/domain/policy.js";
 import type { TicketSignerIdentity } from "../../src/core/domain/types.js";
 import type { TicketUsagePolicy } from "../../src/core/domain/validity.js";
-import type { EventTicketProfileDataV2 } from "../../src/core/domain/profiles.js";
+import type { EventTicketEntitlementProfileData } from "../../src/core/domain/profiles.js";
 import type { AuthorityContextReference, TicketSupersessionReference } from "../../src/core/domain/types.js";
 import {
   EventTicket,
@@ -145,8 +145,7 @@ interface LifecycleHarnessOptions {
   readonly supersedes?: TicketSupersessionReference;
   /** Event identity embedded in the signed event-entry profile claims. */
   readonly eventId?: ReturnType<typeof parseEventId>;
-  readonly profileVersion?: 1 | 2;
-  readonly eventProfileData?: EventTicketProfileDataV2;
+  readonly eventProfileData?: EventTicketEntitlementProfileData;
 }
 
 async function createHarness(options: LifecycleHarnessOptions = {}) {
@@ -254,7 +253,7 @@ async function createHarness(options: LifecycleHarnessOptions = {}) {
   const draft = sdk.createDraft({
     authorityId: AUTHORITY_ID,
     issuerId: ISSUER_ID,
-    profile: { id: "event-entry", version: options.profileVersion ?? 1 },
+    profile: { id: "event-entry", version: 1 },
     profileData: options.eventProfileData ?? {
       eventId: options.eventId ?? EVENT_A_ID,
       scheduleRevisionAtIssue: 1,
@@ -478,8 +477,8 @@ async function issueIndependentOwnerTicket(eventId: ReturnType<typeof parseEvent
 }
 
 describe("MajikTicket lifecycle E2E", () => {
-  it("issues, serializes, parses, and verifies an event-entry@2 entitlement", async () => {
-    const eventProfileData: EventTicketProfileDataV2 = {
+  it("issues, serializes, parses, and verifies an event-entry@1 entitlement", async () => {
+    const eventProfileData: EventTicketEntitlementProfileData = {
       eventId: EVENT_A_ID,
       scheduleRevisionAtIssue: 2,
       attendanceMode: "hybrid",
@@ -517,7 +516,6 @@ describe("MajikTicket lifecycle E2E", () => {
       ],
     };
     const harness = await createHarness({
-      profileVersion: 2,
       eventProfileData,
       expiresAt: "2027-04-02T23:59:59.999Z",
     });
@@ -527,7 +525,7 @@ describe("MajikTicket lifecycle E2E", () => {
     const bytes = await harness.sdk.serialize(finalized);
     const parsed = await harness.sdk.parse(bytes);
 
-    expect(parsed.profile).toEqual({ id: "event-entry", version: 2, critical: true });
+    expect(parsed.profile).toEqual({ id: "event-entry", version: 1, critical: true });
     expect(parsed.profileData).toEqual(eventProfileData);
     await expect(createOfflineVerifier(harness).verify(parsed)).resolves.toMatchObject({
       status: "valid",
@@ -536,7 +534,7 @@ describe("MajikTicket lifecycle E2E", () => {
 
     const json = harness.sdk.serializeJSON(finalized);
     const parsedJson = harness.sdk.parseJSON(json);
-    expect(parsedJson.profile).toEqual({ id: "event-entry", version: 2, critical: true });
+    expect(parsedJson.profile).toEqual({ id: "event-entry", version: 1, critical: true });
     expect(parsedJson.profileData).toEqual(eventProfileData);
     await expect(createOfflineVerifier(harness).verify(parsedJson)).resolves.toMatchObject({
       status: "valid",
