@@ -238,7 +238,11 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Implement and test consumer-side V1 proof verification, not-before / expiry eligibility, cached revocation status, and authority-context / caller eligibility outcomes (merged PR #22).
 - [x] Implement and merge durable atomic redemption, concurrent presentation, exact replay, process reopen, receipt import, corruption, stale-lock recovery, and checkpointed restore regression coverage (Phase 5, merged PR #25).
 - [x] Implement the out-of-band root trust anchor, signed manifest/roster chain, key-transition proof of possession, issuer delegation, cumulative revocation, and signed context records (Phase 6, merged PR #26).
-- [ ] Complete lifecycle-level event-context amendment and ticket replacement/supersession coverage; signed authority-context services are implemented, but the end-to-end replacement workflow remains open.
+- [x] Authenticate multiple signed authority-context revisions and predecessor-digest linkage; reject invalid signatures, revision gaps, revision rollback, and competing successors/forks (`test/services/authority-trust-service.test.ts`, PR #34).).
+- [x] Fail closed as incomplete when a trust bundle rolls back below the authority-context revision and digest pinned by a ticket (`test/services/authority-trust-service.test.ts`, PR #34).).
+- [x] Apply a newer authenticated event schedule without mutating the original signed ticket claims, `eventId`, or canonical payload digest (`test/e2e/ticket-lifecycle.test.ts`, PR #34).).
+- [x] Confirm a rescheduled start time beyond the ticket's original `expiresAt` does not extend validity; the ticket is expired at the original exact boundary (PR #34).
+- [x] Issue a replacement with a new `ticketId`, bind its exact predecessor ID and canonical payload digest, reject predecessor ID/digest substitution, and verify the original ticket remains immutable and valid (PR #34).
 - [x] Explicit metadata refresh is implemented and covered by service and Node-provider tests (PR #31; `test/services/metadata-refresh.test.ts` and `test/node/metadata-refresh-provider.test.ts`). Live network/DNS/TLS integration remains a separate open gate.
 ## Adversarial and security-focused tests — release gate
 
@@ -318,7 +322,7 @@ This map indexes the current automated suites by lifecycle and security responsi
 | Expiry | Validity at the signed boundary under an injected clock | Exact `expiresAt` is expired; extending signed expiry without replacing valid proofs is invalid |
 | Redemption | Exact-ticket verification gating, atomic usage accounting, signed receipt creation, and retry behavior | Expired/mismatched verification, duplicate/exhausted usage, ID conflicts, and store failures |
 | Durable ledger | Same-host concurrency, process reopen, persistence, receipt import, corruption checks, snapshot export/restore, and checkpoint validation | Corrupt state, stale/foreign locks, invalid receipt evidence, conflicting imports, and rollback/fork evidence |
-| Authority trust lifecycle | Root-pinned trust bundles, signed manifests/rosters, key transitions, delegation, status/context chains, receipt reconciliation | Missing root/checkpoint, rollback, invalid signatures, unauthorized delegation, stale/forked revision chains, and conflicting receipt history |
+| Authority trust lifecycle | Root-pinned trust bundles, signed manifests/rosters, key transitions, delegation, multi-revision status/context chains, and receipt reconciliation | Missing root/checkpoint, invalid signatures, context revision gaps/rollback/forks, unauthorized delegation, stale context, and conflicting receipt history |
 
 ### Test suite ownership
 
@@ -327,6 +331,8 @@ This map indexes the current automated suites by lifecycle and security responsi
 - `test/cli/create-cli.test.ts` covers CLI service delegation, unverified inspection, verify/redeem separation, safe key-reference validation, redemption gating, unavailable multi-step operations, and machine-readable outcomes.
 - `test/services/metadata-refresh.test.ts` covers explicit refresh success, authority-scoped origin checks, redirect revalidation, loops/limits, timeout/cancellation, strict JSON, response-size/content-type checks, reserved claim-key rejection, schema rejection, and original-snapshot fallback.
 - `test/node/metadata-refresh-provider.test.ts` covers public-IP classification, mixed DNS answer rejection, the pinned lookup callback, bodyless fixed GET options, rejection of POST/PUT/PATCH/DELETE/HEAD/OPTIONS/CONNECT before DNS, peer-address mismatch, manual redirects, compression rejection, and response-size bounds. These tests mock the network stack; live DNS/TLS/socket integration remains a separate gate.
+- `test/services/authority-trust-service.test.ts` covers authority-context signatures, predecessor-digest linkage, effective successor resolution, revision gaps, rollback below a ticket-pinned revision, revision regression, and competing forks.
+- `test/e2e/ticket-lifecycle.test.ts` covers rescheduling without signed-claim or `eventId` mutation, the original `expiresAt` boundary, and immutable replacement tickets with exact predecessor ID/digest binding.
 - Focused unit/service suites cover authority records, codecs, provider/resolver behavior, local redemption storage, receipt reconciliation, validation, and parser limits.
 
 The Phase 7 security PRs (#27 and #28) intentionally added overlapping adversarial coverage through the lifecycle and dedicated isolation suites. Keep the scenarios complementary: add new cases to the most appropriate existing suite rather than creating another parallel suite for the same behavior.
