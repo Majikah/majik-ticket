@@ -359,6 +359,7 @@ async function issueIndependentOwnerTicket(eventId: ReturnType<typeof parseEvent
   const issuerKeyId = parseAuthorityKeyId("e2e-independent-owner-issuer-key");
   let currentTime = INITIAL_NOW;
   const clock: ClockProvider = { now: () => new Date(currentTime) };
+  const setNow = (value: string) => { currentTime = value; };
 
   const provider = new MajikKeySigningProvider({
     signers: [
@@ -459,7 +460,9 @@ async function issueIndependentOwnerTicket(eventId: ReturnType<typeof parseEvent
     draft,
     ticket,
     clock,
+    setNow,
     provider,
+    coordinator,
     roster,
     trustResolver,
     close: () => {
