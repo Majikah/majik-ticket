@@ -1,6 +1,6 @@
 # MajikTicket Event Entitlements and Inclusion Model
 
-**Status:** Proposed for review  
+**Status:** Approved design  
 **Date:** 2026-12-23  
 **Target:** `Majikah/majik-ticket`
 
@@ -152,7 +152,7 @@ Inclusion redemption modes are:
 - `per-date`: the stated quantity is available once for each listed date;
 - `per-session`: the stated quantity is available once for each listed session.
 
-For `per-date` and `per-session`, the specified dates or sessions must be a subset of the ticket's signed event access. For a per-date inclusion, the event access time zone governs its date boundaries. Quantity is the amount available per inclusion scope. A redemption consumes the full quantity atomically; partial collection is not part of this release.
+For `per-date`, the ticket's signed access mode must be `dates` and every listed date must be in that access allowlist. For `per-session`, the signed access mode must be `sessions` and every listed session must be in that allowlist. This explicit mode match avoids inferring a session's date from incomplete profile data. For a per-date inclusion, the event access time zone governs its date boundaries. Quantity is the amount available per inclusion scope. A redemption consumes the full quantity atomically; partial collection is not part of this release.
 
 The same model supports a free welcome kit, sponsor giveaway, meal package, merchandise bundle, or a separately paid workshop kit. MajikEvent decides prices, discounts, allocation, stock, payment state, and fulfillment. A `purchaseRef` is a linkage identifier, not payment proof. MajikEvent must verify settlement through its own trusted payment/order workflow before asking MajikTicket to issue a paid-add-on entitlement.
 

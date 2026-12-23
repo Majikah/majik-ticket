@@ -3,8 +3,8 @@ import { TicketProfileRegistry, createDefaultTicketProfileRegistry } from "../..
 import { UnsupportedProfileError } from "../../src/core/errors/errors.js";
 
 describe("TicketProfileRegistry", () => {
-  it("registers the six built-in ticket profiles", () => {
-    expect(createDefaultTicketProfileRegistry().list()).toHaveLength(6);
+  it("registers all built-in profile versions", () => {
+    expect(createDefaultTicketProfileRegistry().list()).toHaveLength(7);
   });
 
   it("rejects duplicate profile/version registrations", () => {

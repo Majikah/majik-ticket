@@ -17,7 +17,7 @@ export class MajikTicketDraft<
 
   private constructor(snapshot: TicketDraftSnapshot<P, TMetadata, V>, profiles: TicketProfileRegistry) {
     validateTicketDraftSnapshot(snapshot, profiles);
-    this.#snapshot = deepFreeze(snapshot) as TicketDraftSnapshot<P, TMetadata>;
+    this.#snapshot = deepFreeze(snapshot) as TicketDraftSnapshot<P, TMetadata, V>;
     Object.freeze(this);
   }
 

@@ -39,7 +39,7 @@ export class MajikTicketDocument<
     const snapshot = data.metadata === undefined
       ? data
       : { ...data, metadata: cloneTicketMetadata(data.metadata) };
-    this.#data = deepFreeze(snapshot) as TicketDocumentData<P, TMetadata>;
+    this.#data = deepFreeze(snapshot) as TicketDocumentData<P, TMetadata, V>;
     this.#profiles = profiles;
     this.#requireProofs = requireProofs;
     Object.freeze(this);
