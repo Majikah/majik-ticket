@@ -213,7 +213,8 @@ function requireSessionFileOperations(files: TicketCliFileSystem): {
   }
   return {
     writeFileAtomic: (path, data) => files.writeFileAtomic!(path, data),
-    withExclusiveLock: (path, operation) => files.withExclusiveLock!(path, operation),
+    withExclusiveLock: <T>(path: string, operation: () => Promise<T>): Promise<T> =>
+      files.withExclusiveLock!(path, operation),
     removeFile: (path) => files.removeFile!(path),
   };
 }
