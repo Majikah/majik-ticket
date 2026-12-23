@@ -131,6 +131,27 @@ function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
   }
 }
 
+function waitForAbortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason ?? new Error("Metadata refresh was aborted."));
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      signal.removeEventListener("abort", onAbort);
+      reject(signal.reason ?? new Error("Metadata refresh was aborted."));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 function isJsonContentType(value: string | undefined): boolean {
   if (typeof value !== "string") return false;
   const mediaType = value.split(";", 1)[0]!.trim().toLowerCase();
@@ -235,18 +256,24 @@ export class MajikTicketMetadataRefreshService {
 
         let trusted: boolean;
         try {
-          trusted = await this.#trustResolver.isMetadataOriginTrusted(currentUrl);
+          trusted = await waitForAbortable(
+            this.#trustResolver.isMetadataOriginTrusted(currentUrl),
+            controller.signal,
+          );
         } catch {
           fail("trust-unavailable");
         }
         if (!trusted) fail("untrusted-origin");
 
-        const response = await this.#provider.fetchOne(currentUrl, {
-          redirect: "manual",
-          timeoutMs: this.#timeoutMs,
-          maxResponseBytes: this.#maxResponseBytes,
-          signal: controller.signal,
-        });
+        const response = await waitForAbortable(
+          this.#provider.fetchOne(currentUrl, {
+            redirect: "manual",
+            timeoutMs: this.#timeoutMs,
+            maxResponseBytes: this.#maxResponseBytes,
+            signal: controller.signal,
+          }),
+          controller.signal,
+        );
 
         if (REDIRECT_STATUSES.has(response.status)) {
           if (redirectsFollowed >= this.#maxRedirects) fail("redirect-limit");
