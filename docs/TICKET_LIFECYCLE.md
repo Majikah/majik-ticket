@@ -1,6 +1,6 @@
 # MajikTicket Issuance, Presentation, and Redemption Lifecycle
 
-**Status:** V1 issuance (PRs #18–#20), consumer verification (PR #22), durable local redemption (PR #25), and the Phase 6 authority-trust lifecycle (PR #26) are implemented. Phase 7 regression coverage (PRs #27–#28), the initial SDK-backed CLI workflows (PR #30), and the explicit metadata-refresh service with its Node HTTPS provider (PR #31) are also merged. Production host-provider configuration, persistent multi-step issuance, ledger/trust CLI operations, live network/DNS integration, and remaining release coverage remain open.
+**Status:** V1 issuance (PRs #18–#20), consumer verification (PR #22), durable local redemption (PR #25), and the Phase 6 authority-trust lifecycle (PR #26) are implemented. Phase 7 regression coverage (PRs #27–#28), the initial SDK-backed CLI workflows (PR #30), and the explicit metadata-refresh service with its Node HTTPS provider (PR #31) are also merged. The consolidated Phase 7 implementation on this branch adds resumable signing sessions, operational `issue`/`cosign`/`finalize`, ledger diagnostics/export, structural unverified trust inspection, and expanded profile/parser tests. Production host-provider configuration, trusted authority-bundle import/checkpoint policy, live network/DNS integration, session anti-clone enforcement, and remaining release coverage remain open.
 
 ## 1. Lifecycle at a glance
 
