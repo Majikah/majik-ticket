@@ -94,7 +94,7 @@ Consumes a verified ticket through an injected `RedemptionStore` and required lo
 
 ### Ticket-profile registry
 
-Maps profile identifiers and versions to schemas, validators, and typed projections. Unknown critical profiles fail closed. A profile must not alter common signature, authority-trust, expiry, or usage invariants. The built-in event-entry profile has an unchanged V1 schema and a strict V2 schema for signed attendance mode, explicit date/session access, party size, seat assignments, and item inclusions. Profile version is carried through typed draft and document APIs; the exact profile version selects its validator.
+Maps profile identifiers and versions to schemas, validators, and typed projections. Unknown critical profiles fail closed. A profile must not alter common signature, authority-trust, expiry, or usage invariants. The built-in event-entry profile uses descriptor version 1 for both basic claims and complete signed entitlements, including attendance mode, explicit date/session access, party size, seat assignments, and item inclusions. A single profile handler validates the shape; common draft and document APIs do not carry a profile-version type parameter.
 
 ### Protocol dispatcher
 
