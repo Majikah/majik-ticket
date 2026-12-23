@@ -117,7 +117,7 @@ const context: SignedAuthorityContextUpdate = Object.freeze({
     schema: "MJKTIX-AUTHORITY-CONTEXT",
     version: 1,
     authorityId,
-    profile: { id: "event", version: 1 },
+    profile: { id: "event-entry", version: 1 },
     revision: 1,
     issuedAt: "2026-12-02T00:00:00.000Z",
     effectiveAt: "2026-12-02T00:00:00.000Z",
