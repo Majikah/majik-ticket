@@ -5,6 +5,16 @@ import { MajikTicketVerifier } from "../../src/core/services/verifier.js";
 import type { MajikTicketDocument } from "../../src/core/domain/ticket-document.js";
 import type { TicketProtocolHandler } from "../../src/core/protocol/types.js";
 import { encodeDeterministicCbor } from "../../src/core/cbor/deterministic-cbor.js";
+import { MajikHash, HASH_ALGORITHM_ID } from "@majikah/majik-signature";
+import {
+  parseAuthorityId,
+  parseAuthorityKeyId,
+  parseEventId,
+  parseIssuerId,
+  parseSignerId,
+} from "../../src/core/identity/ids.js";
+import type { MajikTicketDraft } from "../../src/core/domain/draft.js";
+import type { PendingTicket } from "../../src/core/domain/proofs.js";
 
 describe("MajikTicket root orchestrator", () => {
   it("exposes the lifecycle façades and default V1 protocol/container", () => {
@@ -81,17 +91,6 @@ describe("MajikTicket root orchestrator", () => {
   });
 });
 
-
-import { MajikHash, HASH_ALGORITHM_ID } from "@majikah/majik-signature";
-import {
-  parseAuthorityId,
-  parseAuthorityKeyId,
-  parseEventId,
-  parseIssuerId,
-  parseSignerId,
-} from "../../src/core/identity/ids.js";
-import type { MajikTicketDraft } from "../../src/core/domain/draft.js";
-import type { PendingTicket } from "../../src/core/domain/proofs.js";
 
 const SHORTCUT_PENDING: PendingTicket = {
   status: "pending",

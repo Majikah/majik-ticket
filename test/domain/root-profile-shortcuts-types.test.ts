@@ -1,6 +1,5 @@
 import { describe, expectTypeOf, it } from "vitest";
-import type { TicketMetadata } from "../../src/core/domain/types.js";
-import type { EventAttendanceDraftInput, TicketProfileDraftInput } from "../../src/core/domain/types.js";
+import type { TicketMetadata, EventAttendanceDraftInput, TicketProfileDraftInput } from "../../src/core/domain/types.js";
 import type { MajikTicketDraft } from "../../src/core/domain/draft.js";
 import type { MajikTicket } from "../../src/core/majik-ticket.js";
 

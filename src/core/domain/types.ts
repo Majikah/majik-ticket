@@ -9,6 +9,7 @@ import type {
 } from "../identity/ids.js";
 import type { AuthorityKeyFingerprint, TicketDigest } from "../identity/digests.js";
 import type {
+  EventTicketEntitlementProfileData,
   TicketProfileDataFor,
   TicketProfileDescriptor,
   TicketProfileId,
@@ -60,6 +61,22 @@ export interface TicketDraftInput<
   readonly authorityContext?: AuthorityContextReference;
   readonly supersedes?: TicketSupersessionReference;
 }
+
+/** Draft input for a known profile; the orchestrator supplies the descriptor. */
+export type TicketProfileDraftInput<
+  P extends TicketProfileId,
+  TMetadata extends TicketMetadata = TicketMetadata,
+> = Omit<TicketDraftInput<P, TMetadata>, "profile">;
+
+/**
+ * Input for an event attendance-format shortcut. The method supplies the
+ * signed attendanceMode while callers provide the remaining event entitlements.
+ */
+export type EventAttendanceDraftInput<
+  TMetadata extends TicketMetadata = TicketMetadata,
+> = Omit<TicketProfileDraftInput<"event-entry", TMetadata>, "profileData"> & {
+  readonly profileData: Omit<EventTicketEntitlementProfileData, "attendanceMode">;
+};
 
 /** Complete, validated draft snapshot generated before signing starts. */
 export interface TicketDraftSnapshot<
