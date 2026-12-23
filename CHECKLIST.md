@@ -195,7 +195,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Usage-policy validation.
 - [x] Authority / issuer / staff signer-policy tests for mandatory signatures, explicit staff, all-of groups, K-of-N alternatives, and authenticated roster failure (PR #20).
 - [ ] Event schedule amendment chain, rollback, and predecessor-signature verification tests remain assigned to the owning authority-context integration; Phase 4 covers resolver freshness / fork result handling.
-- [ ] Ticket amendment/replacement linkage and expiry-boundary tests.
+- [x] Verify signed replacement-ticket linkage to the exact predecessor ticket ID and canonical document digest, reject predecessor substitution, and retain independent expiry-boundary coverage (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Duplicate signer identity and signer-purpose substitution tests (PRs #18, #20).
 - [x] Required and optional bound-holder acceptance workflow tests (PR #20).
 - [x] Algorithm allowlist and downgrade tests, including exact algorithm matching (PRs #18, #20).
