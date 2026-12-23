@@ -18,9 +18,8 @@ import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "
 export class MajikTicketDocument<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
-  V extends number = number,
 > {
-  readonly #data: TicketDocumentData<P, TMetadata, V>;
+  readonly #data: TicketDocumentData<P, TMetadata>;
   readonly #profiles: TicketProfileRegistry;
   readonly #requireProofs: boolean;
 
@@ -51,7 +50,7 @@ export class MajikTicketDocument<
   get authorityId() { return this.#data.authorityId; }
   get issuerId() { return this.#data.issuerId; }
   get profile() { return this.#data.profile; }
-  get profileData(): Readonly<TicketProfileDataFor<P, V>> { return this.#data.profileData; }
+  get profileData(): Readonly<TicketProfileDataFor<P>> { return this.#data.profileData; }
   get validity() { return this.#data.validity; }
   get usage() { return this.#data.usage; }
   get signingPolicy() { return this.#data.signingPolicy; }
@@ -90,7 +89,7 @@ export class MajikTicketDocument<
    * complete proof bundle are retained unchanged; metadata remains unsigned
    * and outside both V1 digest scopes. Pass undefined to remove metadata.
    */
-  withMetadata(metadata: TMetadata | undefined): MajikTicketDocument<P, TMetadata, V> {
+  withMetadata(metadata: TMetadata | undefined): MajikTicketDocument<P, TMetadata> {
     const { metadata: _previousMetadata, ...dataWithoutMetadata } = this.#data;
     const nextData = metadata === undefined
       ? dataWithoutMetadata
@@ -115,7 +114,7 @@ export class FinalizedTicket<
   V extends number = number,
 > extends MajikTicketDocument<P, TMetadata, V> {
   constructor(
-    data: FinalizedTicketData<P, TMetadata, V>,
+    data: FinalizedTicketData<P, TMetadata>,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
   ) {
     super(data, undefined, profiles, true);
@@ -130,8 +129,8 @@ export class FinalizedTicket<
 export class EventTicket<
   TMetadata extends TicketMetadata = TicketMetadata,
   V extends number = number,
-> extends MajikTicketDocument<"event-entry", TMetadata, V> {
-  constructor(data: TicketDocumentData<"event-entry", TMetadata, V>, profiles?: TicketProfileRegistry) {
+> extends MajikTicketDocument<"event-entry", TMetadata> {
+  constructor(data: TicketDocumentData<"event-entry", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.EVENT_ENTRY, profiles);
   }
   get eventId() { return this.profileData.eventId; }
@@ -185,7 +184,7 @@ export function projectTicketProfile<
   const data = document.toData();
   switch (data.profile.id) {
     case TICKET_PROFILE_IDS.EVENT_ENTRY:
-      return new EventTicket<TMetadata, V>(
+      return new EventTicket<TMetadata>(
         data as unknown as TicketDocumentData<"event-entry", TMetadata, V>,
         profiles,
       ) as unknown as MajikTicketDocument<P, TMetadata, V>;
