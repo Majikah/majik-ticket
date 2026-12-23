@@ -245,13 +245,13 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Run a deterministic 256-sample malformed-CBOR mutation corpus; every accepted item re-encodes byte-identically and every rejected sample fails with a typed MajikTicket error (`test/cbor/deterministic-cbor.test.ts`).
 - [ ] Extend mutation/fuzz coverage to strict JSON, hostile profile objects, session checkpoints, and authority-record chains with longer-running seeded campaigns.
 
-- [ ] Replace the authority key in an untrusted ticket.
-- [ ] Omit or corrupt the authority signature.
-- [ ] Attempt issuer-only acceptance without the mandatory authority signature.
+- [x] Reject authority-key ID substitution in the signed policy while retaining the original authority proof (`test/e2e/ticket-lifecycle.test.ts`).
+- [x] Reject both a missing authority proof reference and removal of the authority signature record from the embedded envelope (`test/e2e/ticket-lifecycle.test.ts`).
+- [x] Require a distinct mandatory authority proof; issuer-only proof bundles fail finalized-ticket validation (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Reject an unauthorized signer / roster entry during issuance (`test/e2e/ticket-lifecycle.test.ts` and issuance-coordinator tests).
-- [ ] Reuse one key to satisfy multiple distinct signer identities.
-- [ ] Remove one algorithm from a hybrid signature set.
-- [ ] Change the algorithm set after the first signature.
+- [x] Reject reuse of the authority key ID and fingerprint to satisfy the issuer identity (`test/e2e/ticket-lifecycle.test.ts`).
+- [x] Reject removal of one required algorithm from a signer proof and reject a downgraded ticket algorithm policy (`test/e2e/ticket-lifecycle.test.ts`).
+- [x] Reject a changed required-algorithm set after signatures were collected (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Alter a signed ticket claim while retaining the original proof bundle; verification rejects the changed canonical payload (Phase 4 E2E test).
 - [x] Verify tickets from two independent organizers only within their own independently provisioned authority trust domains; a scanner without foreign-authority trust rejects that ticket as untrusted (Phase 7 Batch 1, PR #28).
 - [x] Compare the signed event-entry `eventId` with the scanner's independently configured event ID; reject cross-event presentation as ineligible and fail closed as indeterminate when scanner event context is missing (Phase 7 Batch 1).
@@ -260,12 +260,12 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Extend signed `expiresAt` without new authority/issuer proofs; reject attempted ticket revival (Phase 7 Batch 1).
 - [x] Present a holder-bound ticket with a different authenticated presenter/device fingerprint; reject as ineligible (Phase 7 Batch 1).
 - [x] Explicitly demonstrate that copied bearer bytes can verify on independent offline scanners; document the limitation and need for coordinated redemption (Phase 7 Batch 1).
-- [ ] Alter the finalization attestation or bind it to a different envelope.
+- [x] Reject a finalization attestation borrowed from a different ticket envelope (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Run same-ledger replay and exact-retry tests against the durable adapter (Phase 5, merged PR #25).
 - [x] Run concurrent redemption tests against a single/limited-use ticket (Phase 5, merged PR #25).
 - [x] Run limited-use exhaustion tests against the durable adapter (Phase 5, merged PR #25).
 - [x] Present before notBefore or at / after expiresAt (Phase 4 E2E boundary tests).
-- [ ] Present with a manipulated local clock.
+- [x] Reject proof timestamps when the local clock is rolled back beyond the configured skew allowance (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Present against missing / stale status evidence or forked authority context fails closed (Phase 4 E2E tests).
 - [x] Reject oversized, deeply nested, malformed, duplicate-key, and non-deterministic CBOR (`test/cbor/deterministic-cbor.test.ts` and `test/protocol/v1/wire.test.ts`).
 - [x] Reject unsupported protocol/container versions without fallback (`test/protocol/v1/wire.test.ts`).
