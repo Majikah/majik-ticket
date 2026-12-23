@@ -2,6 +2,13 @@
 
 **A CBOR-first, offline-first ticket protocol and TypeScript SDK for cryptographically verifiable tickets.**
 
+[![Developed by Zelijah](https://img.shields.io/badge/Developed%20by-Zelijah-red?logo=github&logoColor=white&style=for-the-badge)](https://thezelijah.world) ![GitHub Sponsors](https://img.shields.io/github/sponsors/jedlsf?style=for-the-badge&label=Sponsors&link=https%3A%2F%2Fgithub.com%2Fsponsors%2Fjedlsf)
+
+![npm](https://img.shields.io/npm/v/@majikah/majik-ticket) ![npm downloads](https://img.shields.io/npm/dm/@majikah/majik-ticket) [![Socket Badge](https://badge.socket.dev/npm/package/@majikah/majik-ticket)](https://badge.socket.dev/npm/package/@majikah/majik-ticket) [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0) ![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue)
+
+[![IANA MJKTIX](https://img.shields.io/badge/IANA-vnd.majikah.mjktix-green?style=for-the-badge)](https://www.iana.org/assignments/media-types/application/vnd.majikah.mjktix)
+
+
 MajikTicket provides a portable ticket format and the building blocks to issue, verify, present, and redeem tickets. It is designed for event admission and other applications that need signed, portable entitlements without making the ticket format depend on one ticketing platform.
 
 The SDK supports event-entry, queue, boarding, reservation, claim, and access-pass profiles. Applications can add their own versioned profiles while keeping protocol parsing and validation separate from application-specific decisions.
