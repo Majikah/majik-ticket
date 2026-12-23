@@ -303,7 +303,7 @@ describe("MajikTicket metadata refresh service", () => {
     expect(invalidMetadata.document.metadata).toEqual(cachedMetadata());
   });
 
-  it("keeps claim-like response fields inside display metadata instead of replacing ticket claims", async () => {
+  it("rejects response fields that collide with ticket claims or security state", async () => {
     const h = createHarness({
       fetchOne: async () => jsonResponse({
         name: "Updated Event",
@@ -320,20 +320,9 @@ describe("MajikTicket metadata refresh service", () => {
     const original = h.document;
     const result = await h.service.refresh(original);
 
-    expect(result.status).toBe("updated");
-    if (result.status !== "updated") return;
-    expect(result.document.metadata).toMatchObject({
-      ticketId: "spoofed-ticket-id",
-      authorityId: "attacker-authority",
-      status: "active",
-    });
-    expect(result.document.ticketId).toBe(original.ticketId);
-    expect(result.document.authorityId).toBe(original.authorityId);
-    expect(result.document.validity).toEqual(original.validity);
-    expect(result.document.usage).toEqual(original.usage);
-    expect(result.document.profileData).toEqual(original.profileData);
-    expect(result.document.signingPolicy).toEqual(original.signingPolicy);
-    expect(result.document.proofs).toBe(original.proofs);
+    expect(result).toMatchObject({ status: "unchanged", reason: "invalid-metadata" });
+    expect(result.document).toBe(original);
+    expect(result.document.metadata).toEqual(cachedMetadata());
   });
 
   it("does not allow refreshed metadata to replace the endpoint hint", async () => {
