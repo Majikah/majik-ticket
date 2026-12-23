@@ -33,6 +33,7 @@ export interface MetadataRefreshHttpResponse {
  * The service validates every redirect as a new independently trusted hop.
  */
 export interface MetadataRefreshProvider {
+  /** Fetch exactly one hop; redirect following is forbidden and handled by the service. */
   fetchOne(
     url: URL,
     options: {
@@ -45,6 +46,7 @@ export interface MetadataRefreshProvider {
   ): Promise<MetadataRefreshHttpResponse>;
 }
 
+/** Reasons an optional metadata refresh can leave the original document unchanged. */
 export type MetadataRefreshUnchangedReason =
   | "missing-metadata"
   | "missing-refresh-url"
@@ -64,6 +66,7 @@ export type MetadataRefreshUnchangedReason =
   | "timeout"
   | "aborted";
 
+/** Result of an explicit metadata refresh; unchanged outcomes retain the input document. */
 export type MetadataRefreshOutcome<
   P extends TicketProfileId,
   TMetadata extends TicketMetadata,
@@ -82,6 +85,7 @@ export type MetadataRefreshOutcome<
       readonly reason: MetadataRefreshUnchangedReason;
     };
 
+/** Configuration for the opt-in metadata refresh service and its bounded HTTP provider. */
 export interface MajikTicketMetadataRefreshOptions {
   readonly provider: MetadataRefreshProvider;
   readonly trustResolver: MetadataOriginTrustResolver;
@@ -106,7 +110,9 @@ const FORBIDDEN_METADATA_RESPONSE_KEYS = new Set([
   "expiresAt", "notBefore", "validUntil", "signerId", "holderId",
 ]);
 
+/** Internal typed failure used to convert refresh problems into a safe unchanged outcome. */
 class MetadataRefreshFailure extends Error {
+  /** Create an internal refresh failure with its stable public reason code. */
   constructor(readonly reason: MetadataRefreshUnchangedReason) {
     super(reason);
     this.name = "MetadataRefreshFailure";
@@ -181,6 +187,7 @@ export class MajikTicketMetadataRefreshService {
   readonly #maxResponseBytes: number;
   readonly #maxRedirects: number;
 
+  /** Configure explicit metadata refresh with an authenticated origin resolver and bounded provider. */
   constructor(options: MajikTicketMetadataRefreshOptions) {
     if (!options || typeof options !== "object") {
       throw new TypeError("Metadata refresh options are required.");

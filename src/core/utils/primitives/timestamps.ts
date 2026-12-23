@@ -1,4 +1,6 @@
+/** Precision policy accepted when parsing or formatting canonical UTC timestamps. */
 export type CanonicalUtcTimestampPrecision = "optional-milliseconds" | "exact-milliseconds";
+/** Reason classification returned when canonical UTC timestamp validation fails. */
 export type CanonicalUtcTimestampStatus = "valid" | "format" | "calendar";
 
 /**

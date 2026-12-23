@@ -69,6 +69,7 @@ export async function createAuthorityKeyTransition(input: {
   });
 }
 
+/** Sign a validated cumulative ticket-status update with the authority record signer. */
 export async function signTicketStatusUpdate(
   payload: TicketStatusUpdatePayload,
   signer: AuthorityRecordSigner,
@@ -85,6 +86,7 @@ export async function signTicketStatusUpdate(
   return Object.freeze({ payload, signature });
 }
 
+/** Sign a validated profile-context update with the authority record signer. */
 export async function signAuthorityContextUpdate(
   payload: AuthorityContextUpdatePayload,
   signer: AuthorityRecordSigner,

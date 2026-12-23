@@ -20,6 +20,7 @@ export interface RedemptionConsumeRequest {
   readonly checkedAt: string;
 }
 
+/** Use ordinal and remaining allowance assigned inside the store transaction. */
 export interface RedemptionReceiptAllocation {
   /** One-based ordinal allocated by the store while holding its transaction lock. */
   readonly ordinal: number;

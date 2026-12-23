@@ -44,6 +44,7 @@ export const DEFAULT_TICKET_VALIDATION_LIMITS = Object.freeze({
   maxTextLength: 4096,
 });
 
+/** Validate one namespaced ticket extension and its versioned JSON-compatible value. */
 export function validateTicketExtension(
   extension: TicketExtension,
   index: number,

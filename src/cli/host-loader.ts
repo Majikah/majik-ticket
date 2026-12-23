@@ -2,6 +2,7 @@ import { pathToFileURL } from "node:url";
 import { isAbsolute, resolve } from "node:path";
 import type { TicketCliHost, TicketCliHostModule } from "./types.js";
 
+/** Environment variable containing the operator-owned local CLI provider-module path. */
 export const TICKET_CLI_PROVIDER_ENV = "MAJIK_TICKET_CLI_PROVIDER";
 
 /**

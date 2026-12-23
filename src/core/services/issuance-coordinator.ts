@@ -100,6 +100,7 @@ interface IssuanceState {
 }
 
 /** Dependencies for the complete V1 multi-party ticket issuance workflow. */
+/** Dependencies required to construct the multi-party ticket issuance coordinator. */
 export interface MajikTicketIssuanceCoordinatorOptions {
   readonly signerProvider: SignerProvider;
   readonly authorityProvider: TicketAuthorityProvider;
@@ -443,6 +444,7 @@ export class MajikTicketIssuanceCoordinator implements TicketIssuerPort {
   readonly #snapshotFactory: MajikTicketIssuanceSnapshotFactory;
   readonly #states = new WeakMap<PendingTicket, IssuanceState>();
 
+  /** Configure multi-party issuance with signing, authority, trust, and roster providers. */
   constructor(options: MajikTicketIssuanceCoordinatorOptions) {
     if (!options?.signerProvider || !options.authorityProvider || !options.trustResolver || !options.rosterResolver) {
       throw new ProviderUnavailableError("MajikTicket issuance requires signer, authority, trust, and authenticated-roster providers.");

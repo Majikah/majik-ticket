@@ -699,6 +699,7 @@ function equalBytes(left: Uint8Array, right: Uint8Array): boolean {
   return left.byteLength === right.byteLength && left.every((value, index) => value === right[index]);
 }
 
+/** Decode and canonically validate one signed authority-manifest record. */
 export function parseSignedAuthorityManifest(input: Uint8Array | ArrayBuffer): SignedAuthorityManifest {
   const value = requireMap(decodeDeterministicCbor(input), "manifestRecord");
   exactKeys(value, [0,1], "manifestRecord");
@@ -707,6 +708,7 @@ export function parseSignedAuthorityManifest(input: Uint8Array | ArrayBuffer): S
   return result;
 }
 
+/** Decode and canonically validate one signed ticket-status update. */
 export function parseSignedTicketStatusUpdate(input: Uint8Array | ArrayBuffer): SignedTicketStatusUpdate {
   const value = requireMap(decodeDeterministicCbor(input), "statusRecord");
   exactKeys(value, [0,1], "statusRecord");
@@ -715,6 +717,7 @@ export function parseSignedTicketStatusUpdate(input: Uint8Array | ArrayBuffer): 
   return result;
 }
 
+/** Decode and canonically validate one signed authority-context update. */
 export function parseSignedAuthorityContextUpdate(input: Uint8Array | ArrayBuffer): SignedAuthorityContextUpdate {
   const value = requireMap(decodeDeterministicCbor(input), "contextRecord");
   exactKeys(value, [0,1], "contextRecord");

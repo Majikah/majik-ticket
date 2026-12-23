@@ -20,6 +20,7 @@ import type { TicketValidityRequest, TicketValidity } from "./validity.js";
 import type { TicketProofBundle } from "./proofs.js";
 
 import type { TicketJsonValue, TicketMetadata } from "./metadata.js";
+/** Public metadata value types shared by ticket documents and event profiles. */
 export type {
   EventImage,
   EventMetadata,

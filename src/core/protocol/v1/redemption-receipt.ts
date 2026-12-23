@@ -95,6 +95,7 @@ function validateSignerIdentity(identity: TicketRedemptionReceiptSignerIdentity)
   }
 }
 
+/** Validate the complete standalone redemption-receipt claims before signature use. */
 export function validateTicketRedemptionReceiptPayload(payload: TicketRedemptionReceiptPayload): void {
   if (!payload || payload.schema !== TICKET_REDEMPTION_RECEIPT_SCHEMA || payload.version !== TICKET_REDEMPTION_RECEIPT_VERSION) {
     fail("payload", "Unsupported redemption receipt schema or version.");

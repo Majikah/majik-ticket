@@ -13,6 +13,7 @@ import type { OpaqueSignatureArtifact } from "./proofs.js";
 
 /** Domain-separation identifier for the standalone redemption-receipt payload. */
 export const TICKET_REDEMPTION_RECEIPT_SCHEMA = "MJKTIX-REDEMPTION-RECEIPT" as const;
+/** Current schema version for standalone redemption receipts. */
 export const TICKET_REDEMPTION_RECEIPT_VERSION = 1 as const;
 /** Receipt signatures are not ticket-issuance signatures and use their own purpose. */
 export const TICKET_REDEMPTION_RECEIPT_PURPOSE = "ticket-redemption-receipt" as const;

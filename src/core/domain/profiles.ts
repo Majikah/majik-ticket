@@ -10,6 +10,7 @@ export const TICKET_PROFILE_IDS = Object.freeze({
   ACCESS_PASS: "access-pass",
 } as const);
 
+/** Union of the built-in ticket profile identifiers. */
 export type BuiltInTicketProfileId =
   (typeof TICKET_PROFILE_IDS)[keyof typeof TICKET_PROFILE_IDS];
 

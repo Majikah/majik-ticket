@@ -17,6 +17,7 @@ export class MajikTicketFactory {
   readonly #clock: ClockProvider;
   readonly #profiles: TicketProfileRegistry;
 
+  /** Create a factory with optional ID, clock, and profile-registry providers. */
   constructor(options: MajikTicketFactoryOptions = {}) {
     this.#identifiers = options.identifiers ?? new CryptoIdentifierProvider();
     this.#clock = options.clock ?? new SystemClockProvider();

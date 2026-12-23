@@ -56,6 +56,7 @@ export class MajikTicket {
   /** Stateful redemption façade; present only when an application supplies a store. */
   readonly redeemer?: MajikTicketRedeemer;
 
+  /** Create an SDK instance with optional custom profiles and lifecycle services. */
   constructor(options: MajikTicketOptions = {}) {
     this.#profiles = options.profiles ?? createDefaultTicketProfileRegistry();
     this.#protocols = new TicketProtocolRegistry(

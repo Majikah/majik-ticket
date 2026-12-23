@@ -193,6 +193,7 @@ implements SignerProvider, TicketAuthorityProvider, HolderSignerResolver {
   readonly #authorities = new Map<AuthorityId, SignerId>();
   readonly #authoritySignerIds = new Set<SignerId>();
 
+  /** Create authority-scoped signer bindings backed by unlocked Majik Key handles. */
   constructor(options: MajikKeySigningProviderOptions) {
     if (!options || !Array.isArray(options.signers) || options.signers.length === 0) {
       invalidBinding("At least one signer binding is required.", "signers");
@@ -282,6 +283,7 @@ implements SignerProvider, TicketAuthorityProvider, HolderSignerResolver {
   }
 
   /** Resolve a public signer descriptor with detached verification-key bytes. */
+  /** Resolve one configured signer into its public identity and verification keys. */
   async resolveSigner(signerId: SignerId): Promise<TicketSignerIdentity | undefined> {
     const binding = this.#signers.get(parseSignerId(signerId));
     return binding ? this.#identity(binding) : undefined;
@@ -325,6 +327,7 @@ implements SignerProvider, TicketAuthorityProvider, HolderSignerResolver {
   }
 
   /** Resolve an authority using its independently configured MajikKey account. */
+  /** Resolve the public authority identity associated with a configured authority signer. */
   async resolveAuthority(authorityId: AuthorityId): Promise<TicketAuthorityIdentity | undefined> {
     const signerId = this.#authorities.get(parseAuthorityId(authorityId));
     if (!signerId) return undefined;

@@ -44,6 +44,7 @@ export const MAJIK_TICKET_ERROR = Object.freeze({
   REDEMPTION_NOT_AUTHORIZED: "REDEMPTION_NOT_AUTHORIZED",
 } as const);
 
+/** Stable machine-readable error codes returned by MajikTicket operations. */
 export type MajikTicketErrorCode =
   (typeof MAJIK_TICKET_ERROR)[keyof typeof MAJIK_TICKET_ERROR];
 

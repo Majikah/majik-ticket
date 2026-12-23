@@ -45,6 +45,7 @@ import {
 import type { AuthorityContextFreshness } from "../domain/results.js";
 import { TICKET_ISSUANCE_SCOPE } from "../domain/authority-records.js";
 
+/** Result of validating a trust bundle against its independently provisioned root and checkpoint. */
 export type AuthorityTrustBundleVerificationResult =
   | {
       readonly status: "authenticated";
@@ -66,6 +67,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
   readonly #clock: ClockProvider;
   readonly #checkpoint?: AuthorityManifestCheckpoint;
 
+  /** Configure authority validation with an out-of-band root and optional rollback checkpoint. */
   constructor(options: {
     readonly anchor: AuthorityTrustAnchor;
     readonly bundle: AuthorityTrustBundle;
@@ -187,6 +189,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     );
     return matches[matches.length - 1];
   }
+  /** Resolve the exact ticket-pinned signer roster only after full authority-chain authentication. */
   async resolveRoster(
     authorityId: import("../identity/ids.js").AuthorityId,
     expected: { readonly version: string; readonly digest: TicketDigest },
@@ -207,6 +210,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     return { status: "missing", reason: "The trust bundle does not contain the exact ticket-pinned roster revision and digest." };
   }
 
+  /** Resolve a ticket's latest authenticated active/revoked status at the supplied UTC time. */
   async resolveStatus(
     authorityId: import("../identity/ids.js").AuthorityId,
     ticketId: import("../identity/ids.js").TicketId,
@@ -242,6 +246,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     return { status: "active", ...base };
   }
 
+  /** Resolve the signed profile-context snapshot referenced by a ticket. */
   async resolve(reference: AuthorityContextReference): Promise<AuthorityContextResolution> {
     if (reference.authorityId !== this.#anchor.authorityId) return { status: "invalid", reason: "Context authority does not match the provisioned trust anchor." };
     const verification = await this.verifyBundle();
@@ -322,6 +327,7 @@ export class AuthorityTrustService implements AuthoritySignerRosterResolver, Tic
     return this.isMetadataOriginTrusted(input);
   }
 
+  /** Return the current authenticated manifest checkpoint for independent persistence. */
   async getCheckpoint(): Promise<AuthorityManifestCheckpoint> {
     const verification = await this.verifyBundle();
     if (verification.status !== "authenticated") throw new TicketTrustError(

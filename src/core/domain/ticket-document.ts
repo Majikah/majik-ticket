@@ -23,6 +23,12 @@ export class MajikTicketDocument<
   readonly #profiles: TicketProfileRegistry;
   readonly #requireProofs: boolean;
 
+  /**
+   * Validate and freeze a parsed document snapshot.
+   *
+   * This constructor checks structure and profile claims only; it does not
+   * authenticate signatures, authority trust, current status, or eligibility.
+   */
   constructor(
     data: TicketDocumentData<P, TMetadata>,
     expectedProfileId?: P,
@@ -44,17 +50,29 @@ export class MajikTicketDocument<
     Object.freeze(this);
   }
 
+  /** Protocol format marker (`MJKTIX`). */
   get format() { return this.#data.format; }
+  /** Protocol version declared by the document. */
   get protocolVersion() { return this.#data.protocolVersion; }
+  /** Stable UUIDv4 identifying this ticket. */
   get ticketId(): TicketId { return this.#data.ticketId; }
+  /** Authority principal that issued and controls this ticket. */
   get authorityId() { return this.#data.authorityId; }
+  /** Issuer principal recorded in the signed ticket claims. */
   get issuerId() { return this.#data.issuerId; }
+  /** Versioned ticket profile descriptor. */
   get profile() { return this.#data.profile; }
+  /** Typed, profile-specific entitlement claims. */
   get profileData(): Readonly<TicketProfileDataFor<P>> { return this.#data.profileData; }
+  /** Signed issue, not-before, and expiry timestamps. */
   get validity() { return this.#data.validity; }
+  /** Signed use allowance; live redemption counts are stored separately. */
   get usage() { return this.#data.usage; }
+  /** Signer, algorithm, roster, and staff requirements committed by the issuer. */
   get signingPolicy() { return this.#data.signingPolicy; }
+  /** Bearer or bound-holder policy recorded in the signed claims. */
   get holderPolicy() { return this.#data.holderPolicy; }
+  /** Signed namespaced application extensions. */
   get extensions() { return this.#data.extensions; }
   /**
    * Return a detached metadata snapshot. Embedded Uint8Array values are copied
@@ -63,9 +81,13 @@ export class MajikTicketDocument<
   get metadata(): TMetadata | undefined {
     return cloneTicketMetadata(this.#data.metadata);
   }
+  /** Cryptographic proof bundle, when the document has been finalized. */
   get proofs() { return this.#data.proofs; }
+  /** Signed transfer restrictions. */
   get transferPolicy() { return this.#data.transferPolicy; }
+  /** Reference to separately signed authority context, when present. */
   get authorityContext() { return this.#data.authorityContext; }
+  /** Reference to the previous ticket document replaced by this one, when present. */
   get supersedes() { return this.#data.supersedes; }
   /** Always unverified at the document-model layer. */
   get trustState(): "unverified" { return "unverified"; }
@@ -112,6 +134,7 @@ export class FinalizedTicket<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
 > extends MajikTicketDocument<P, TMetadata> {
+  /** Create a document whose data contains the complete finalized proof bundle. */
   constructor(
     data: FinalizedTicketData<P, TMetadata>,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
@@ -119,6 +142,7 @@ export class FinalizedTicket<
     super(data, undefined, profiles, true);
   }
 
+  /** Return the required proof bundle guaranteed by this finalized document. */
   override get proofs() {
     return super.proofs!;
   }
@@ -128,15 +152,19 @@ export class FinalizedTicket<
 export class EventTicket<
   TMetadata extends TicketMetadata = TicketMetadata,
 > extends MajikTicketDocument<"event-entry", TMetadata> {
+  /** Create an event-entry document after validating the event profile claims. */
   constructor(data: TicketDocumentData<"event-entry", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.EVENT_ENTRY, profiles);
   }
+  /** Stable event occurrence this ticket grants access to. */
   get eventId() { return this.profileData.eventId; }
+  /** Event schedule revision used when the ticket entitlement was issued. */
   get scheduleRevisionAtIssue() { return this.profileData.scheduleRevisionAtIssue; }
 }
 
 /** Queue-specific typed view over the common ticket document. */
 export class QueueTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"queue", TMetadata> {
+  /** Create a queue document after validating its queue profile claims. */
   constructor(data: TicketDocumentData<"queue", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.QUEUE, profiles);
   }
@@ -144,6 +172,7 @@ export class QueueTicket<TMetadata extends TicketMetadata = TicketMetadata> exte
 
 /** Boarding-specific typed view over the common ticket document. */
 export class BoardingPass<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"boarding", TMetadata> {
+  /** Create a boarding-pass document after validating its travel claims. */
   constructor(data: TicketDocumentData<"boarding", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.BOARDING, profiles);
   }
@@ -151,6 +180,7 @@ export class BoardingPass<TMetadata extends TicketMetadata = TicketMetadata> ext
 
 /** Reservation-specific typed view over the common ticket document. */
 export class ReservationTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"reservation", TMetadata> {
+  /** Create a reservation document after validating its resource and time claims. */
   constructor(data: TicketDocumentData<"reservation", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.RESERVATION, profiles);
   }
@@ -158,6 +188,7 @@ export class ReservationTicket<TMetadata extends TicketMetadata = TicketMetadata
 
 /** Claim-stub typed view over the common ticket document. */
 export class ClaimTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"claim", TMetadata> {
+  /** Create a claim document after validating its collection entitlement. */
   constructor(data: TicketDocumentData<"claim", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.CLAIM, profiles);
   }
@@ -165,6 +196,7 @@ export class ClaimTicket<TMetadata extends TicketMetadata = TicketMetadata> exte
 
 /** Facility access typed view over the common ticket document. */
 export class AccessPass<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"access-pass", TMetadata> {
+  /** Create a facility access document after validating its zone and time claims. */
   constructor(data: TicketDocumentData<"access-pass", TMetadata>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.ACCESS_PASS, profiles);
   }

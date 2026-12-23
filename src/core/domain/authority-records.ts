@@ -8,8 +8,11 @@ import type { AuthoritySignerRosterSnapshot } from "../ports/authority-manifest.
 
 /** Domain and wire identifiers for signed authority-control records. */
 export const AUTHORITY_MANIFEST_SCHEMA = "MJKTIX-AUTHORITY-MANIFEST" as const;
+/** Current schema version for signed authority manifests. */
 export const AUTHORITY_MANIFEST_VERSION = 1 as const;
+/** Schema identifier for cumulative signed ticket-status updates. */
 export const TICKET_STATUS_UPDATE_SCHEMA = "MJKTIX-TICKET-STATUS" as const;
+/** Schema identifier for signed profile-context updates. */
 export const AUTHORITY_CONTEXT_UPDATE_SCHEMA = "MJKTIX-AUTHORITY-CONTEXT" as const;
 
 /** Trust/freshness and retention policy signed into each authority manifest. */
@@ -160,6 +163,7 @@ export interface SignedAuthorityContextUpdate {
 /** Cryptographic purpose identifiers are distinct from ticket and receipt signatures. */
 export const TICKET_ISSUANCE_SCOPE = "ticket.issue" as const;
 
+/** Distinct signing purposes used for authority-control records. */
 export type AuthorityRecordPurpose =
   | "authority-manifest-v1"
   | "authority-key-transition-v1"
@@ -172,6 +176,7 @@ export function authorityRecordContentType(purpose: AuthorityRecordPurpose): str
   return "application/vnd.majikah.mjktix; purpose=" + purpose;
 }
 
+/** Input passed to an authority-record signing or verification provider. */
 export interface AuthorityRecordSignatureRequest {
   readonly purpose: AuthorityRecordPurpose;
   readonly payload: Uint8Array;
