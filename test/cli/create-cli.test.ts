@@ -162,7 +162,7 @@ describe("MajikTicket CLI service integration", () => {
     expect(exitCodes.at(-1)).toBe(3);
   });
 
-  it("does not claim persistent multi-step signing while PendingTicket remains process-local", async () => {
+  it("returns unavailable when no host provider is configured for persistent co-signing", async () => {
     const output: string[] = [];
     const exitCodes: number[] = [];
     const program = createMajikTicketCli({
@@ -171,6 +171,8 @@ describe("MajikTicket CLI service integration", () => {
     await program.parseAsync([
       "cosign",
       "pending.json",
+      "--signer-id",
+      "cosign-staff-01",
       "--signer-key-ref",
       "keychain:staff-signing-key",
     ], { from: "user" });
@@ -200,4 +202,135 @@ describe("MajikTicket CLI service integration", () => {
     });
     expect(exitCodes.at(-1)).toBe(1);
   });
+
+  it("persists a pending session when issue requires additional proofs", async () => {
+    const h = makeHarness();
+    const draft = { ticketId: "123e4567-e89b-42d3-a456-426614174000" };
+    const pending = {
+      status: "pending",
+      collectedProofs: [],
+      missingPurposes: ["staff-cosign"],
+      missingSignerIds: ["cosign-staff-01"],
+    };
+    const session = { schema: "MJKTIX-ISSUANCE-SESSION", version: 1, signerProofs: [] };
+    h.sdk.createDraft.mockReturnValue(draft as never);
+    h.sdk.issuer.issue.mockResolvedValue(pending as never);
+    h.sdk.issuer.exportPending = vi.fn(() => session as never);
+
+    await h.program.parseAsync([
+      "issue",
+      "draft.json",
+      "--authority-key-ref",
+      "keychain:authority",
+      "--issuer-key-ref",
+      "keychain:issuer",
+      "--output",
+      "ticket.mjktix",
+      "--pending-file",
+      "ticket.pending.json",
+    ], { from: "user" });
+
+    expect(h.sdk.issuer.finalize).not.toHaveBeenCalled();
+    expect(h.files.writeFileExclusive).toHaveBeenCalledWith(
+      "ticket.pending.json",
+      expect.any(Uint8Array),
+    );
+    expect(JSON.parse(h.output[0]!)).toMatchObject({
+      status: "success",
+      operation: "issue",
+      data: {
+        status: "pending",
+        pendingFile: "ticket.pending.json",
+        missingSignerIds: ["cosign-staff-01"],
+      },
+    });
+  });
+
+  it("restores, co-signs, and atomically replaces a pending issuance session", async () => {
+    const h = makeHarness();
+    const initial = { schema: "MJKTIX-ISSUANCE-SESSION", version: 1 };
+    const saved = { schema: "MJKTIX-ISSUANCE-SESSION", version: 1, signerProofs: ["staff"] };
+    const updated = {
+      status: "pending",
+      collectedProofs: [{ signerId: "cosign-staff-01" }],
+      missingPurposes: [],
+      missingSignerIds: [],
+    };
+    h.files.readFile.mockResolvedValue(new TextEncoder().encode(JSON.stringify(initial)));
+    h.sdk.issuer.restorePending = vi.fn(async () => ({ status: "pending" }) as never);
+    h.sdk.issuer.collectSignature = vi.fn(async () => updated as never);
+    h.sdk.issuer.exportPending = vi.fn(() => saved as never);
+    const atomicWrite = vi.fn(async () => undefined);
+    const exclusiveLock = vi.fn(async (_path: string, operation: () => Promise<unknown>) => operation());
+    Object.assign(h.files, {
+      writeFileAtomic: atomicWrite,
+      withExclusiveLock: exclusiveLock,
+      removeFile: vi.fn(async () => undefined),
+    });
+
+    await h.program.parseAsync([
+      "cosign",
+      "ticket.pending.json",
+      "--signer-id",
+      "cosign-staff-01",
+      "--signer-key-ref",
+      "keychain:staff-key",
+    ], { from: "user" });
+
+    expect(h.host.createSdk).toHaveBeenCalledWith({ signerKeyRef: "keychain:staff-key" });
+    expect(h.sdk.issuer.restorePending).toHaveBeenCalledWith(initial);
+    expect(h.sdk.issuer.collectSignature).toHaveBeenCalledWith(
+      { status: "pending" },
+      "cosign-staff-01",
+    );
+    expect(exclusiveLock).toHaveBeenCalledOnce();
+    expect(atomicWrite).toHaveBeenCalledWith(
+      "ticket.pending.json",
+      expect.any(Uint8Array),
+    );
+    expect(JSON.parse(h.output[0]!)).toMatchObject({
+      status: "success",
+      operation: "cosign",
+      data: { status: "pending", missingSignerIds: [] },
+    });
+  });
+
+  it("finalizes only after restoring and revalidating a complete session, then removes the pending file", async () => {
+    const h = makeHarness();
+    const session = { schema: "MJKTIX-ISSUANCE-SESSION", version: 1 };
+    const pending = { status: "pending", missingSignerIds: [] };
+    const ticket = { ticketId: "123e4567-e89b-42d3-a456-426614174000" };
+    h.files.readFile.mockResolvedValue(new TextEncoder().encode(JSON.stringify(session)));
+    h.sdk.issuer.restorePending = vi.fn(async () => pending as never);
+    h.sdk.issuer.finalize = vi.fn(async () => ticket as never);
+    const removeFile = vi.fn(async () => undefined);
+    const exclusiveLock = vi.fn(async (_path: string, operation: () => Promise<unknown>) => operation());
+    Object.assign(h.files, {
+      withExclusiveLock: exclusiveLock,
+      removeFile,
+    });
+
+    await h.program.parseAsync([
+      "finalize",
+      "ticket.pending.json",
+      "--authority-key-ref",
+      "keychain:authority",
+      "--output",
+      "ticket.mjktix",
+    ], { from: "user" });
+
+    expect(h.sdk.issuer.restorePending).toHaveBeenCalledWith(session);
+    expect(h.sdk.issuer.finalize).toHaveBeenCalledWith(pending);
+    expect(h.files.writeFileExclusive).toHaveBeenCalledWith(
+      "ticket.mjktix",
+      new Uint8Array([1, 2, 3]),
+    );
+    expect(removeFile).toHaveBeenCalledWith("ticket.pending.json");
+    expect(JSON.parse(h.output[0]!)).toMatchObject({
+      status: "success",
+      operation: "finalize",
+      data: { status: "finalized", pendingFileRemoved: true },
+    });
+  });
+
 });
