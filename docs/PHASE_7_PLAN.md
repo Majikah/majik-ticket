@@ -1,6 +1,6 @@
 # Phase 7 — CLI, Integrations, and Adversarial Hardening
 
-**Status:** In progress. Batch 1 security-boundary tests were merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in [PR #30](https://github.com/Majikah/majik-ticket/pull/30). The explicit metadata-refresh service and Node-only pinned HTTPS GET transport were merged in [PR #31](https://github.com/Majikah/majik-ticket/pull/31). Live DNS/TLS/rebinding integration, production provider configuration, persistent multi-step issuance, ledger/trust CLI operations, remaining adversarial/profile coverage, and release hardening remain open.
+**Status:** In progress. Batch 1 security-boundary tests were merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in [PR #30](https://github.com/Majikah/majik-ticket/pull/30). The explicit metadata-refresh service and Node-only pinned HTTPS GET transport were merged in [PR #31](https://github.com/Majikah/majik-ticket/pull/31). The consolidated Phase 7 implementation adds resumable multi-party issuance sessions, operational `cosign`/`finalize`, built-in ledger inspection/export, structural trust-bundle inspection, all-profile lifecycle round-trips, and bounded malformed-CBOR mutation coverage. Live DNS/TLS/rebinding integration, production provider configuration, authority-trust import/export against independent roots/checkpoints, broader fuzzing, and release validation remain open.
 
 ## 1. Goal
 
@@ -30,10 +30,12 @@ Implemented workflows:
 
 The package still requires deployment-owned provider configuration. The code does not provision actual authority roots or scanner context for an operator.
 
-### Explicit CLI limitations
+### Session and CLI security boundaries
 
-- `PendingTicket` handles are process-local, private-WeakMap-backed, and one-use. They are not written to disk. `cosign` and `finalize` therefore return an explicit unavailable result until a secure persistent pending-issuance contract is designed.
-- Ledger and authority-trust import/export/diagnostic commands remain registered extension points, not implemented core workflows.
+- The coordinator still represents an active in-memory handle with a private `WeakMap`, but it now exports a separate `MJKTIX-ISSUANCE-SESSION` checkpoint. The checkpoint contains only the validated draft, the unsealed public Majik Signature envelope, and signer-proof references. It never serializes MajikKey instances, private keys, seeds, mnemonics, passphrases, or provider handles.
+- `restorePending()` treats the checkpoint as untrusted input. It validates exact session/draft fields, rebuilds the original issuance snapshot using the frozen `issuedAt`, re-resolves the ticket authority and exact roster from the configured trust resolvers, compares signer identities and algorithm policy, and cryptographically re-verifies every stored signature before returning a new one-use handle.
+- The CLI uses an exclusive same-path lock for `cosign` and `finalize`, writes updated sessions through same-directory temporary files and atomic replacement, and creates the final ticket exclusively before removing the session. This is a local-filesystem workflow, not a multi-host/distributed lock service. Stale session lock files are not reclaimed automatically; confirm that the owner process is absent before manual removal.
+- `ledger inspect` and `ledger export` are built-in and operate through the integrity-checking `FileRedemptionStore` API. `authority trust inspect` performs structural parsing only and returns `trustState: "unverified"`; it does not authenticate a bundle's root, revision chain, or checkpoint. Authority-trust import remains deployment-owned because it requires an independently provisioned root and monotonic checkpoint.
 - The package smoke test validates the runtime on which it is executed against the declared engine floor and checks built exports; maintainers must run it on Node.js 22.12.0 and any additional runtime they intend to claim before release.
 
 ## 4. Batch 3 — explicit metadata refresh service
@@ -42,13 +44,24 @@ The SDK exports `MajikTicketMetadataRefreshService` for explicit refresh and `No
 
 The bundled Node provider sends a bodyless GET only to HTTPS port 443, rejects queries and unsafe URL components, resolves all DNS answers, rejects the full host if any answer is not public, pins the selected public address in the socket lookup, verifies the TLS certificate/hostname and connected peer, uses an isolated no-proxy Agent, refuses compressed responses, enforces a streamed byte ceiling, and returns redirects without following them. A custom provider for another runtime is trusted application code and must implement equivalent controls; the interface is not a sandbox.
 
+## 5. Batch 4 — resumable issuance and CLI diagnostics
+
+The consolidated implementation adds a JSON-safe issuance-session boundary to the public issuer API:
+
+- `exportPending()` snapshots the validated draft, frozen issuance time, unsealed Majik Signature V2 envelope, and exact signer-reference metadata.
+- `restorePending()` validates the session schema and exact fields; reconstructs the draft and original issuance snapshot; resolves current authority trust and the ticket-pinned roster again; checks each signer ID, key ID, fingerprint, role, purpose, and exact algorithm set; and verifies every saved signature record against the reconstructed purpose-specific transcript.
+- A restored workflow returns a fresh one-use `PendingTicket` handle. Old in-memory handles remain process-local and cannot be reused after collection or finalization.
+- The CLI can persist a pending session with `issue --pending-file`, collect one additional proof through `cosign <pending-file> --signer-id ... --signer-key-ref ...`, and finalize through `finalize <pending-file> --authority-key-ref ... --output ...`.
+- Session read/modify/write is protected by a same-host exclusive lock. Checkpoints are atomically replaced; final ticket output uses exclusive creation; the checkpoint is removed only after output serialization and creation succeed.
+- The CLI now includes built-in `ledger inspect` / `ledger export` and structural `authority trust inspect`. Trust inspection is explicitly unverified; trust import and checkpoint advancement still need a deployment-owned root-provisioning policy.
+- The regression suite now exercises issue/finalize/CBOR round trips for all six built-in profiles and a deterministic malformed-CBOR mutation corpus.
+
 ## 5. Remaining Phase 7 work
 
 ### Deployment provider and remaining CLI operations
 
 - Supply and review production host-provider modules for local key resolution, trust/root provisioning, status/context resolvers, authenticated event and holder presentation context, receipt signing, durable store, and scanner identity.
-- Design and implement secure persistent pending issuance before enabling cross-process `cosign`/`finalize`.
-- Implement authority-trust and redemption-ledger import/export, inspection, and diagnostics.
+- Implement deployment-owned authority-trust import/export and checkpoint advancement against independently provisioned roots. Ledger inspection/export and structural trust-bundle inspection are implemented; structural inspection must never be treated as authentication.
 
 ### Metadata refresh
 
@@ -58,9 +71,9 @@ The bundled Node provider sends a bodyless GET only to HTTPS port 443, rejects q
 
 ### Security and integration hardening
 
-- Add malformed-CBOR and hostile-object fuzzing with bounded resource use.
+- Extend the deterministic CBOR mutation corpus into longer-running seeded CBOR, strict-JSON, hostile-object, session-checkpoint, and authority-record fuzz campaigns with bounded resource use.
 - Complete remaining signer-substitution, algorithm-downgrade, manipulated-clock, replay, stale-revocation, fork/rollback, and metadata-refresh adversarial cases.
-- Expand lifecycle tests across event, queue, boarding, reservation, claim, and access profiles.
+- The current regression suite issues, finalizes, and CBOR-round-trips all six built-in profiles. Continue with profile-specific adversarial and application-eligibility cases, not just common issuance flows.
 - Review dependency health, package contents, exports, the declared runtime minimum, and any additional runtime compatibility claims.
 - Publish operational guidance for root provisioning, key backup/recovery, checkpoint protection, authenticated transport, and retention.
 
