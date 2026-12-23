@@ -1,6 +1,6 @@
 # MajikTicket Threat Model
 
-**Status:** Phase 0 threat-model baseline accepted for design planning. This is a design threat model, not a security audit, certification, or independent assessment.
+**Status:** This living threat model reflects the accepted Phase 0 baseline, implemented protocol services through Phase 6, and Phase 7 Batch 1 regression scenarios merged in PRs #27–#28. It is a design and implementation review aid, not a security audit, certification, or independent assessment.
 
 ## 1. Security objectives
 
@@ -168,7 +168,7 @@ Before V1 is frozen, review:
 This document is not a substitute for independent cryptographic review, secure implementation review, or deployment-specific threat analysis.
 
 
-## 8. Phase 7 event and holder presentation threats
+## 11. Phase 7 event and holder presentation threats
 
 | Threat | Required mitigation | Residual risk |
 |---|---|---|
@@ -179,4 +179,4 @@ This document is not a substitute for independent cryptographic review, secure i
 | Stolen bearer-ticket copy | Explain that bearer ticket bytes are copyable. Use holder binding for presenter restriction and a shared/appropriately coordinated redemption store or receipt synchronization for duplicate-use enforcement. | Independent disconnected scanners can both verify and redeem copies before coordination; the core does not provide anti-screenshot or global offline single-use. |
 | Expiry extension by mutation or injection | Keep `expiresAt` in the signed canonical payload and bind cryptographic record `validUntil` values to that boundary. Any extension requires fresh authority/issuer proofs. | A verifier with an untrusted clock can mis-evaluate time; protect or monitor the injected ClockProvider. |
 
-An `eventId` inside a valid ticket proves which event the authority signed the ticket for. It does not identify the event currently being scanned. The scanner's expected event identity must come from its own authenticated configuration, not from the presented document.
+An `eventId` inside a valid ticket proves which event the authority signed the ticket for. It does not identify the event currently being scanned. The scanner's expected event identity must come from its own authenticated configuration, not from the presented document. The merged Phase 7 tests also assert that a missing expected event identity is `indeterminate`, and that a foreign organizer's ticket is `untrusted` when that organizer's root is not provisioned in the scanner's trust domain.

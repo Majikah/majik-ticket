@@ -1,6 +1,6 @@
 # MajikTicket Development and Security Checklist
 
-This is the working release and review gate for MajikTicket. Items are not complete merely because they are described in a plan. Check an item only after its implementation or review evidence exists.
+This is the working implementation and release gate for MajikTicket. Items are not complete merely because they are described in a plan. Check an item only after its implementation or review evidence exists. The [roadmap](ROADMAP.md) summarizes phase status; [implementation history](docs/IMPLEMENTATION_HISTORY.md) preserves completed-phase context. The normative protocol reference is [MJKTIX_SPEC.md](MJKTIX_SPEC.md).
 
 ## Phase 0 — Repository and design foundation
 
@@ -215,7 +215,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Exercise immutable draft defaults, all usage-policy variants, and invalid draft / profile / expiry inputs.
 - [x] Exercise real hybrid authority and issuer signatures with an authenticated roster test fixture.
 - [x] Exercise required staff collection, missing-proof rejection, unauthorized signer rejection, and one-use pending-handle behavior.
-- [x] Exercise event-entry target-event matching through the host eligibility evaluator; a ticket for another event is ineligible (Phase 7 Batch 1).
+- [x] Exercise event-entry target-event matching through the host eligibility evaluator; a ticket for another event is ineligible and missing expected scanner event context is indeterminate (Phase 7 Batch 1, PRs #27–#28).
 - [x] Exercise payload-claim substitution between tickets issued by distinct organizers / authorities; the target ticket proof bundle rejects injected claims (Phase 7 Batch 1).
 - [x] Exercise bound-holder rejection for a different authenticated presenter and document that bearer ticket copies are not device-bound (Phase 7 Batch 1).
 - [x] Exercise signed `expiresAt` extension tampering and rejection while retaining exact signed-expiry enforcement (Phase 7 Batch 1).
@@ -238,7 +238,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Remove one algorithm from a hybrid signature set.
 - [ ] Change the algorithm set after the first signature.
 - [x] Alter a signed ticket claim while retaining the original proof bundle; verification rejects the changed canonical payload (Phase 4 E2E test).
-- [x] Verify tickets from two independent organizers only within their own independently provisioned authority trust domains (Phase 7 Batch 1).
+- [x] Verify tickets from two independent organizers only within their own independently provisioned authority trust domains; a scanner without foreign-authority trust rejects that ticket as untrusted (Phase 7 Batch 1, PR #28).
 - [x] Compare the signed event-entry `eventId` with the scanner's independently configured event ID; reject cross-event presentation as ineligible and fail closed as indeterminate when scanner event context is missing (Phase 7 Batch 1).
 - [x] Inject another organizer's ticket ID and valid event payload into a ticket while retaining the original proof bundle; reject the modified canonical payload (Phase 7 Batch 1).
 - [x] Replace one ticket's proof bundle with another organizer's proofs; reject cross-authority signer/policy substitution (Phase 7 Batch 1).
@@ -266,12 +266,13 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 ## Documentation and release
 
-- [x] README reflects the merged Phase 0–6 implementation and identifies Phase 7 as the current CLI / integration / adversarial-hardening phase.
+- [x] README reflects the delivered Phases 0–6 implementation, merged Phase 7 Batch 1 regression coverage (PRs #27–#28), current Phase 7 work, and explicit security limitations.
 - [x] MJKTIX V1 verification and offline eligibility requirements are cross-referenced with the verifier; Phase 6 trust, status, and context record formats are documented, while ticket-amendment records remain future work.
 - [x] Architecture matches actual verifier, resolver, and issuance module boundaries (merged PR #22).
 - [x] Lifecycle documents the Phase 4 verification pipeline and preserves the separate redemption boundary (merged PR #22).
 - [x] Threat model includes host-trust-adapter and freshness boundaries, local-clock assumptions, event isolation, holder theft, bearer-copy limits, and offline coordination boundaries.
 - [x] API reference documents the V1 verification service, Phase 6 authority-trust lifecycle, result types, trust-bearing adapters, and host event / holder eligibility requirements; CLI remains phase-gated.
+- [x] Canonical documentation map, package name, phase status, and internal links are consolidated across the README and technical guides.
 - [ ] Examples use synthetic data and safe key references.
 - [ ] Release notes identify protocol and package versions independently.
 - [ ] No unsupported claims of anti-copy, anti-tamper, global offline single-use, or legal identity verification are published.

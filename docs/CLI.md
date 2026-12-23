@@ -1,8 +1,8 @@
 # MajikTicket CLI
 
-**Proposed executable:** mjktix  
-**Secondary alias:** majik-ticket  
-**Status:** The Commander routing shell and injectable handlers are implemented. Operational handlers, safe local key-handle selection, ledger/trust import/export, and production JSON/exit-code behavior remain Phase 7 work.
+**Registered executable:** `mjktix`  
+**Registered alias:** `majik-ticket`  
+**Status:** The package registers both executable names and implements the Commander routing shell with injectable handlers. Production command handlers, safe local key-handle selection, ledger/trust import/export workflows, and complete machine-readable output/exit-code behavior remain Phase 7 work. The examples below describe the intended command surface; they are not a claim that each command is operational today.
 
 The Commander-based CLI will use argument parsing and command composition only. All ticket operations must delegate to the same factory, issuer, verifier, policy evaluator, and redeemer as the TypeScript API.
 

@@ -1,6 +1,6 @@
 # Authority Updates and Ticket Amendments
 
-**Status:** Phase 0-approved direction with Phase 6 V1 record formats and validation implemented in the consolidated Phase 6 branch. The document records the boundary between authority-context changes, immutable ticket documents, and future ticket-scoped amendments.
+**Status:** The Phase 6 V1 authority-record formats, validation, and trust lifecycle are implemented in PR #26. This guide documents the boundary between signed authority-context changes, immutable ticket documents, cancellation/revocation, and future ticket-scoped amendments.
 
 ## 1. Design decision
 
@@ -114,7 +114,7 @@ A ticket amendment must bind the original `ticketId`, exact base-ticket digest, 
 
 The original ticket should define whether amendments are disabled or which exact fields may be amended. The initial candidate allowlist is limited to an extension of `validity.expiresAt`; it must not silently change ticket identity, profile entitlement, usage allowance, holder binding, issuer identity, or signer policy. Any change that broadens the actual entitlement should use a replacement ticket.
 
-Before expiry amendments can be frozen, Phase 1–2 must establish how Majik Signature validates original proofs after their `validUntil`, how amendment proofs bind the original ticket digest, and whether archival timestamp evidence is sufficient. If the original signature proof cannot be reliably validated for the amended validity horizon, retain the replacement-ticket behavior.
+Before expiry amendments can be frozen, the protocol must establish how Majik Signature validates original proofs after their `validUntil`, how amendment proofs bind the original ticket digest, and whether archival timestamp evidence is sufficient. If the original signature proof cannot be reliably validated for the amended validity horizon, retain the replacement-ticket behavior.
 
 ## 6. Cancellation, revocation, and redemption remain separate
 
@@ -139,14 +139,10 @@ A reschedule does not undo a prior redemption, cancel an individual ticket, or a
 - A signed update proves authorization of the update content, not that every attendee or scanner has received notice.
 - Cloud distribution and synchronization may be adapters; they are not required by the core protocol.
 
-## 8. Phase gates
+## 8. Implementation status and deployment responsibilities
 
-**Phase 1:** define generic authority and context-resolver contracts, event profile context references, replacement linkage, and result states.
+The generic V1 authority-record and trust lifecycle is implemented: signed manifests and key transitions, root-pinned trust-bundle validation, issuer delegation, cumulative ticket-status snapshots, profile-scoped authority-context chains, and transport-neutral redemption-receipt reconciliation are delivered in Phase 6 (PR #26).
 
-**Phase 2:** define canonical deterministic-CBOR representations, digest domains, version dispatch, update-chain validation, and amendment document typing.
+Deployments remain responsible for installing root anchors and rollback checkpoints out of band, protecting authority keys and backups, delivering fresh trust/status/context material to offline scanners, implementing authenticated transports, and enforcing retention policy. The core package does not provide a managed trust-distribution service or cloud/LAN transport.
 
-**Phase 3–4:** implement authority / issuer signing, proof verification, event-context resolution, stale-state results, and offline tests.
-
-**Phase 5–6:** integrate update distribution, cancellation/revocation state, synchronization, rollback and fork handling.
-
-**Before a ticket-amendment feature is released:** validate Majik Signature archival-verification and signature-expiration semantics, freeze the allowlist and signer policy, and publish conformance vectors.
+V1 does not define a standalone ticket-amendment document. When a new schedule falls outside a ticket's signed expiry, issue a replacement ticket. A future amendment proposal must first satisfy the archival-verification, signature-expiry, strict-field-allowlist, and independent-verification requirements above.
