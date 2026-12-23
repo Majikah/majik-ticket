@@ -2,6 +2,7 @@ import type { TicketMetadata } from "../domain/metadata.js";
 import type { TicketProfileId } from "../domain/profiles.js";
 import type { MajikTicketDocument } from "../domain/ticket-document.js";
 import { parseStrictJsonText } from "../validation/strict-json.js";
+import { isPlainRecord } from "../validation/common.js";
 
 /** The authority integration must authenticate this resolver against an out-of-band trust anchor. */
 export interface MetadataOriginTrustResolver {
@@ -119,15 +120,6 @@ function parseHttpsUrl(value: string): URL | undefined {
     return url;
   } catch {
     return undefined;
-  }
-}
-
-function isPlainJsonObject(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  try {
-    return Object.getPrototypeOf(value) === Object.prototype;
-  } catch {
-    return false;
   }
 }
 
@@ -315,7 +307,7 @@ export class MajikTicketMetadataRefreshService {
         } catch {
           fail("invalid-json");
         }
-        if (!isPlainJsonObject(parsed)) fail("invalid-metadata");
+        if (!isPlainRecord(parsed)) fail("invalid-metadata");
 
         // The refresh endpoint is an unsigned source hint. A response cannot
         // silently retarget future refreshes to another endpoint.
