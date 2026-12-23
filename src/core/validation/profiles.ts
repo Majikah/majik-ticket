@@ -122,6 +122,11 @@ function validateEventDateList(value: unknown, field: string): readonly string[]
 
 function validateEventTimeZone(value: unknown, field: string): asserts value is string {
   assertNonEmptyString(value, field, 128);
+  // ECMA-402 also accepts fixed-offset time-zone identifiers. Event date
+  // semantics require a named IANA zone so daylight-saving rules are stable.
+  if (/^[+-]\\d{2}:?\\d{2}$/.test(value)) {
+    invalidProfile(field, `${field} must be a named IANA time-zone identifier, not a fixed offset.`);
+  }
   try {
     const resolved = new Intl.DateTimeFormat("en-US", { timeZone: value }).resolvedOptions().timeZone;
     if (!resolved) invalidProfile(field, `${field} must be a valid IANA time-zone identifier.`);
