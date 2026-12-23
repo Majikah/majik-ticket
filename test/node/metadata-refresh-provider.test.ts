@@ -12,7 +12,7 @@ vi.mock("node:dns/promises", () => ({
 }));
 
 vi.mock("node:https", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:https")>();
+  const actual = await importOriginal();
   return {
     ...actual,
     request: mocks.httpsRequest,
