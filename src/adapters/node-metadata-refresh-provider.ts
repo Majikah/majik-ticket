@@ -163,8 +163,8 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
     // in-flight request by mutating the URL or options object.
     const requestUrl = new URL(url.href);
     const signal = options.signal;
-    const timeoutMs = timeoutMs;
-    const maxResponseBytes = maxResponseBytes;
+    const timeoutMs = options.timeoutMs;
+    const maxResponseBytes = options.maxResponseBytes;
     assertSafeRequest(requestUrl, timeoutMs, maxResponseBytes);
     if (signal.aborted) throw abortError(signal);
 
@@ -195,7 +195,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
       };
 
       const onAbort = (): void => {
-        request.destroy(abortError(options.signal));
+        request.destroy(abortError(signal));
       };
 
       const agent = new Agent({ keepAlive: false, maxSockets: 1, maxFreeSockets: 0, proxyEnv: null });
@@ -257,7 +257,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
 
         const contentLengthHeader = incoming.headers["content-length"];
         if (contentLengthHeader !== undefined) {
-          if (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > options.maxResponseBytes) {
+          if (!/^\d+$/.test(contentLengthHeader) || Number(contentLengthHeader) > maxResponseBytes) {
             incoming.destroy();
             finish(new Error("Metadata response exceeds the configured response-size limit."));
             return;
@@ -269,7 +269,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
         incoming.on("data", (chunk: Buffer | Uint8Array) => {
           const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
           totalBytes += bytes.byteLength;
-          if (totalBytes > options.maxResponseBytes) {
+          if (totalBytes > maxResponseBytes) {
             incoming.destroy();
             request.destroy(new Error("Metadata response exceeds the configured response-size limit."));
             finish(new Error("Metadata response exceeds the configured response-size limit."));
@@ -291,7 +291,7 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
       });
 
       request.once("error", (error) => finish(error));
-      request.setTimeout(options.timeoutMs, () => {
+      request.setTimeout(timeoutMs, () => {
         request.destroy(new Error("Metadata HTTPS request timed out."));
       });
       signal.addEventListener("abort", onAbort, { once: true });
