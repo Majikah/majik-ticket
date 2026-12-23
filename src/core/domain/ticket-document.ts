@@ -18,13 +18,14 @@ import { createDefaultTicketProfileRegistry, type TicketProfileRegistry } from "
 export class MajikTicketDocument<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
+  V extends number = number,
 > {
-  readonly #data: TicketDocumentData<P, TMetadata>;
+  readonly #data: TicketDocumentData<P, TMetadata, V>;
   readonly #profiles: TicketProfileRegistry;
   readonly #requireProofs: boolean;
 
   constructor(
-    data: TicketDocumentData<P, TMetadata>,
+    data: TicketDocumentData<P, TMetadata, V>,
     expectedProfileId?: P,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
     requireProofs = false,
@@ -50,7 +51,7 @@ export class MajikTicketDocument<
   get authorityId() { return this.#data.authorityId; }
   get issuerId() { return this.#data.issuerId; }
   get profile() { return this.#data.profile; }
-  get profileData(): Readonly<TicketProfileDataFor<P>> { return this.#data.profileData; }
+  get profileData(): Readonly<TicketProfileDataFor<P, V>> { return this.#data.profileData; }
   get validity() { return this.#data.validity; }
   get usage() { return this.#data.usage; }
   get signingPolicy() { return this.#data.signingPolicy; }
@@ -74,12 +75,12 @@ export class MajikTicketDocument<
    * Return a read-only logical view. Metadata byte arrays are detached from the
    * private document snapshot; this is not a canonical wire serialization.
    */
-  toData(): TicketDocumentData<P, TMetadata> {
+  toData(): TicketDocumentData<P, TMetadata, V> {
     if (this.#data.metadata === undefined) return this.#data;
     return Object.freeze({
       ...this.#data,
       metadata: cloneTicketMetadata(this.#data.metadata),
-    }) as TicketDocumentData<P, TMetadata>;
+    }) as TicketDocumentData<P, TMetadata, V>;
   }
 
   /**
@@ -89,13 +90,13 @@ export class MajikTicketDocument<
    * complete proof bundle are retained unchanged; metadata remains unsigned
    * and outside both V1 digest scopes. Pass undefined to remove metadata.
    */
-  withMetadata(metadata: TMetadata | undefined): MajikTicketDocument<P, TMetadata> {
+  withMetadata(metadata: TMetadata | undefined): MajikTicketDocument<P, TMetadata, V> {
     const { metadata: _previousMetadata, ...dataWithoutMetadata } = this.#data;
     const nextData = metadata === undefined
       ? dataWithoutMetadata
       : { ...dataWithoutMetadata, metadata };
-    const replacement = new MajikTicketDocument<P, TMetadata>(
-      nextData as TicketDocumentData<P, TMetadata>,
+    const replacement = new MajikTicketDocument<P, TMetadata, V>(
+      nextData as TicketDocumentData<P, TMetadata, V>,
       this.#data.profile.id as P,
       this.#profiles,
       this.#requireProofs || this.#data.proofs !== undefined,
@@ -111,9 +112,10 @@ export class MajikTicketDocument<
 export class FinalizedTicket<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
-> extends MajikTicketDocument<P, TMetadata> {
+  V extends number = number,
+> extends MajikTicketDocument<P, TMetadata, V> {
   constructor(
-    data: FinalizedTicketData<P, TMetadata>,
+    data: FinalizedTicketData<P, TMetadata, V>,
     profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
   ) {
     super(data, undefined, profiles, true);
@@ -125,8 +127,11 @@ export class FinalizedTicket<
 }
 
 /** Event-specific typed view over the common ticket document. */
-export class EventTicket<TMetadata extends TicketMetadata = TicketMetadata> extends MajikTicketDocument<"event-entry", TMetadata> {
-  constructor(data: TicketDocumentData<"event-entry", TMetadata>, profiles?: TicketProfileRegistry) {
+export class EventTicket<
+  TMetadata extends TicketMetadata = TicketMetadata,
+  V extends number = number,
+> extends MajikTicketDocument<"event-entry", TMetadata, V> {
+  constructor(data: TicketDocumentData<"event-entry", TMetadata, V>, profiles?: TicketProfileRegistry) {
     super(data, TICKET_PROFILE_IDS.EVENT_ENTRY, profiles);
   }
   get eventId() { return this.profileData.eventId; }
@@ -172,24 +177,28 @@ export class AccessPass<TMetadata extends TicketMetadata = TicketMetadata> exten
 export function projectTicketProfile<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
+  V extends number = number,
 >(
-  document: MajikTicketDocument<P, TMetadata>,
+  document: MajikTicketDocument<P, TMetadata, V>,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
-): MajikTicketDocument<P, TMetadata> {
+): MajikTicketDocument<P, TMetadata, V> {
   const data = document.toData();
   switch (data.profile.id) {
     case TICKET_PROFILE_IDS.EVENT_ENTRY:
-      return new EventTicket<TMetadata>(data as unknown as TicketDocumentData<"event-entry", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new EventTicket<TMetadata, V>(
+        data as unknown as TicketDocumentData<"event-entry", TMetadata, V>,
+        profiles,
+      ) as unknown as MajikTicketDocument<P, TMetadata, V>;
     case TICKET_PROFILE_IDS.QUEUE:
-      return new QueueTicket<TMetadata>(data as unknown as TicketDocumentData<"queue", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new QueueTicket<TMetadata>(data as unknown as TicketDocumentData<"queue", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata, V>;
     case TICKET_PROFILE_IDS.BOARDING:
-      return new BoardingPass<TMetadata>(data as unknown as TicketDocumentData<"boarding", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new BoardingPass<TMetadata>(data as unknown as TicketDocumentData<"boarding", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata, V>;
     case TICKET_PROFILE_IDS.RESERVATION:
-      return new ReservationTicket<TMetadata>(data as unknown as TicketDocumentData<"reservation", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new ReservationTicket<TMetadata>(data as unknown as TicketDocumentData<"reservation", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata, V>;
     case TICKET_PROFILE_IDS.CLAIM:
-      return new ClaimTicket<TMetadata>(data as unknown as TicketDocumentData<"claim", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new ClaimTicket<TMetadata>(data as unknown as TicketDocumentData<"claim", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata, V>;
     case TICKET_PROFILE_IDS.ACCESS_PASS:
-      return new AccessPass<TMetadata>(data as unknown as TicketDocumentData<"access-pass", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata>;
+      return new AccessPass<TMetadata>(data as unknown as TicketDocumentData<"access-pass", TMetadata>, profiles) as unknown as MajikTicketDocument<P, TMetadata, V>;
     default:
       return document;
   }
