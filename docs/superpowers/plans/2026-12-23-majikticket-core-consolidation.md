@@ -95,7 +95,7 @@
 - Create: `src/core/utils/serialization.ts`
 - Create: `src/core/utils/inspection.ts`
 - Create: `src/core/utils/index.ts`
-- Modify: `package.json`, `scripts/verify-package-exports.mjs`, `README.md`, `docs/API_REFERENCE.md`
+- Modify: `src/core/index.ts`, `package.json`, `scripts/verify-package-exports.mjs`, `README.md`, `docs/API_REFERENCE.md`
 - Create: `test/core/utils/builders.test.ts`, `test/core/utils/parsing.test.ts`, `test/core/utils/serialization.test.ts`, `test/core/utils/inspection.test.ts`, `test/package/utils-export.test.ts` if useful.
 
 **Interfaces:**
@@ -119,7 +119,7 @@
 - [ ] **Step 6: Implement serialization helpers.** Delegate to the public orchestrator.
 - [ ] **Step 7: Define inspection shape and tests.** Include format, protocol/container version, ticket/authority/issuer IDs, profile, validity, usage, and explicit `trustState: "unverified"` plus `verificationStatus: "not_performed"`. Do not include unsupported claims about authenticity, eligibility, status freshness, or redemption state.
 - [ ] **Step 8: Implement inspection helpers.** Read through the document's typed getters/`toData()`; binary inspection must parse first and then clearly report only structural information.
-- [ ] **Step 9: Add the package export.** Add exact `./utils` types/import/default paths and add `./utils` to expected package exports in `verify-package-exports.mjs`.
+- [ ] **Step 9: Add the package exports and core barrel.** Re-export the curated utilities from `src/core/index.ts`, add exact `./utils` types/import/default paths, and add `./utils` to expected package exports in `verify-package-exports.mjs`.
 - [ ] **Step 10: Test public package imports.** Build and import `majik-ticket/utils` from the package export smoke test, and assert declarations and runtime entry exist.
 - [ ] **Step 11: Update docs.** Add utility examples, caveats, and export details to README/API reference. Explicitly document that parse/inspect do not verify and V1-only support does not provide generic migration.
 - [ ] **Step 12: Run all package verification and commit.** `npm run typecheck`, `npm test`, `npm run build`, `npm run test:package`; then `git add src/core/utils package.json scripts test README.md docs && git commit -m "feat: add developer utilities export"`.
