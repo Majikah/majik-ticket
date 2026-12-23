@@ -54,16 +54,18 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 **Metadata refresh — merged in PR #31:** Adds an explicit caller-invoked `MajikTicketMetadataRefreshService` and the Node-only `NodeMetadataRefreshProvider`. The bundled transport is fixed to GET over direct HTTPS/443, validates all DNS answers, pins the selected address, checks the TLS peer, disables environment proxies, refuses compression/query strings, and bounds streamed responses. Service and mocked-transport tests are included; live HTTPS/DNS-rebinding integration tests remain open.
 
+**Consolidated implementation on this branch:** Adds JSON-safe pending-session export/restore with current trust re-resolution and per-record signature re-verification; operational `issue --pending-file`, `cosign`, and `finalize`; same-host session locking and atomic replacement; built-in local ledger inspect/export; structural authority-bundle inspection that explicitly reports unverified trust; all-six-profile issue/finalize/CBOR round-trip coverage; and a bounded deterministic malformed-CBOR mutation corpus.
+
 **Remaining work:**
 
-- Provide and validate production host-provider modules for actual deployments, including local key resolution, root/trust provisioning, authenticated scanner/event/holder context, durable redemption store, receipt signing, and scanner identity.
-- Design and implement a secure persistent pending-issuance workflow before making `cosign` and `finalize` operational; their current SDK `PendingTicket` handles are process-local.
-- Implement ledger and authority-trust import/export/diagnostic command workflows.
-- Add live HTTPS integration tests for DNS pinning/rebinding, TLS hostname and peer validation, environment-proxy bypass, cancellation, and streamed response limits; retain equivalent requirements for any custom non-Node provider.
+- Provide and validate production host-provider modules for actual deployments, including local key resolution, independent root/checkpoint provisioning, authenticated scanner/event/holder context, durable redemption store, receipt signing, and scanner identity.
+- Implement authority-trust import/export and checkpoint advancement against deployment-owned roots. Structural bundle inspection is implemented but does not authenticate trust.
+- Add live HTTPS integration tests for DNS pinning/rebinding, TLS hostname and peer validation, environment-proxy bypass, cancellation, redirect boundaries, and streamed response limits; retain equivalent requirements for any custom non-Node provider.
 - Keep metadata allowlisted origins dedicated to safe read-only JSON resources; the current manifest model is origin-scoped rather than path-scoped.
-- Add malformed-input fuzzing and the remaining signer-substitution, downgrade, manipulated-clock, replay, stale-revocation, and fork/rollback scenarios.
-- Expand profile-specific lifecycle tests and run package/runtime compatibility checks on the declared Node.js minimum and any additional claimed runtimes.
-- Complete operational documentation and release-security review.
+- Expand seeded fuzzing for strict JSON, hostile objects, issuance sessions, and signed authority-record chains; add remaining signer-substitution, downgrade, manipulated-clock, replay, stale-revocation, and fork/rollback cases.
+- Extend profile-specific adversarial and application-eligibility tests beyond the common all-profile issue/finalize/serialization round trips.
+- Run typecheck, the full Vitest suite, build, and package-export smoke tests on Node.js 22.12.0; review package contents, dependencies, and any additional claimed runtime compatibility.
+- Complete deployment operational guidance, root/key recovery and retention reviews, independent security/interoperability review, and release hardening.
 
 See [Phase 7 plan](docs/PHASE_7_PLAN.md), [CLI guide](docs/CLI.md), and the [automated regression coverage map](CHECKLIST.md#automated-regression-coverage-map). Implemented command routing and regression tests do not by themselves establish an independent security audit or full protocol conformance.
 
