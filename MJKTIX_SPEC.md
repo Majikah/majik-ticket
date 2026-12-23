@@ -144,7 +144,7 @@ The profile identifier and version select the profile validator. The `critical` 
 
 ### 5.0.1 Event-entry@1 claims
 
-The built-in `event-entry` profile uses descriptor version `1`. This SDK is not yet released, so the event entitlements in this section are included in the existing profile version; no `event-entry@2` handler or profile-version type parameter is introduced. Parsers and validators MUST select the exact `(id, version)` pair and MUST NOT infer a version from claim keys or retry with another version.
+The built-in `event-entry` profile uses descriptor version `1`. This SDK is not yet released, so the event entitlements in this section are included in the existing profile version without introducing a second event schema version or a profile-version type parameter. Parsers and validators MUST select the exact `(id, version)` pair and MUST NOT infer a version from claim keys or retry with another version.
 
 The profile accepts the existing basic claim shape:
 - `eventId`: UUIDv4;
