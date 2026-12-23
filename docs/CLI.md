@@ -152,7 +152,7 @@ The package exposes:
 - `majik-ticket`: browser-safe public SDK entry point.
 - `majik-ticket/cli`: CLI factory, host contract, and host-provider loader.
 - `majik-ticket/cbor`: deterministic-CBOR utilities.
-- `majik-ticket/node`: Node.js-specific `FileRedemptionStore`.
+- `majik-ticket/node`: Node.js-specific `FileRedemptionStore` and `NodeMetadataRefreshProvider`.
 
 Both `mjktix` and `majik-ticket` point to the same `dist/cli/bin.js` entry point. The package declares Node.js `>=22.12.0`; additional runtimes are not claimed.
 
