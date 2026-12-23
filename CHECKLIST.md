@@ -345,6 +345,7 @@ The Phase 7 security PRs (#27 and #28) intentionally added overlapping adversari
 4. **Deployment trust:** tests use generated fixtures; production deployments must provision and protect roots, checkpoints, clocks, resolver stores, operator keys, and transport.
 5. **Application semantics:** MajikTicket signs generic profile claims; a host evaluator must interpret gate, route, venue, queue, and event context correctly.
 6. **Operational integrations:** initial CLI workflows, opt-in metadata-refresh service, and bundled Node pinned HTTPS provider are implemented. Live network/DNS/TLS/rebinding integration tests and non-Node custom providers remain Phase 7 deployment/release work.
+7. **Authority-context rollback:** the service detects a missing ticket-pinned successor, but cannot detect replacement with an older still-fresh bundle when no ticket pins that missing revision. The owning integration must retain a monotonic context checkpoint independently.
 
 ### Running the suites
 
