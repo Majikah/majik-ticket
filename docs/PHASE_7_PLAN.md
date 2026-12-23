@@ -1,6 +1,6 @@
 # Phase 7 — CLI, Integrations, and Adversarial Hardening
 
-**Status:** In progress. Batch 1 security-boundary tests were merged in PRs [#27](https://github.com/Majikah/majik-ticket/pull/27) and [#28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in PR #30. This batch adds the explicit metadata-refresh service and unit coverage; secure production transport integration, persistent multi-step issuance, remaining adversarial coverage, and release hardening remain open.
+**Status:** In progress. Batch 1 security-boundary tests were merged in PRs [#27](https://github.com/Majikah/majik-ticket/pull/27) and [#28](https://github.com/Majikah/majik-ticket/pull/28). The initial SDK-backed CLI workflows and package smoke-test gate were merged in PR #30. This batch adds the explicit metadata-refresh service and a Node-only pinned HTTPS GET transport; live DNS/TLS/rebinding integration, persistent multi-step issuance, remaining adversarial coverage, and release hardening remain open.
 
 ## 1. Goal
 
@@ -38,9 +38,9 @@ The package still requires deployment-owned provider configuration. The code doe
 
 ## 4. Batch 3 — explicit metadata refresh service
 
-The SDK now exports `MajikTicketMetadataRefreshService` for an explicit caller-invoked refresh of unsigned display metadata. It calls the authority-trust resolver with the ticket's exact `authorityId` for the initial URL and every redirect, requires HTTPS, validates every redirect origin separately, enforces an overall deadline and response-byte ceiling, parses strict JSON, and validates the result through the document's immutable `withMetadata()` operation. Any failure returns the original document unchanged. Parsing, serialization, verification, and redemption never invoke refresh automatically.
+The SDK exports `MajikTicketMetadataRefreshService` for explicit refresh and `NodeMetadataRefreshProvider` through the Node-only `majik-ticket/node` entry. The service calls the authority-trust resolver with the ticket's exact `authorityId` for the initial URL and every redirect, requires HTTPS, bounds redirects/deadline/response size, parses strict JSON, rejects claim-shaped response keys, and validates the result through `withMetadata()`. Any failure returns the original document unchanged. Parsing, serialization, verification, and redemption never invoke refresh automatically.
 
-The injected `MetadataRefreshProvider` is intentionally a security boundary, not a convenience wrapper around unrestricted `fetch()`. A production provider must validate all DNS answers and public-IP eligibility, pin the outbound connection to a validated address, verify the connected peer, retain TLS hostname validation, avoid unsafe proxy routing, enforce streaming byte/time limits, and surface redirects without following them. Those network-level checks require a concrete transport implementation and integration tests; the SDK service does not claim to perform them itself.
+The bundled Node provider sends a bodyless GET only to HTTPS port 443, rejects queries and unsafe URL components, resolves all DNS answers, rejects the full host if any answer is not public, pins the selected public address in the socket lookup, verifies the TLS certificate/hostname and connected peer, uses an isolated no-proxy Agent, refuses compressed responses, enforces a streamed byte ceiling, and returns redirects without following them. A custom provider for another runtime is trusted application code and must implement equivalent controls; the interface is not a sandbox.
 
 ## 5. Remaining Phase 7 work
 
@@ -52,8 +52,8 @@ The injected `MetadataRefreshProvider` is intentionally a security boundary, not
 
 ### Metadata refresh
 
-- Implement a production-grade provider with DNS/IP destination validation, connection pinning, peer validation, TLS hostname checks, proxy controls, and streamed response limits.
-- Exercise the concrete provider against loopback, private, link-local, multicast, reserved, rebinding, redirect, timeout, and oversized-response cases.
+- Add live HTTPS/DNS integration tests for actual DNS pinning and rebinding resistance, TLS hostname/certificate validation, connected-peer checks, environment-proxy bypass, cancellation, redirect boundaries, and streamed response limits.
+- Keep allowlisted origins dedicated to safe read-only JSON metadata; the current authority manifest allowlist is origin-scoped, not path-scoped.
 - Keep refresh separate from parse, verify, and redeem. Refreshed display data must never change signed claims or authorization decisions.
 
 ### Security and integration hardening
