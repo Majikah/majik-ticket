@@ -84,9 +84,8 @@ export class MajikTicket {
   createDraft<
     P extends TicketProfileId,
     TMetadata extends TicketMetadata = TicketMetadata,
-    V extends number = number,
   >(
-    input: TicketDraftInput<P, TMetadata, V>,
+    input: TicketDraftInput<P, TMetadata>,
   ) {
     return this.#factory.createDraft(input);
   }
