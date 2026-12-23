@@ -290,6 +290,21 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Run corruption detection and checkpointed rollback / restore tests against the durable adapter (Phase 5, merged PR #25).
 - [x] Confirm disconnected scanners cannot be represented as globally coordinated without an explicit mechanism; bearer-copy and coordination limitations are explicit in the threat model.
 
+## Pre-release final SDK wave — planned PRs 1–6
+
+The six PRs below are approved and sequenced. Keep every item unchecked until its implementation or review evidence is merged. Planning documents are in [merged PR #37](https://github.com/Majikah/majik-ticket/pull/37); the active sequence is maintained in [docs/PHASE_7_PLAN.md](docs/PHASE_7_PLAN.md).
+
+- [ ] **PR 1 — Physical core relocation:** move portable domain, identity, errors, validation, CBOR, protocol, profiles, ports, and services under `src/core`; keep adapters, CLI, and Node-specific code outside core; update imports while preserving root, `./cli`, `./cbor`, and `./node` exports.
+- [ ] **PR 2 — Shared pure primitives:** consolidate only genuinely repeated object inspection, JSON snapshot, timestamp, byte, and text mechanics; retain distinct validation limits, canonicalization rules, error codes, and metadata special-value cloning.
+- [ ] **PR 3 — Developer utilities:** add the curated `src/core/utils/index.ts` API and `majik-ticket/utils` package export; delegate builders, parsing, serialization, and inspection to existing core services; ensure inspection reports `trustState: "unverified"` and `verificationStatus: "not_performed"`; do not claim unsupported migration/upgrade support.
+- [ ] **PR 4 — Focused module simplification:** simplify large issuance, verification, authority-trust, V1 wire, storage-adapter, or CLI modules only where a cohesive responsibility or real duplication is demonstrated; preserve observable behavior and all lifecycle/security invariants.
+- [ ] **PR 5 — Live HTTPS integration:** add deterministic local live-network tests for DNS pinning/rebinding, TLS hostname/certificate/peer validation, proxy-environment bypass, in-flight cancellation, manual redirect boundaries, and streamed response-size enforcement without an external internet dependency or weakened production defaults.
+- [ ] **PR 6 — Documentation and final checklist reconciliation:** update README, API reference, architecture, protocol/CLI/security guides where affected, Phase 7 plan, roadmap, and complete checklist to match the merged source and actual test evidence; verify examples, package exports, links, version/runtime claims, and all remaining release blockers.
+
+**Per-PR verification gate:** PRs 1–4 run `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:package`. PR 5 also runs `npm run test:integration`. PR 6 verifies every documented claim against merged code and reruns package validation.
+
+**Scope boundary:** completion of these six PRs is not, by itself, a security certification or stable release. Deployment-owned trust/provider integrations, root/checkpoint operations, broader fuzzing, application metadata semantics, independent security/interoperability review, and Phase 8 conformance/release decisions remain separate gates unless explicitly added to scope.
+
 ## Documentation and release
 
 - [x] README reflects the delivered Phases 0–6 implementation, merged Phase 7 Batch 1 regression coverage (PRs #27–#28), current Phase 7 work, and explicit security limitations.
