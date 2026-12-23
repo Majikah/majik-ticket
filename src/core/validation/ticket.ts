@@ -255,7 +255,6 @@ export function validateTicketDraftSnapshot<
 export function validateTicketDocumentData<
   P extends TicketProfileId,
   TMetadata extends TicketMetadata,
-  V extends number,
 >(
   data: TicketDocumentData<P, TMetadata>,
   profiles: TicketProfileRegistry = createDefaultTicketProfileRegistry(),
