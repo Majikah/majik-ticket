@@ -194,7 +194,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Issuance and consumer-side signed-time eligibility boundaries use injected clocks; clock-skew behavior is bounded and explicitly configured.
 - [x] Usage-policy validation.
 - [x] Authority / issuer / staff signer-policy tests for mandatory signatures, explicit staff, all-of groups, K-of-N alternatives, and authenticated roster failure (PR #20).
-- [ ] Event schedule amendment chain, rollback, and predecessor-signature verification tests remain assigned to the owning authority-context integration; Phase 4 covers resolver freshness / fork result handling.
+- [x] Verify signed authority-context revision chains, predecessor digests, signature failures, gaps, rollback below a ticket-pinned revision, revision regression, and forks (`test/services/authority-trust-service.test.ts`, PR #34); event schedule creation and management remain in MajikEvent.
 - [x] Verify signed replacement-ticket linkage to the exact predecessor ticket ID and canonical document digest, reject predecessor substitution, and retain independent expiry-boundary coverage (`test/e2e/ticket-lifecycle.test.ts`).
 - [x] Duplicate signer identity and signer-purpose substitution tests (PRs #18, #20).
 - [x] Required and optional bound-holder acceptance workflow tests (PR #20).
@@ -238,8 +238,8 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Implement and test consumer-side V1 proof verification, not-before / expiry eligibility, cached revocation status, and authority-context / caller eligibility outcomes (merged PR #22).
 - [x] Implement and merge durable atomic redemption, concurrent presentation, exact replay, process reopen, receipt import, corruption, stale-lock recovery, and checkpointed restore regression coverage (Phase 5, merged PR #25).
 - [x] Implement the out-of-band root trust anchor, signed manifest/roster chain, key-transition proof of possession, issuer delegation, cumulative revocation, and signed context records (Phase 6, merged PR #26).
-- [x] Authenticate multiple signed authority-context revisions and predecessor-digest linkage; reject invalid signatures, revision gaps, revision rollback, and competing successors/forks (`test/services/authority-trust-service.test.ts`, PR #34).).
-- [x] Fail closed as incomplete when a trust bundle rolls back below the authority-context revision and digest pinned by a ticket (`test/services/authority-trust-service.test.ts`, PR #34).).
+- [x] Authenticate multiple signed authority-context revisions and predecessor-digest linkage; reject invalid signatures, revision gaps, revision rollback, and competing successors/forks (`test/services/authority-trust-service.test.ts`, PR #34).
+- [x] Fail closed as incomplete when a trust bundle rolls back below the authority-context revision and digest pinned by a ticket (`test/services/authority-trust-service.test.ts`, PR #34).
 - [x] Apply a newer authenticated event schedule without mutating the original signed ticket claims, `eventId`, or canonical payload digest (`test/e2e/ticket-lifecycle.test.ts`, PR #34).).
 - [x] Confirm a rescheduled start time beyond the ticket's original `expiresAt` does not extend validity; the ticket is expired at the original exact boundary (PR #34).
 - [x] Issue a replacement with a new `ticketId`, bind its exact predecessor ID and canonical payload digest, reject predecessor ID/digest substitution, and verify the original ticket remains immutable and valid (PR #34).
