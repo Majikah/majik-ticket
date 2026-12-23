@@ -19,17 +19,24 @@ export type TicketProfileId =
   | BuiltInTicketProfileId
   | (string & { readonly [customProfileIdBrand]: true });
 
-/** Common EventTicket V1 claims; live schedule details remain in authenticated event context. */
+/** Common and optional extended event-entry@1 claims. */
 export interface EventTicketProfileData {
   readonly eventId: EventId;
   readonly scheduleRevisionAtIssue: number;
   readonly admissionClass?: string;
   readonly section?: string;
+  /** Legacy single-seat reference; entitlement claims use seatAssignments instead. */
   readonly seat?: string;
   readonly gateId?: string;
+  /** Present together with access and partySize for an explicit admission entitlement. */
+  readonly attendanceMode?: EventAttendanceMode;
+  readonly access?: EventAccess;
+  readonly partySize?: number;
+  readonly seatAssignments?: readonly string[];
+  readonly inclusions?: readonly EventTicketInclusion[];
 }
 
-/** Attendance modality is a signed event-entry@2 entitlement. */
+/** Attendance modality is a signed event-entry@1 entitlement. */
 export type EventAttendanceMode = "in-person" | "online" | "hybrid";
 
 /** Explicit signed admission allowlist for event dates or stable session references. */
@@ -67,30 +74,19 @@ export interface EventTicketInclusion {
 }
 
 /**
- * Event-entry@2 adds explicit attendance and inclusion entitlements.
- * The legacy V1-only singular seat claim is intentionally not accepted.
+ * Strongly typed shape for event-entry@1 tickets that carry explicit
+ * attendance, party, and inclusion entitlements.
  */
-export interface EventTicketProfileDataV2 extends EventTicketProfileData {
-  readonly seat?: never;
-  readonly attendanceMode: EventAttendanceMode;
-  readonly access: EventAccess;
-  /** Total attendees, including the primary attendee. */
-  readonly partySize: number;
-  readonly seatAssignments?: readonly string[];
-  readonly inclusions?: readonly EventTicketInclusion[];
-}
+export type EventTicketEntitlementProfileData =
+  Omit<EventTicketProfileData, "seat" | "attendanceMode" | "access" | "partySize"> & {
+    readonly seat?: never;
+    readonly attendanceMode: EventAttendanceMode;
+    readonly access: EventAccess;
+    /** Total attendees, including the primary attendee. */
+    readonly partySize: number;
+  };
 
-/** Version-aware event-entry profile data; an unknown version remains opaque. */
-export type EventTicketProfileDataForVersion<V extends number = number> =
-  number extends V
-    ? EventTicketProfileData | EventTicketProfileDataV2
-    : V extends 1
-      ? EventTicketProfileData
-      : V extends 2
-        ? EventTicketProfileDataV2
-        : Readonly<Record<string, unknown>>;
-
-/** Queue entitlement claims. */
+/**/** Queue entitlement claims. */
 export interface QueueTicketProfileData {
   readonly queueId: string;
   readonly serviceId: string;
@@ -148,23 +144,16 @@ export interface TicketProfileDataMap {
   "access-pass": AccessPassProfileData;
 }
 
-/** Profile-data type for a built-in or custom profile ID and schema version. */
-export type TicketProfileDataFor<
-  P extends TicketProfileId,
-  V extends number = number,
-> = P extends "event-entry"
-  ? EventTicketProfileDataForVersion<V>
-  : P extends keyof TicketProfileDataMap
+/** Profile-data type for a built-in or custom profile ID. */
+export type TicketProfileDataFor<P extends TicketProfileId> =
+  P extends keyof TicketProfileDataMap
     ? TicketProfileDataMap[P]
     : Readonly<Record<string, unknown>>;
 
 /** Versioned profile selector included in a draft or ticket document. */
-export interface TicketProfileDescriptor<
-  P extends TicketProfileId = TicketProfileId,
-  V extends number = number,
-> {
+export interface TicketProfileDescriptor<P extends TicketProfileId = TicketProfileId> {
   readonly id: P;
-  readonly version: V;
+  readonly version: number;
   /** Unknown critical profiles must fail closed. Omitted means critical. */
   readonly critical?: boolean;
 }
