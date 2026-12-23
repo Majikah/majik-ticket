@@ -1288,6 +1288,9 @@ describe("MajikTicket redemption boundary E2E", () => {
     const authorityProof = proofs.signerProofs.find((proof) => proof.role === "authority")!;
     const issuerProof = proofs.signerProofs.find((proof) => proof.role === "issuer")!;
 
+    // Authority and issuer key entries are required to be distinct. Reusing
+    // the issuer key ID as the authority key ID is malformed policy, not
+    // merely a missing-signature condition.
     expect(() => new FinalizedTicket({
       ...data,
       signingPolicy: {
@@ -1295,7 +1298,7 @@ describe("MajikTicket redemption boundary E2E", () => {
         authorityKeyId: ISSUER_KEY_ID,
       },
     } as never, harness.sdk.profiles)).toThrow(expect.objectContaining({
-      code: MAJIK_TICKET_ERROR.MISSING_REQUIRED_SIGNATURE,
+      code: MAJIK_TICKET_ERROR.INVALID_POLICY,
     }));
 
     expect(() => new FinalizedTicket({
