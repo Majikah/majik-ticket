@@ -1,45 +1,49 @@
 import { describe, expectTypeOf, it } from "vitest";
 import type {
+  EventTicketEntitlementProfileData,
   EventTicketProfileData,
-  EventTicketProfileDataV2,
 } from "../../src/core/domain/profiles.js";
 import type { EventMetadata } from "../../src/core/domain/metadata.js";
 import type { TicketDraftInput } from "../../src/core/domain/types.js";
 import type { MajikTicketDraft } from "../../src/core/domain/draft.js";
 import { MajikTicketFactory } from "../../src/core/services/factory.js";
 
-type V1Input = TicketDraftInput<"event-entry", never, 1>;
-type V2Input = TicketDraftInput<"event-entry", never, 2>;
+type EventInput = TicketDraftInput<"event-entry", never>;
+type EntitledEventInput = Omit<EventInput, "profileData"> & {
+  readonly profileData: EventTicketEntitlementProfileData;
+};
 
-function createV1(factory: MajikTicketFactory, input: V1Input): MajikTicketDraft<"event-entry", never, 1> {
+function createLegacyEventDraft(
+  factory: MajikTicketFactory,
+  input: EventInput,
+): MajikTicketDraft<"event-entry", never> {
   return factory.createDraft(input);
 }
-function createV2(factory: MajikTicketFactory, input: V2Input): MajikTicketDraft<"event-entry", never, 2> {
+
+function createEntitledEventDraft(
+  factory: MajikTicketFactory,
+  input: EntitledEventInput,
+): MajikTicketDraft<"event-entry", never> {
   return factory.createDraft(input);
 }
 
-function inferLiteralV1(
+function inferEventEntryVersionOne(
   factory: MajikTicketFactory,
-  input: Omit<V1Input, "profile">,
-): MajikTicketDraft<"event-entry", never, 1> {
-  return factory.createDraft({ ...input, profile: { id: "event-entry", version: 1 } });
+  input: Omit<EntitledEventInput, "profile">,
+): MajikTicketDraft<"event-entry", never> {
+  return factory.createDraft<"event-entry", never>({
+    ...input,
+    profile: { id: "event-entry", version: 1 },
+  });
 }
 
-function inferLiteralV2(
-  factory: MajikTicketFactory,
-  input: Omit<V2Input, "profile">,
-): MajikTicketDraft<"event-entry", never, 2> {
-  return factory.createDraft({ ...input, profile: { id: "event-entry", version: 2 } });
-}
-
-describe("event-entry versioned TypeScript contract", () => {
-  it("keeps V1 profile data separate from V2 entitlements", () => {
-    expectTypeOf<V1Input["profileData"]>().toEqualTypeOf<EventTicketProfileData>();
-    expectTypeOf<V2Input["profileData"]>().toEqualTypeOf<EventTicketProfileDataV2>();
-    expectTypeOf(createV1).returns.toEqualTypeOf<MajikTicketDraft<"event-entry", never, 1>>();
-    expectTypeOf(createV2).returns.toEqualTypeOf<MajikTicketDraft<"event-entry", never, 2>>();
-    expectTypeOf(inferLiteralV1).returns.toEqualTypeOf<MajikTicketDraft<"event-entry", never, 1>>();
-    expectTypeOf(inferLiteralV2).returns.toEqualTypeOf<MajikTicketDraft<"event-entry", never, 2>>();
+describe("event-entry@1 TypeScript contract", () => {
+  it("keeps legacy and explicit entitlement claims under one profile version", () => {
+    expectTypeOf<EventInput["profileData"]>().toEqualTypeOf<EventTicketProfileData>();
+    expectTypeOf<EntitledEventInput["profileData"]>().toEqualTypeOf<EventTicketEntitlementProfileData>();
+    expectTypeOf(createLegacyEventDraft).returns.toEqualTypeOf<MajikTicketDraft<"event-entry", never>>();
+    expectTypeOf(createEntitledEventDraft).returns.toEqualTypeOf<MajikTicketDraft<"event-entry", never>>();
+    expectTypeOf(inferEventEntryVersionOne).returns.toEqualTypeOf<MajikTicketDraft<"event-entry", never>>();
   });
 
   it("supports online as a first-class display-only event venue value", () => {
@@ -51,6 +55,8 @@ describe("event-entry versioned TypeScript contract", () => {
       startsAt: "2027-04-01T09:00:00.000Z",
       venue: "online",
     };
-    expectTypeOf(metadata.venue).toEqualTypeOf<"online" | import("../../src/core/domain/metadata.js").EventVenueAddress | undefined>();
+    expectTypeOf(metadata.venue).toEqualTypeOf<
+      "online" | import("../../src/core/domain/metadata.js").EventVenueAddress | undefined
+    >();
   });
 });
