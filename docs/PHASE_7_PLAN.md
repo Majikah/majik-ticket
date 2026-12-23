@@ -109,7 +109,7 @@ The focused regression suites are `test/validation/untrusted-input.test.ts`, `te
 
 These are maintainer-run validation tasks. No CI workflows will be added.
 
-## 8. Security invariants
+## 9. Security invariants
 
 - A signed `eventId` does not identify the event a scanner is currently serving. The scanner supplies an expected event from trusted configuration.
 - Required but unavailable event, holder, trust, status, or authority-context evidence is indeterminate and blocks admission.
@@ -118,7 +118,7 @@ These are maintainer-run validation tasks. No CI workflows will be added.
 - `expiresAt` is immutable signed business validity. An authority-context update cannot extend it; V1 uses replacement tickets when a longer entitlement is required.
 - No ticket-embedded public key, unsigned metadata URL, or caller-controlled context may establish its own trust.
 
-## 9. Exit criteria
+## 10. Exit criteria
 
 Phase 7 is complete when production provider integrations and required CLI operations are implemented, metadata refresh has the required network safeguards, adversarial and profile coverage is complete, packaging/runtime behavior is reviewed, operational guidance is published, and all maintainer validation gates pass.
 
