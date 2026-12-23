@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { isWellFormedUnicodeString, snapshotJsonValue, utf8ByteLength } from "../../../../src/core/utils/primitives/json.js";
+import { isWellFormedUnicodeString, utf8ByteLength } from "../../../../src/core/utils/primitives/json.js";
+import { snapshotJsonValue } from "../../../../src/core/validation/strict-json.js";
 
 describe("core JSON primitives", () => {
   it("recognizes well-formed Unicode and counts UTF-8 bytes", () => {
