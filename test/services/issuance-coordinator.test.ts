@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { KeyId, MajikKey } from "@majikah/majik-key";
 import { MajikSignatureEnvelopeV2, MajikSignatureRecordV2 } from "@majikah/majik-signature";
 import type { TicketSignerIdentity } from "../../src/domain/types.js";
+import { MajikTicketError } from "../../src/errors/errors.js";
+import { createSeededRandom } from "../fuzzing/seeded-random.js";
 import { MajikKeySigningProvider } from "../../src/adapters/majik-key-signing-provider.js";
 import type { MajikKeySignerBinding } from "../../src/adapters/majik-key-signing-provider.js";
 import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, parseSignerId } from "../../src/identity/ids.js";
@@ -481,6 +483,35 @@ describe("MajikTicketIssuanceCoordinator", () => {
       code: "UNTRUSTED_AUTHORITY",
     });
     expect(authorityReference).toBeDefined();
+  });
+
+  it("rejects a reproducible seeded campaign of malformed issuance-session checkpoints", async () => {
+    const first = await createCoordinator();
+    const pending = await first.coordinator.issue(first.draft);
+    const session = first.coordinator.exportPending(pending);
+
+    const attacks: Array<(candidate: Record<string, unknown>, sample: number) => void> = [
+      (candidate) => { candidate.schema = "MJKTIX-ISSUANCE-SESSION/2"; },
+      (candidate, sample) => { candidate.version = sample + 2; },
+      (candidate) => { candidate.issuedAt = "not-a-canonical-timestamp"; },
+      (candidate) => { candidate.draft = null; },
+      (candidate) => { candidate.signatureEnvelope = null; },
+      (candidate) => { candidate.signerProofs = []; },
+      (candidate) => { candidate.signerProofs = null; },
+      (candidate) => { candidate.signerProofs = new Array(129).fill(null); },
+      (candidate) => { candidate.extraField = "unexpected"; },
+      (candidate) => {
+        const references = candidate.signerProofs as unknown[];
+        candidate.signerProofs = [references[0], references[0]];
+      },
+    ];
+    const next = createSeededRandom(0x1a5510ca);
+
+    for (let sample = 0; sample < 40; sample += 1) {
+      const candidate = JSON.parse(JSON.stringify(session)) as Record<string, unknown>;
+      attacks[next() % attacks.length]!(candidate, sample);
+      await expect(first.coordinator.restorePending(candidate)).rejects.toBeInstanceOf(MajikTicketError);
+    }
   });
 
 });
