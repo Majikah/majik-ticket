@@ -46,7 +46,7 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 ## Phase 7 — CLI, integrations, and adversarial hardening
 
-**Status:** In progress.
+**Status:** In progress — pre-release final SDK wave planned (PRs 1–6).
 
 **Batch 1 — merged:** [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28) add event/organizer isolation, cross-ticket substitution, holder mismatch, exact expiry, missing scanner event-context, and bearer-copy regression coverage.
 
