@@ -187,6 +187,7 @@ describe("MJKTIX V1 authority records", () => {
     expect(() => parseAuthorityTrustBundle(altered)).toThrow();
     expect(() => parseAuthorityTrustBundle(bytes.subarray(0, 3))).toThrow();
   });
+
   it("keeps seeded authority trust-bundle mutations within typed parser boundaries", () => {
     const bundle: AuthorityTrustBundle = Object.freeze({
       schema: "MJKTIX-AUTHORITY-TRUST-BUNDLE",
