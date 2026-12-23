@@ -15,7 +15,7 @@ MajikTicket remains a portable credential, verification, and redemption SDK. Maj
 ## 2. Goals
 
 1. Preserve the current `event-entry@1` claim schema and existing serialized documents.
-2. Introduce `event-entry@2` as an explicit, versioned schema for richer admission and inclusion claims.
+2. Introduce `event-entry@1` as an explicit, versioned schema for richer admission and inclusion claims.
 3. Put attendance mode, access dates/sessions, party size, seat assignments, and inclusion grants inside the canonical signed ticket payload.
 4. Make date scopes explicit and stable at issuance; adding event dates later must not silently broaden an existing ticket.
 5. Model complimentary ticket inclusions, giveaways, and paid add-ons using one inclusion structure.
@@ -49,9 +49,9 @@ This gives MajikEvent one portable event credential while retaining version disp
 
 This works with the current one-scope redemption model, but multiplies documents and signing operations, makes group bookings cumbersome, and does not provide the requested single credential for multi-day or group admission. MajikEvent may still issue separate linked credentials when attendees need to arrive independently.
 
-## 5. Event-entry@2 signed claim model
+## 5. Event-entry@1 signed claim model
 
-The profile identifier remains `event-entry`; its descriptor version is `2`. The existing `event-entry@1` handler and validator remain available without semantic changes.
+The profile identifier and descriptor version remain `event-entry@1`. The event profile validator accepts either the existing basic event claims or the complete entitlement-bearing shape below. If any entitlement field is supplied, `attendanceMode`, `access`, and `partySize` are required together; partial entitlement sets are invalid.
 
 The following is the conceptual TypeScript shape. Exact public names and overloads may be refined in the implementation plan, but the distinctions and semantics are requirements.
 
@@ -87,7 +87,7 @@ interface EventTicketInclusion {
   redemption: EventInclusionRedemption;
 }
 
-interface EventTicketProfileDataV2 {
+interface EventTicketEntitlementProfileData {
   eventId: EventId;
   scheduleRevisionAtIssue: number;
   attendanceMode: EventAttendanceMode;
@@ -177,7 +177,7 @@ The scope key is derived from and checked against signed claims. A caller cannot
 
 The same ticket can have one independently consumed admission scope for each authorized date/session and independent collection scopes for each inclusion. By default, one admission redemption per authorized date/session admits the whole party. One inclusion redemption per authorized inclusion scope fulfills its full quantity.
 
-The existing `TicketUsagePolicy` continues to govern how many times a scope may be consumed. For legacy profiles the only scope is the ticket itself, preserving current behavior. For `event-entry@2`, the event profile exposes the allowed scopes and the usage policy is applied to the selected scope; inclusion scopes use their explicit one-redemption-per-scope rule. No profile may bypass the store's atomic quota enforcement.
+The existing `TicketUsagePolicy` continues to govern how many times a scope may be consumed. For legacy profiles the only scope is the ticket itself, preserving current behavior. For `event-entry@1` entitlement-bearing tickets, the event profile exposes the allowed scopes and the usage policy is applied to the selected scope; inclusion scopes use their explicit one-redemption-per-scope rule. No profile may bypass the store's atomic quota enforcement.
 
 ## 7. Receipt and idempotency requirements
 
