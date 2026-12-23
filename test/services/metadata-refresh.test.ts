@@ -151,6 +151,7 @@ describe("MajikTicket metadata refresh service", () => {
     expect(h.provider.fetchOne).toHaveBeenCalledWith(
       new URL(REFRESH_URL),
       expect.objectContaining({
+        method: "GET",
         redirect: "manual",
         maxResponseBytes: 65_536,
         timeoutMs: 5_000,
