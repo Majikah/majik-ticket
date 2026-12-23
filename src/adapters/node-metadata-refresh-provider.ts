@@ -177,11 +177,17 @@ export class NodeMetadataRefreshProvider implements MetadataRefreshProvider {
 
     // The lookup callback never performs a second DNS lookup. TLS still sees
     // the original hostname, so certificate hostname verification is retained.
-    const pinnedLookup = ((
-      _host: string,
-      _lookupOptions: unknown,
-      callback: (error: NodeJS.ErrnoException | null, address: string, family: number) => void,
-    ) => callback(null, pinned.address, pinned.family)) as NonNullable<RequestOptions["lookup"]>;
+    const pinnedLookup: NonNullable<RequestOptions["lookup"]> = (
+      _host,
+      lookupOptions,
+      callback,
+    ) => {
+      if (lookupOptions.all) {
+        callback(null, [{ address: pinned.address, family: pinned.family }]);
+      } else {
+        callback(null, pinned.address, pinned.family);
+      }
+    };
 
     return new Promise<MetadataRefreshHttpResponse>((resolve, reject) => {
       let settled = false;
