@@ -52,14 +52,15 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 **Initial CLI batch — merged in PR #30:** Implements draft validation, one-invocation issue/finalize, explicitly unverified inspect, service-backed verify, and verify-then-redeem through the same `MajikTicket` facade used by TypeScript clients. It adds a local host-provider contract, opaque `provider:handle` key references, stable JSON/exit-code behavior, a persistent redemption-attempt file for exact retries, and a package export/runtime smoke check wired into `prepublishOnly`.
 
-**Metadata refresh service — this batch:** Adds an explicit caller-invoked `MajikTicketMetadataRefreshService`, authenticated origin checks, manual per-hop redirect validation, strict JSON and metadata validation, deadline/response bounds, and immutable fallback to the original local metadata snapshot. A concrete network provider with DNS/IP pinning and streamed enforcement remains deployment/integration work.
+**Metadata refresh — this batch:** Adds an explicit caller-invoked `MajikTicketMetadataRefreshService` and the Node-only `NodeMetadataRefreshProvider`. The bundled transport is fixed to GET over direct HTTPS/443, validates all DNS answers, pins the selected address, checks the TLS peer, disables environment proxies, refuses compression/query strings, and bounds streamed responses. Live HTTPS/DNS-rebinding integration tests remain open.
 
 **Remaining work:**
 
 - Provide and validate production host-provider modules for actual deployments, including local key resolution, root/trust provisioning, authenticated scanner/event/holder context, durable redemption store, receipt signing, and scanner identity.
 - Design and implement a secure persistent pending-issuance workflow before making `cosign` and `finalize` operational; their current SDK `PendingTicket` handles are process-local.
 - Implement ledger and authority-trust import/export/diagnostic command workflows.
-- Implement and integration-test a production metadata provider with DNS/IP filtering, connection pinning, peer validation, TLS hostname checks, proxy controls, streaming response limits, and redirect/timeout defenses.
+- Add live HTTPS integration tests for DNS pinning/rebinding, TLS hostname and peer validation, environment-proxy bypass, cancellation, and streamed response limits; retain equivalent requirements for any custom non-Node provider.
+- Keep metadata allowlisted origins dedicated to safe read-only JSON resources; the current manifest model is origin-scoped rather than path-scoped.
 - Add malformed-input fuzzing and the remaining signer-substitution, downgrade, manipulated-clock, replay, stale-revocation, and fork/rollback scenarios.
 - Expand profile-specific lifecycle tests and run package/runtime compatibility checks on the declared Node.js minimum and any additional claimed runtimes.
 - Complete operational documentation and release-security review.
