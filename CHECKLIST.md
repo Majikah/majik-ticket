@@ -240,7 +240,7 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Implement the out-of-band root trust anchor, signed manifest/roster chain, key-transition proof of possession, issuer delegation, cumulative revocation, and signed context records (Phase 6, merged PR #26).
 - [x] Authenticate multiple signed authority-context revisions and predecessor-digest linkage; reject invalid signatures, revision gaps, revision rollback, and competing successors/forks (`test/services/authority-trust-service.test.ts`, PR #34).
 - [x] Fail closed as incomplete when a trust bundle rolls back below the authority-context revision and digest pinned by a ticket (`test/services/authority-trust-service.test.ts`, PR #34).
-- [x] Apply a newer authenticated event schedule without mutating the original signed ticket claims, `eventId`, or canonical payload digest (`test/e2e/ticket-lifecycle.test.ts`, PR #34).).
+- [x] Apply a newer authenticated event schedule without mutating the original signed ticket claims, `eventId`, or canonical payload digest (`test/e2e/ticket-lifecycle.test.ts`, PR #34).
 - [x] Confirm a rescheduled start time beyond the ticket's original `expiresAt` does not extend validity; the ticket is expired at the original exact boundary (PR #34).
 - [x] Issue a replacement with a new `ticketId`, bind its exact predecessor ID and canonical payload digest, reject predecessor ID/digest substitution, and verify the original ticket remains immutable and valid (PR #34).
 - [x] Explicit metadata refresh is implemented and covered by service and Node-provider tests (PR #31; `test/services/metadata-refresh.test.ts` and `test/node/metadata-refresh-provider.test.ts`). Live network/DNS/TLS integration remains a separate open gate.
