@@ -224,6 +224,7 @@ describe("AuthorityTrustService", () => {
     expect(allowed).toMatchObject({ status: "trusted" });
     expect(outsideWindow).toMatchObject({ status: "unauthorized" });
   });
+
   it("authenticates multiple signed context revisions and resolves the latest effective successor", async () => {
     const revision2 = createContextRevision(
       2,
