@@ -254,6 +254,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Attempt to use refreshed display metadata to override signed ticket claims or authority-controlled status.
 - [x] Run corruption detection and checkpointed rollback / restore tests against the durable adapter (Phase 5, merged PR #25).
 - [x] Demonstrate and document that disconnected scanners cannot be represented as globally coordinated without an explicit mechanism (Phase 7 Batch 1 bearer-copy test).
+- [ ] Run and pass the Phase 7 Batch 1 isolation E2E test, maintainer typecheck, full test suite, and build before merge (PR #28).
 
 ## Documentation and release
 

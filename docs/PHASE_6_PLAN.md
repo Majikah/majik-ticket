@@ -51,6 +51,8 @@ Implementation and focused tests are included for deterministic-CBOR trust-bundl
 
 The maintainer validated and merged the Phase 6 core implementation in PR #26. Its core exit criteria are satisfied; concrete transport providers, protected key backup, and storage retention remain deployment-specific integrations.
 
+Validation commands used before merge:
+
 ```powershell
 npm run typecheck
 npm test
