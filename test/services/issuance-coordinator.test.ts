@@ -352,17 +352,22 @@ describe("MajikTicketIssuanceCoordinator", () => {
     const first = await createCoordinator();
     const pending = await first.coordinator.issue(first.draft);
     const session = first.coordinator.exportPending(pending);
-    const firstReference = session.signerProofs[0]!;
+    const authorityReference = session.signerProofs.find((reference) =>
+      reference.signerId === AUTHORITY_SIGNER_ID,
+    )!;
+    const alternateFingerprint = session.signerProofs.find((reference) =>
+      reference.signerId !== AUTHORITY_SIGNER_ID,
+    )!.keyFingerprint;
     const tampered = {
       ...session,
-      signerProofs: session.signerProofs.map((reference, index) =>
-        index === 0
-          ? { ...reference, keyFingerprint: "AQ==" }
+      signerProofs: session.signerProofs.map((reference) =>
+        reference.signerId === AUTHORITY_SIGNER_ID
+          ? { ...reference, keyFingerprint: alternateFingerprint }
           : reference,
       ),
     };
     await expect(first.coordinator.restorePending(tampered)).rejects.toMatchObject({
       code: "UNTRUSTED_AUTHORITY",
     });
-    expect(firstReference).toBeDefined();
+    expect(authorityReference).toBeDefined();
   });
