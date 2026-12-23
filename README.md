@@ -4,7 +4,7 @@
 
 MajikTicket defines a portable ticket document and the lifecycle services for issuing, parsing, verifying, presenting, and redeeming tickets. Its common protocol supports event admission, queues, boarding, reservations, claims, access passes, and application-defined profiles.
 
-> **Project status:** Phases 0–6 are delivered. Phase 7 Batch 1 regression coverage was merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28); the initial SDK-backed CLI workflows were merged in [PR #30](https://github.com/Majikah/majik-ticket/pull/30). The SDK now includes an authority-scoped metadata-refresh service and a Node-only pinned HTTPS GET provider available from `majik-ticket/node`. The bundled transport checks DNS answers, pins the connection, verifies the TLS peer, bypasses environment proxies, and enforces strict response bounds. Live DNS/TLS/rebinding integration tests, persistent multi-step issuance, ledger/trust import/export commands, remaining adversarial coverage, broader profile testing, and release hardening remain open. Neither these integrations nor the regression suites constitute an independent security certification or complete MJKTIX V1 conformance.
+> **Project status:** Phases 0–6 are delivered. Phase 7 security-boundary regression coverage is merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28); the initial SDK-backed CLI workflows and package smoke-test gate are merged in [PR #30](https://github.com/Majikah/majik-ticket/pull/30); and the explicit metadata-refresh service plus Node-only pinned HTTPS GET provider are merged in [PR #31](https://github.com/Majikah/majik-ticket/pull/31). Phase 7 remains in progress: live HTTPS/DNS-rebinding integration tests, production host-provider configuration, persistent multi-step issuance, ledger/trust CLI operations, remaining adversarial and profile coverage, and release hardening remain open. These implementations and tests do not constitute an independent security certification or complete MJKTIX V1 conformance.
 
 ## What the SDK provides
 
@@ -30,7 +30,7 @@ MajikTicket defines a portable ticket document and the lifecycle services for is
 
 ## Package and runtime
 
-The package manifest declares the npm package name `majik-ticket`, version `1.0.0`, and Node.js `>=22.12.0`. The root export is browser-safe; the `./node` export contains Node.js-specific storage adapters. The package registers `mjktix` as its primary executable and `majik-ticket` as an alias to the same entry point.
+The package manifest declares the npm package name `majik-ticket`, version `1.0.0`, and Node.js `>=22.12.0`. The root export is browser-safe; the `./node` export contains Node.js-specific storage and transport adapters. The package registers `mjktix` as its primary executable and `majik-ticket` as an alias to the same entry point.
 
 Supported initial CLI workflows are draft validation, single-invocation issuance, inspect, verify, and redeem. Verify and redeem are separate operations; redeem verifies first and requires an attempt file to preserve retry identity. Multi-step `cosign`/`finalize` are not available until the SDK has a persistent pending-issuance contract. Ledger/trust operational commands also remain open. See the [CLI guide](docs/CLI.md) and [API reference](docs/API_REFERENCE.md).
 
@@ -40,22 +40,20 @@ Do not assume the package has been published to a registry merely because its ma
 
 | Document | Purpose |
 | --- | --- |
-| [MJKTIX specification](MJKTIX_SPEC.md) | Protocol, payload, proof, CBOR, versioning, and conformance requirements. |
-| [API reference](docs/API_REFERENCE.md) | Implemented public API, resolver contracts, authority trust, and redemption services. |
+| [MJKTIX specification](MJKTIX_SPEC.md) | Normative protocol, authenticated payload, proof model, JSON/CBOR encoding, identity, versioning, and conformance requirements. |
+| [API reference](docs/API_REFERENCE.md) | Implemented public API, resolver contracts, authority trust, metadata refresh, and redemption services. |
 | [Architecture](docs/ARCHITECTURE.md) | Module boundaries, dependencies, service responsibilities, and adapter design. |
 | [Ticket lifecycle](docs/TICKET_LIFECYCLE.md) | Issuance, holder acceptance, finalization, presentation, verification, and redemption. |
 | [Offline verification guide](docs/OFFLINE_VERIFICATION.md) | Host-side trust, identity, clock, context, and eligibility integration. |
 | [Authority updates](docs/AUTHORITY_UPDATES.md) | Signed context updates, rescheduling, cancellation, revocation, replacement, and future amendments. |
-| [Display metadata](docs/DISPLAY_METADATA.md) | Typed metadata, validation, serialization, and safe refresh boundaries. |
-| [V1 display metadata encoding](docs/V1_DISPLAY_METADATA.md) | Exact V1 JSON/CBOR mapping, binary representations, and size limits. |
-| [Identity and hashing](docs/IDENTITY_AND_HASHING.md) | UUIDv4 identifiers, MajikHash, digest scopes, and domain separation. |
+| [Display metadata](docs/DISPLAY_METADATA.md) | Typed metadata, exact V1 JSON/CBOR representations, validation, and safe refresh boundaries. |
 | [CLI guide](docs/CLI.md) | Provider composition, commands, output/exit contracts, and operational limitations. |
 | [Threat model](docs/THREAT_MODEL.md) | Threats, trust boundaries, mitigations, and explicit non-claims. |
-| [E2E test matrix](docs/E2E_TEST_MATRIX.md) | Regression coverage by lifecycle stage and security boundary. |
-| [Implementation history](docs/IMPLEMENTATION_HISTORY.md) | Accepted design decisions and phase delivery history. |
-| [Roadmap](ROADMAP.md) | Current phase status and remaining work. |
-| [Development checklist](CHECKLIST.md) | Detailed implementation, adversarial, and release gates. |
-| [Contributing](CONTRIBUTING.md) | Contribution, documentation, security, and validation expectations. |
+| [Implementation history](docs/IMPLEMENTATION_HISTORY.md) | Accepted design decisions and completed-phase delivery history. |
+| [Phase 7 plan](docs/PHASE_7_PLAN.md) | Active CLI, integration, adversarial-testing, and release-hardening work. |
+| [Roadmap](ROADMAP.md) | Phase-level status and remaining milestones. |
+| [Development checklist](CHECKLIST.md) | Implementation gates and the consolidated automated-test coverage map. |
+| [Contributing](CONTRIBUTING.md) | Contribution, documentation, security, and validation expectations.
 
 ## Development
 
