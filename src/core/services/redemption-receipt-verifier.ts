@@ -23,7 +23,9 @@ export interface TicketRedemptionReceiptTrustedSigner {
   readonly expected: ExpectedSignerV2;
 }
 
+/** Resolves receipt signers only from independently trusted local identity data. */
 export interface TicketRedemptionReceiptTrustResolver {
+  /** Resolve the receipt signer and expected cryptographic key from independent trust data. */
   resolveSigner(identity: TicketRedemptionReceiptSignerIdentity): Promise<TicketRedemptionReceiptTrustedSigner | undefined>;
 }
 
@@ -33,6 +35,8 @@ export class MajikTicketRedemptionReceiptVerifier {
   readonly #clock: ClockProvider;
   readonly #clockSkewToleranceMs: number;
 
+  /** Configure receipt verification with a trusted signer resolver and clock. */
+  /** Configure receipt verification with independently trusted signers and a clock. */
   constructor(options: {
     readonly trustResolver: TicketRedemptionReceiptTrustResolver;
     readonly clock?: ClockProvider;
@@ -47,6 +51,7 @@ export class MajikTicketRedemptionReceiptVerifier {
     this.#clockSkewToleranceMs = skew;
   }
 
+  /** Verify receipt structure, signature, signer authorization, and validity at the injected time. */
   async verify(receipt: TicketRedemptionReceipt): Promise<TicketRedemptionReceiptVerifierResult> {
     try {
       validateTicketRedemptionReceipt(receipt);

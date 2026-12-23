@@ -20,9 +20,13 @@ export interface TicketIssuanceSession {
 }
 
 /** Issuance operations implemented by the Phase 3 cryptographic workflow. */
+/** Application-facing contract for issuing and finalizing multi-signer tickets. */
 export interface TicketIssuerPort {
+  /** Start issuance and collect the mandatory authority and issuer proofs. */
   issue(draft: MajikTicketDraft): Promise<PendingTicket>;
+  /** Collect one authorized staff or bound-holder proof. */
   collectSignature(pending: PendingTicket, signerId: SignerId): Promise<PendingTicket>;
+  /** Seal and finalize a pending ticket after all required proofs are present. */
   finalize(pending: PendingTicket): Promise<FinalizedTicket>;
   /** Export a pending handle without exporting or serializing private key material. */
   exportPending?(pending: PendingTicket): TicketIssuanceSession;
@@ -35,26 +39,32 @@ export interface TicketIssuerPort {
  * and fails explicitly when the Phase 3 signing workflow is not configured.
  */
 export class MajikTicketIssuer {
+  /** Wrap the application-provided issuance workflow. */
   constructor(private readonly implementation?: TicketIssuerPort) {}
 
+  /** Start the configured issuance workflow for a validated draft. */
   issue(draft: MajikTicketDraft): Promise<PendingTicket> {
     return this.#require("issue").issue(draft);
   }
 
+  /** Collect one outstanding authorized signer proof and return a new pending handle. */
   collectSignature(pending: PendingTicket, signerId: SignerId): Promise<PendingTicket> {
     return this.#require("collectSignature").collectSignature(pending, signerId);
   }
 
+  /** Verify required proofs and produce the immutable finalized ticket document. */
   finalize(pending: PendingTicket): Promise<FinalizedTicket> {
     return this.#require("finalize").finalize(pending);
   }
 
+  /** Export public issuance evidence for a resumable session file. */
   exportPending(pending: PendingTicket): TicketIssuanceSession {
     const implementation = this.#require("exportPending");
     if (!implementation.exportPending) throw new OperationNotImplementedError("persistent ticket issuance session export");
     return implementation.exportPending(pending);
   }
 
+  /** Restore a session after re-resolving current trust and re-verifying its proofs. */
   restorePending(session: unknown): Promise<PendingTicket> {
     const implementation = this.#require("restorePending");
     if (!implementation.restorePending) throw new OperationNotImplementedError("persistent ticket issuance session restore");

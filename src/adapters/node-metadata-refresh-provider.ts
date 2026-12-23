@@ -2,6 +2,7 @@ import { NodeMetadataRefreshProviderTransport } from "./internal/node-metadata-r
 
 /** Node.js-only adapters for the MajikTicket protocol. */
 export class NodeMetadataRefreshProvider extends NodeMetadataRefreshProviderTransport {
+  /** Create the hardened Node.js HTTPS transport used by explicit metadata refresh. */
   constructor() {
     super();
   }

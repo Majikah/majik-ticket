@@ -1,30 +1,62 @@
 # MajikTicket
 
-**A CBOR-first, offline-first ticketing protocol and TypeScript SDK for cryptographically verifiable tickets.**
+**A CBOR-first, offline-first ticket protocol and TypeScript SDK for cryptographically verifiable tickets.**
 
-MajikTicket defines a portable ticket document and the lifecycle services for issuing, parsing, verifying, presenting, and redeeming tickets. Its common protocol supports event admission, queues, boarding, reservations, claims, access passes, and application-defined profiles.
+MajikTicket provides a portable ticket format and the building blocks to issue, verify, present, and redeem tickets. It is designed for event admission and other applications that need signed, portable entitlements without making the ticket format depend on one ticketing platform.
 
-> **Project status:** Phases 0–6 are delivered. Phase 7 security-boundary coverage is merged in [PR #27](https://github.com/Majikah/majik-ticket/pull/27) and [PR #28](https://github.com/Majikah/majik-ticket/pull/28); the initial SDK-backed CLI and package gate in [PR #30](https://github.com/Majikah/majik-ticket/pull/30); and the explicit metadata-refresh service and Node HTTPS provider in [PR #31](https://github.com/Majikah/majik-ticket/pull/31). The consolidated Phase 7 implementation adds resumable multi-party issuance, local ledger diagnostics/export, structural authority-bundle inspection, all-profile lifecycle round-trips, and a bounded malformed-CBOR mutation corpus. Phase 7 remains in progress: live HTTPS/DNS-rebinding integration tests, production host-provider configuration, authority-trust import/checkpoint workflows, expanded fuzz/adversarial coverage, and release validation remain open. These changes do not constitute an independent security certification or frozen MJKTIX V1 conformance.
+The SDK supports event-entry, queue, boarding, reservation, claim, and access-pass profiles. Applications can add their own versioned profiles while keeping protocol parsing and validation separate from application-specific decisions.
 
-## What the SDK provides
+## What it provides
 
-- A typed ticket domain model with separate authority, issuer, staff signer, holder, verifier, and redeemer responsibilities.
-- Flat root-orchestrator shortcuts for creating and beginning issuance of event, queue, boarding-pass, reservation, claim, and access-pass tickets, including in-person, online, and hybrid event attendance.
-- Event-entry@1 signed attendance modes, multi-day/session access, party size, seat assignments, and unified included/giveaway/paid-add-on entitlements. Scoped redemption is a separate follow-on.
-- MJKTIX V1 documents using canonical deterministic CBOR, strict version dispatch, bounded parsing, and an authenticated payload separated from replaceable display metadata.
-- Multi-party issuance with mandatory authority and issuer proofs, policy-controlled staff signatures, optional or required holder acceptance, envelope sealing, and a separate authority finalization attestation.
-- Offline consumer verification using independently provisioned trust, authenticated signer rosters, status/revocation evidence, authority context, holder identity, and application eligibility.
-- Durable local redemption with an atomic file-backed reference store, signed receipts, idempotent retries, and checkpoint-aware restore.
-- Phase 6 authority manifests, key transitions, issuer delegation, signed status/context chains, portable trust bundles, and transport-neutral receipt reconciliation.
-- A Node.js CLI that delegates supported operations to the same public services as TypeScript applications.
-- An explicit, opt-in metadata refresh service plus a Node-only GET transport with DNS pinning and bounded HTTPS response handling; the original local ticket snapshot is preserved when refresh fails.
+- **Portable ticket documents.** MJKTIX V1 uses deterministic CBOR, strict version dispatch, bounded parsing, and a defined authenticated payload.
+- **Multiple signer roles.** Authority and issuer signatures are mandatory. Event owners can require staff co-signatures and, where the holder key is available to the issuer workflow, holder acceptance.
+- **Event entitlements.** Event-entry@1 supports in-person, online, and hybrid attendance, date- or session-based access, party size, seat assignments, and signed inclusions.
+- **Independent verification.** Applications provide authority trust, authenticated signer rosters, ticket-status evidence, holder identity, and their own admission rules.
+- **Separate redemption.** A durable redemption store enforces the signed use allowance and returns signed receipts. Verification alone does not reserve or consume a use.
+- **Node.js integrations.** Optional adapters include a local file-backed redemption store and a bounded HTTPS metadata-refresh provider.
+- **A service-backed CLI.** The CLI delegates key resolution and deployment trust to an operator-owned local provider module.
 
-## Quick profile creation
+## Install
 
-The root `MajikTicket` façade exposes profile-specific helpers so applications do not need to repeat a built-in profile descriptor:
+MajikTicket requires Node.js **22.12.0 or newer**.
 
-```ts
-const eventDraft = sdk.createOnlineEventDraft({
+Once the package is published to the npm registry:
+
+~~~sh
+npm install majik-ticket
+~~~
+
+For key management, the companion Majik Key package is:
+
+~~~sh
+npm install @majikah/majik-key
+~~~
+
+The repository's package version is not proof that a registry release is available. Check the published registry version before using these commands in a production installation.
+
+## Start here
+
+| I need to… | Read |
+| --- | --- |
+| Install the SDK and build an organizer or scanner integration | [Installation guide](INSTALLATION_GUIDE.md) |
+| Find exported classes, types, interfaces, methods, and their responsibilities | [API reference](API_REFERENCE.md) |
+| Configure and operate the command-line tools | [CLI guide](CLI_README.md) |
+| Understand security assumptions and report a vulnerability | [Security policy](SECURITY.md) |
+| Read the normative ticket format and protocol rules | [MJKTIX specification](MJKTIX_SPEC.md) |
+| Contribute changes | [Contributing](CONTRIBUTING.md) |
+
+## A small example
+
+The profile helper supplies the event-entry profile descriptor and signs the attendance mode as part of the event entitlement. The configured issuer service still has to complete the required signing steps.
+
+~~~ts
+import { MajikTicket } from "majik-ticket";
+
+// Assume sdk is configured with your authority, signer, and issuer providers
+// as shown in the installation guide.
+const sdk = await createConfiguredTicketSdk();
+
+const pending = await sdk.issueInPersonEvent({
   authorityId,
   issuerId,
   validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
@@ -42,79 +74,36 @@ const eventDraft = sdk.createOnlineEventDraft({
   },
 });
 
-// This starts issuance and returns a PendingTicket, not a finalized document.
-const pending = await sdk.issueQueue({
-  authorityId,
-  issuerId,
-  validity: { expiresAt: "2027-04-02T23:59:59.999Z" },
-  usage: { mode: "single" },
-  signingPolicy,
-  profileData: { queueId, serviceId },
-});
+// Issue methods return a pending handle. Finalize after required proofs exist.
+const ticket = await sdk.issuer.finalize(pending);
+const ticketBytes = await sdk.serialize(ticket);
+~~~
 
-// Collect any outstanding required signatures, then finalize explicitly.
-const finalized = await sdk.issuer.finalize(pending);
-```
+See the [installation guide](INSTALLATION_GUIDE.md) for the complete signer, trust, organizer, and scanner setup. A default MajikTicket instance can create and parse drafts, but it does not create signing keys, provision authority trust, or configure admission policy for an application.
 
-Available draft/issuance pairs are `createEventDraft()/issueEvent()`, `createQueueDraft()/issueQueue()`, `createBoardingPassDraft()/issueBoardingPass()`, `createReservationDraft()/issueReservation()`, `createClaimDraft()/issueClaim()`, and `createAccessPassDraft()/issueAccessPass()`. Event attendance shortcuts are `createInPersonEventDraft()/issueInPersonEvent()`, `createOnlineEventDraft()/issueOnlineEvent()`, and `createHybridEventDraft()/issueHybridEvent()`.
+## Important boundaries
 
-The attendance-format helpers require complete signed event entitlements and set `profileData.attendanceMode` themselves. They do not infer it from `metadata.venue` or insert a venue value. Online attendance does not include a meeting URL or join credential. Event categories, scheduling, inventory, payment settlement, and join authorization remain MajikEvent responsibilities.
+- **Parsing is not verification.** Parsed documents begin unverified. Verify the proof bundle against independently provisioned authority and signer trust.
+- **Verification is not redemption.** A valid verification result does not establish that a single-use or limited-use allowance remains.
+- **Ticket claims are not scanner configuration.** For event admission, compare the signed event ID with the expected event ID loaded from trusted scanner configuration.
+- **Trust data does not authenticate itself.** Public keys or trust bundles carried by a ticket cannot become their own trust anchor. Provision the root anchor and rollback checkpoint out of band.
+- **Offline verification has a freshness limit.** A disconnected scanner can only know about the latest authenticated status, authority, and context information provisioned to it.
+- **Bearer tickets can be copied.** Separate offline redemption ledgers cannot guarantee globally unique admission. Use coordinated storage or an explicit reconciliation design.
+- **Display metadata is not a signed entitlement.** Event names, images, venue labels, and display references are for presentation. Use profile claims and authenticated authority updates for decisions.
+- **Expiry is immutable.** An authority-context update cannot extend the signed expiry time. Issue a replacement ticket when access must continue beyond it.
 
-## Important security boundaries
+## Runtime and package exports
 
-- **Parsing is not verification.** A parsed ticket remains untrusted until the verification service validates its proof bundle and independent trust inputs.
-- **Verification is not redemption.** A valid result does not prove that a single-use or limited-use allowance remains.
-- **Event identity is not scanner context.** An EventTicket's signed `eventId` identifies its intended event. The scanner must supply its expected event ID from independently trusted local configuration; missing required event context must not be treated as a pass.
-- **Holder binding is key binding, not device binding.** A bound-holder ticket requires an authenticated presenter fingerprint. The same holder key can be used on more than one device.
-- **Bearer tickets are copyable.** Disconnected scanners with separate local ledgers cannot guarantee globally unique redemption. Use an appropriately coordinated store, authenticated quota allocation, or later receipt reconciliation for the deployment's coordination model.
-- **Expiry is an immutable signed claim.** An authority-context or schedule update cannot extend a ticket's signed `expiresAt`. In V1, issue a replacement ticket when the entitlement must extend beyond that boundary.
-- **Trust is provisioned independently.** Public keys embedded in a ticket or trust bundle do not authenticate themselves. Root anchors and rollback checkpoints must be provisioned out of band.
-- **CLI provider modules are trusted code.** They resolve local key references and provide independently authenticated scanner/holder context. Never supply private-key bytes, seeds, mnemonics, recovery phrases, or passphrases as CLI arguments.
-- **Issuance sessions are copyable evidence files.** They contain no private signing material, but cloning one can create competing finalization attempts for the same ticket ID. Protect one authoritative session location and enforce ticket-ID uniqueness in the host issuance store.
+The root package export is designed to remain portable. Node-specific facilities are available from the **majik-ticket/node** subpath. The package also exposes **majik-ticket/cli**, **majik-ticket/cbor**, and **majik-ticket/utils**.
 
-## Package and runtime
+The CLI registers **mjktix** and **majik-ticket** executables. It does not generate cryptographic keys. Generate and protect keys with Majik Key, then expose them to the CLI through an operator-owned provider module using opaque references.
 
-The package manifest declares the npm package name `majik-ticket`, version `1.0.0`, and Node.js `>=22.12.0`. The root export is browser-safe; the `./node` export contains Node.js-specific storage and transport adapters. The package registers `mjktix` as its primary executable and `majik-ticket` as an alias to the same entry point.
+## Project scope
 
-The CLI supports draft validation, one-shot or resumable issuance (`issue`, `cosign`, `finalize`), explicitly unverified inspection, service-backed verification, verify-then-redeem with a persisted retry attempt, local ledger inspection/export, and structural authority-trust bundle inspection. Resumable sessions contain only public proof evidence and draft claims; restoring one re-resolves current authority/roster trust and re-verifies each stored signature. Trust-bundle inspection is structural only (`trustState: unverified`); root provisioning and checkpointed trust import remain deployment responsibilities. See the [CLI guide](docs/CLI.md) and [API reference](docs/API_REFERENCE.md).
+MajikTicket is a protocol and SDK. It is not a ticket marketplace, payment processor, identity provider, certificate authority, trusted clock, inventory service, or cloud synchronization product. Event creation, scheduling, payments, inventory, attendee accounts, and online meeting access belong in the application or a higher-level integration such as MajikEvent.
 
-Do not assume the package has been published to a registry merely because its manifest contains a version.
+No operation should report success until its underlying operation has completed and its result has been checked.
 
-## Documentation
+## License
 
-| Document | Purpose |
-| --- | --- |
-| [MJKTIX specification](MJKTIX_SPEC.md) | Normative protocol, authenticated payload, proof model, JSON/CBOR encoding, identity, versioning, and conformance requirements. |
-| [API reference](docs/API_REFERENCE.md) | Implemented public API, resolver contracts, authority trust, metadata refresh, and redemption services. |
-| [Architecture](docs/ARCHITECTURE.md) | Module boundaries, dependencies, service responsibilities, and adapter design. |
-| [Ticket lifecycle](docs/TICKET_LIFECYCLE.md) | Issuance, holder acceptance, finalization, presentation, verification, and redemption. |
-| [Offline verification guide](docs/OFFLINE_VERIFICATION.md) | Host-side trust, identity, clock, context, and eligibility integration. |
-| [Authority updates](docs/AUTHORITY_UPDATES.md) | Signed context updates, rescheduling, cancellation, revocation, replacement, and future amendments. |
-| [Display metadata](docs/DISPLAY_METADATA.md) | Typed metadata, exact V1 JSON/CBOR representations, validation, and safe refresh boundaries. |
-| [CLI guide](docs/CLI.md) | Provider composition, commands, output/exit contracts, and operational limitations. |
-| [Threat model](docs/THREAT_MODEL.md) | Threats, trust boundaries, mitigations, and explicit non-claims. |
-| [Implementation history](docs/IMPLEMENTATION_HISTORY.md) | Accepted design decisions and completed-phase delivery history. |
-| [Phase 7 plan](docs/PHASE_7_PLAN.md) | Active CLI, integration, adversarial-testing, and release-hardening work. |
-| [Roadmap](ROADMAP.md) | Phase-level status and remaining milestones. |
-| [Development checklist](CHECKLIST.md) | Implementation gates and the consolidated automated-test coverage map. |
-| [Contributing](CONTRIBUTING.md) | Contribution, documentation, security, and validation expectations.
-
-## Development
-
-Use Node.js `>=22.12.0`.
-
-```sh
-npm ci
-npm run typecheck
-npm test
-npm run build
-npm run test:package
-```
-
-The package scripts are defined in `package.json`. The package export smoke test runs as part of `prepublishOnly`, along with typecheck and the complete Vitest suite. See [CHECKLIST.md](CHECKLIST.md) for the remaining runtime/release gates.
-
-## Project principles
-
-MajikTicket is a protocol and SDK, not a ticket marketplace, payment processor, identity provider, certificate authority, trusted clock, or cloud synchronization service. Event-specific workflows belong in a higher-level integration such as MajikEvent. MajikTicket exposes generic ports and does not depend on MajikEvent.
-
-No command or API should report success until its underlying operation has completed and its result has been checked.
+Apache-2.0. See [LICENSE](LICENSE).

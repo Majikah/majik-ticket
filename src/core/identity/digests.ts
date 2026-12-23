@@ -15,7 +15,9 @@ import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors
 export type AuthorityKeyFingerprint = MajikKeyFingerprint;
 /** Digest-bearing ticket field backed by Majik Signature's immutable value object. */
 export type TicketDigest = MajikHash;
+/** JSON representation produced and consumed by Majik Signature's MajikHash type. */
 export type TicketDigestJSON = MajikHashJSON;
+/** Hash algorithm identifier accepted when creating a ticket digest. */
 export type TicketDigestAlgorithm = HashAlgorithmId;
 
 /** The initial digest choice recorded in the Phase 0 design baseline. */

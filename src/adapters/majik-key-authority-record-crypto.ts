@@ -20,6 +20,7 @@ import type { AuthorityId } from "../core/identity/ids.js";
  * Create the public X25519 authority identity descriptor for a MajikKey handle.
  * Only public bytes are returned; the handle retains control of private keys.
  */
+/** Build a public authority identity from a matching authority-role signer and Majik Key. */
 export function createTicketAuthorityIdentity(
   authorityId: AuthorityId,
   key: MajikKey,
@@ -63,6 +64,7 @@ export class MajikKeyAuthorityRecordCrypto implements AuthorityRecordSigner, Aut
   readonly identity: TicketSignerIdentity;
   readonly #key: MajikKey;
 
+  /** Configure authority-record signing and verification for one matching authority key. */
   constructor(options: { readonly key: MajikKey; readonly identity: TicketSignerIdentity }) {
     if (!(options.key instanceof MajikKey)) throw new TypeError("A MajikKey handle is required.");
     if (options.identity.role !== "authority" || options.identity.publicKeyFingerprint !== options.key.fingerprint) {
@@ -92,6 +94,7 @@ export class MajikKeyAuthorityRecordCrypto implements AuthorityRecordSigner, Aut
     });
   }
 
+  /** Sign an authority-control record using the exact configured algorithm set. */
   async sign(request: Omit<AuthorityRecordSignatureRequest, "signer">) {
     this.#assertRequest(request, this.identity, true);
     if (this.#key.isLocked) throw new ProviderUnavailableError("MajikKey authority record signer is locked");
@@ -133,6 +136,7 @@ export class MajikKeyAuthorityRecordCrypto implements AuthorityRecordSigner, Aut
     });
   }
 
+  /** Verify an authority-control record against its declared signer and purpose. */
   async verify(request: AuthorityRecordSignatureRequest, signature: import("../core/domain/proofs.js").OpaqueSignatureArtifact): Promise<boolean> {
     try {
       this.#assertRequest(request, request.signer, false);

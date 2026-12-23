@@ -13,7 +13,13 @@
     "url": "https://github.com/Majikah/majik-ticket/issues"
   },
   "files": [
-    "dist"
+    "dist",
+    "API_REFERENCE.md",
+    "INSTALLATION_GUIDE.md",
+    "CLI_README.md",
+    "SECURITY.md",
+    "MJKTIX_SPEC.md",
+    "CONTRIBUTING.md"
   ],
   "repository": {
     "type": "git",
@@ -22,9 +28,6 @@
   "funding": {
     "type": "github",
     "url": "https://github.com/sponsors/jedlsf"
-  },
-  "directories": {
-    "doc": "docs"
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

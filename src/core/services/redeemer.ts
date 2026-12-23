@@ -48,6 +48,7 @@ export class MajikTicketRedeemer {
   readonly #profiles: TicketProfileRegistry;
   readonly #receiptSigner: TicketRedemptionReceiptSigner;
 
+  /** Configure redemption with a durable store and a receipt-signing provider. */
   constructor(options: MajikTicketRedeemerOptions) {
     this.#store = options.store;
     this.#clock = options.clock ?? new SystemClockProvider();
@@ -72,6 +73,7 @@ export class MajikTicketRedeemer {
     });
   }
 
+  /** Atomically consume one use after checking that verification applies to this ticket. */
   async redeem(
     ticket: FinalizedTicket,
     verification: ValidTicketVerificationResult,

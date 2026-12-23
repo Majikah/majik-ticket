@@ -65,6 +65,7 @@ export interface TicketVerificationContext {
 
 /** Consumer-side verification service; adapters must be backed by local data for offline use. */
 export interface TicketVerifierPort {
+  /** Verify signatures and all required trust, status, validity, and eligibility inputs. */
   verify(
     ticket: MajikTicketDocument,
     context?: TicketVerificationContext,
@@ -96,8 +97,10 @@ const PURPOSE_BY_ROLE: Readonly<Record<TicketSignerRole, Exclude<TicketSignature
   holder: "holder-acceptance",
 });
 
+/** Internal control-flow exception carrying the verifier's already-classified result. */
 class VerificationAbort extends Error {
   readonly result: TicketVerificationResult;
+  /** Preserve a typed result while unwinding internal verification checks. */
   constructor(result: TicketVerificationResult) {
     super("Ticket verification stopped with a typed result.");
     this.result = result;
@@ -321,6 +324,7 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
   readonly #profiles: TicketProfileRegistry;
   readonly #clockSkewToleranceMs: number;
 
+  /** Configure the verifier with independently provisioned trust and status resolvers. */
   constructor(options: MajikTicketVerificationServiceOptions) {
     if (!options?.trustResolver || !options.rosterResolver || !options.statusResolver) {
       throw new TypeError("MajikTicket verification requires trust, authenticated-roster, and ticket-status resolvers.");
@@ -340,6 +344,7 @@ export class MajikTicketVerificationService implements TicketVerifierPort {
     this.#clockSkewToleranceMs = skew;
   }
 
+  /** Return a typed verification result; missing or stale evidence never becomes a pass. */
   async verify(
     ticket: MajikTicketDocument,
     context: TicketVerificationContext = {},
@@ -1561,8 +1566,10 @@ function errorMessage(error: unknown): string {
  * Construct MajikTicketVerificationService to use the built-in V1 verifier.
  */
 export class MajikTicketVerifier implements TicketVerifierPort {
+  /** Wrap a verification service or application-supplied verifier port. */
   constructor(private readonly implementation?: TicketVerifierPort) {}
 
+  /** Delegate verification to the configured implementation. */
   async verify(
     ticket: MajikTicketDocument,
     context?: TicketVerificationContext,

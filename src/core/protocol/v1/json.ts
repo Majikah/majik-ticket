@@ -74,6 +74,7 @@ type TicketSupersessionJSON = Omit<TicketSupersessionReference, "documentDigest"
   readonly documentDigest: MajikHashJSON;
 };
 
+/** JSON-compatible view of the authenticated MJKTIX V1 ticket payload. */
 export interface TicketPayloadV1JSON
   extends Omit<
     TicketDocumentData,

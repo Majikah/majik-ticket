@@ -263,6 +263,7 @@ async function loadOrCreateAttempt(
   }
 }
 
+/** Dependencies and host integrations used to construct the production CLI. */
 export interface CreateMajikTicketCliOptions {
   readonly host?: TicketCliHost;
   readonly handlers?: TicketCliHandlers;

@@ -17,6 +17,7 @@ import { assertCanonicalUtcTimestamp } from "../core/validation/common.js";
  * AuthorityTrustService; no authority MajikKey handle or private key is needed.
  */
 export class MajikSignatureAuthorityRecordVerifier implements AuthorityRecordSignatureVerifier {
+  /** Verify one authority record using the signer descriptor authenticated by the trust service. */
   async verify(request: AuthorityRecordSignatureRequest, signature: OpaqueSignatureArtifact): Promise<boolean> {
     try {
       if (!request || !(request.payload instanceof Uint8Array) ||

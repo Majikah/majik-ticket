@@ -79,6 +79,7 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
   readonly #lockTimeoutMs: number;
   readonly #lockPollIntervalMs: number;
 
+  /** Open a same-host file-backed redemption ledger with exclusive atomic updates. */
   constructor(options: FileRedemptionStoreOptions) {
     if (!options || typeof options.filePath !== "string" || options.filePath.trim().length === 0) {
       throw new TypeError("FileRedemptionStore requires a non-empty filePath.");
@@ -106,6 +107,7 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
     }));
   }
 
+  /** Atomically check usage and persist a signed receipt, preserving exact retry behavior. */
   async consume(
     request: RedemptionConsumeRequest,
     createReceipt: RedemptionReceiptFactory,

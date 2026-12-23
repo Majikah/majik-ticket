@@ -3,6 +3,7 @@ import type { RedemptionReceiptSyncStore, RedemptionSyncTransport } from "../por
 import { reconcileRedemptionReceipts, type RedemptionMergeConflict } from "./redemption-reconciliation.js";
 import { parseTicketRedemptionReceipt } from "../protocol/v1/redemption-receipt.js";
 
+/** Summary of receipt synchronization with one configured peer. */
 export interface RedemptionSyncResult {
   readonly status: "synchronized" | "conflict";
   readonly peerId: string;
@@ -28,6 +29,7 @@ export class RedemptionSyncService {
   readonly #verifyTicketBinding: (receipt: TicketRedemptionReceipt) => Promise<boolean>;
   readonly #maxBatchSize: number;
 
+  /** Create a synchronizer with a receipt store, transport, and independent receipt checks. */
   constructor(options: {
     readonly store: RedemptionReceiptSyncStore;
     readonly transport: RedemptionSyncTransport;
@@ -46,6 +48,7 @@ export class RedemptionSyncService {
     if (!this.#transport.peerId || this.#transport.peerId.length > 256) throw new TypeError("Sync transport requires a stable bounded peerId.");
   }
 
+  /** Exchange bounded receipt batches for the requested authorities with one peer. */
   async synchronize(input: {
     readonly authorityIds: readonly string[];
     readonly cursor?: string;

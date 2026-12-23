@@ -20,6 +20,7 @@ export class MajikKeyRedemptionReceiptSigner implements TicketRedemptionReceiptS
   readonly identity: TicketRedemptionReceiptSignerIdentity;
   readonly #key: MajikKey;
 
+  /** Bind a receipt signer identity to the matching unlocked Majik Key account. */
   constructor(options: {
     readonly key: MajikKey;
     readonly identity: TicketRedemptionReceiptSignerIdentity;
@@ -39,6 +40,7 @@ export class MajikKeyRedemptionReceiptSigner implements TicketRedemptionReceiptS
     });
   }
 
+  /** Sign one validated redemption receipt using the exact configured algorithm set. */
   async sign(request: TicketRedemptionReceiptSigningRequest) {
     if (!(request.payload instanceof Uint8Array) || request.payload.byteLength === 0) {
       throw new MajikTicketValidationError("Receipt signing payload must be non-empty bytes.", "payload");

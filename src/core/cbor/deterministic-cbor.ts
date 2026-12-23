@@ -1,6 +1,7 @@
 import { MAJIK_TICKET_ERROR, MajikTicketError } from "../errors/errors.js";
 import { copyBytes } from "../utils/primitives/bytes.js";
 
+/** Map-key types supported by the deterministic CBOR value model. */
 export type DeterministicCborMapKey = string | number;
 
 /** Maps stay as Map instances so integer and text keys cannot be conflated. */
@@ -13,6 +14,7 @@ export type DeterministicCborValue =
   | readonly DeterministicCborValue[]
   | ReadonlyMap<DeterministicCborMapKey, DeterministicCborValue>;
 
+/** Optional lower limits applied during deterministic CBOR encoding and decoding. */
 export interface DeterministicCborLimits {
   readonly maxBytes?: number;
   readonly maxDepth?: number;
@@ -34,6 +36,7 @@ export const MJKTIX_V1_CBOR_HARD_LIMITS = Object.freeze({
   maxByteStringBytes: 2_097_152,
 } satisfies Required<DeterministicCborLimits>);
 
+/** Default parser limits, identical to the normative MJKTIX V1 hard limits. */
 export const DEFAULT_DETERMINISTIC_CBOR_LIMITS = MJKTIX_V1_CBOR_HARD_LIMITS;
 
 type ResolvedLimits = Required<DeterministicCborLimits>;
