@@ -24,7 +24,9 @@ export function isPlainRecord(value: unknown): value is Record<string, unknown> 
 
 
 const SECRET_PROPERTY_TOKENS = new Set([
-  "seed", "mnemonic", "secret", "passphrase", "password", "passcode", "credential", "credentials",
+  "seed", "seeds", "mnemonic", "mnemonics", "secret", "secrets",
+  "passphrase", "passphrases", "password", "passwords", "passcode", "passcodes",
+  "credential", "credentials",
 ]);
 
 const SECRET_PROPERTY_PAIRS = [
@@ -56,6 +58,11 @@ export function assertSafePublicJsonKey(
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .toLowerCase();
   const tokens = normalized.split(/[^a-z0-9]+/).filter(Boolean);
+  // Public key IDs, references, and fingerprints are not key material.
+  const suffix = tokens[tokens.length - 1];
+  if (suffix === "id" || suffix === "ref" || suffix === "reference" || suffix === "fingerprint") {
+    return;
+  }
   const compact = tokens.join("");
   const hasPair = (first: string, second: string): boolean =>
     tokens.some((token, index) => token === first && tokens[index + 1] === second);
