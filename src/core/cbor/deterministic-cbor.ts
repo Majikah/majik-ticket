@@ -1,4 +1,5 @@
 import { MAJIK_TICKET_ERROR, MajikTicketError } from "../errors/errors.js";
+import { copyBytes } from "../utils/primitives/bytes.js";
 
 export type DeterministicCborMapKey = string | number;
 
@@ -499,6 +500,5 @@ export function decodeDeterministicCbor(
     invalidCbor("CBOR input must be a Uint8Array or ArrayBuffer.");
   }
   if (byteLength > resolved.maxBytes) limitExceeded("CBOR input exceeds the configured document-size limit.");
-  const copied = input instanceof Uint8Array ? Uint8Array.from(input) : new Uint8Array(input.slice(0));
-  return new CborDecoder(copied, resolved).decode();
+  return new CborDecoder(copyBytes(input), resolved).decode();
 }

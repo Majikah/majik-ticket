@@ -15,6 +15,7 @@ import {
   projectTicketProfile,
 } from "../../src/core/domain/ticket-document.js";
 import { MajikTicketFactory } from "../../src/core/services/factory.js";
+import { cloneTicketMetadata } from "../../src/core/validation/metadata.js";
 
 type ConferenceMetadata = {
   readonly track: string;
@@ -81,6 +82,21 @@ type TypedSnapshot = TicketDraftSnapshot<"event-entry", ConferenceEventMetadata>
 type TypedFinalizedData = FinalizedTicketData<"event-entry", ConferenceEventMetadata>;
 
 describe("ticket display metadata type contract", () => {
+  it("detaches mutable metadata bytes and recreates MajikMoney values", () => {
+    const money = MajikMoney.fromMajor("12.34", "PHP");
+    const bytes = new Uint8Array([1, 2, 3]);
+    const snapshot = cloneTicketMetadata({ amount: money, imageBytes: bytes });
+
+    expect(snapshot).toBeDefined();
+    expect(snapshot!.amount).not.toBe(money);
+    expect((snapshot!.amount as MajikMoney).toJSON()).toEqual(money.toJSON());
+    expect(Object.isFrozen(snapshot!.amount)).toBe(true);
+    expect(snapshot!.imageBytes).not.toBe(bytes);
+
+    bytes[0] = 255;
+    expect((snapshot!.imageBytes as Uint8Array)[0]).toBe(1);
+  });
+
   it("supports built-in event fields and flattened application-defined fields", () => {
     expect(eventMetadata.name).toBe("Majik Dev Summit");
     expect(eventMetadata.price?.toString()).toBe("1250.00 PHP");

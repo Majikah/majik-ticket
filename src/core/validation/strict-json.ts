@@ -1,6 +1,7 @@
 import { MajikTicketValidationError, MAJIK_TICKET_ERROR } from "../errors/errors.js";
 import type { MajikTicketErrorCode } from "../errors/errors.js";
 import { assertSafePublicJsonKey } from "./common.js";
+import { unicodeSurrogateIssue, utf8ByteLength } from "../utils/primitives/json.js";
 
 const MAX_JSON_BYTES = 4_194_304;
 const MAX_METADATA_REFRESH_JSON_BYTES = 25 * 1024 * 1024;
@@ -12,7 +13,6 @@ const MAX_JSON_STRING_BYTES = 16_384;
 // This admits the maximum padded Base64 expansion of the 64 KiB metadata cap.
 export const MAX_METADATA_BASE64_STRING_BYTES = 4 * Math.ceil(65_536 / 3);
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-const encoder = new TextEncoder();
 
 function fail(
   message: string,
@@ -23,18 +23,9 @@ function fail(
 }
 
 function assertWellFormedString(value: string, field: string): void {
-  for (let index = 0; index < value.length; index += 1) {
-    const unit = value.charCodeAt(index);
-    if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = value.charCodeAt(index + 1);
-      if (!(next >= 0xdc00 && next <= 0xdfff)) {
-        fail("JSON text contains an unpaired high surrogate.", field);
-      }
-      index += 1;
-    } else if (unit >= 0xdc00 && unit <= 0xdfff) {
-      fail("JSON text contains an unpaired low surrogate.", field);
-    }
-  }
+  const issue = unicodeSurrogateIssue(value);
+  if (issue === "high") fail("JSON text contains an unpaired high surrogate.", field);
+  if (issue === "low") fail("JSON text contains an unpaired low surrogate.", field);
 }
 
 function assertStringBudget(
@@ -43,7 +34,7 @@ function assertStringBudget(
   maxBytes = MAX_JSON_STRING_BYTES,
 ): void {
   assertWellFormedString(value, field);
-  if (encoder.encode(value).byteLength > maxBytes) {
+  if (utf8ByteLength(value) > maxBytes) {
     fail("JSON string exceeds the MJKTIX V1 text-string limit.", field, MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
   }
 }
@@ -59,7 +50,7 @@ class StrictJsonReader {
   ) {}
 
   parse(): unknown {
-    if (encoder.encode(this.source).byteLength > this.maxInputBytes) {
+    if (utf8ByteLength(this.source) > this.maxInputBytes) {
       fail(
         this.maxInputBytes === MAX_JSON_BYTES
           ? "JSON input exceeds the MJKTIX V1 document-size limit."
@@ -307,7 +298,7 @@ export function snapshotJsonValue(input: unknown): unknown {
     if (value === null || typeof value === "boolean") return value;
     if (typeof value === "string") {
       assertStringBudget(value, field, stringBudget);
-      estimatedBytes += encoder.encode(value).byteLength;
+      estimatedBytes += utf8ByteLength(value);
       if (estimatedBytes > MAX_JSON_BYTES) {
         fail("JSON-compatible input exceeds the MJKTIX V1 size limit.", field, MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
       }
@@ -385,7 +376,7 @@ export function snapshotJsonValue(input: unknown): unknown {
       if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
         fail("Objects must contain enumerable own data properties only.", field + "." + key);
       }
-      estimatedBytes += encoder.encode(key).byteLength;
+      estimatedBytes += utf8ByteLength(key);
       if (estimatedBytes > MAX_JSON_BYTES) {
         fail("JSON-compatible input exceeds the MJKTIX V1 size limit.", field, MAJIK_TICKET_ERROR.INPUT_LIMIT_EXCEEDED);
       }

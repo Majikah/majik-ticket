@@ -1,26 +1,10 @@
 import { MAJIK_TICKET_ERROR, MajikTicketValidationError } from "../errors/errors.js";
 import type { MajikTicketErrorCode } from "../errors/errors.js";
+import { isPlainRecord } from "../utils/primitives/objects.js";
+import { canonicalUtcTimestampStatus } from "../utils/primitives/timestamps.js";
 
-/** Plain own-data-property record guard for untrusted JavaScript input. */
-export function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) return false;
-  try {
-    const prototype = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) return false;
-    // Ticket/domain inputs are JSON-like data. Reject accessors, symbols, and
-    // non-enumerable custom properties rather than executing caller code.
-    for (const key of Reflect.ownKeys(value)) {
-      if (typeof key !== "string") return false;
-      const descriptor = Object.getOwnPropertyDescriptor(value, key);
-      if (!descriptor || !("value" in descriptor) || !descriptor.enumerable) {
-        return false;
-      }
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
+export { getOwnDataProperty, isPlainRecord } from "../utils/primitives/objects.js";
+
 
 
 const SECRET_PROPERTY_TOKENS = new Set([
@@ -87,18 +71,6 @@ export function assertSafePublicJsonKey(
   }
 }
 
-/** Read only an own data property; accessors are deliberately not invoked. */
-export function getOwnDataProperty(
-  value: Record<string, unknown>,
-  key: string,
-): unknown {
-  try {
-    const descriptor = Object.getOwnPropertyDescriptor(value, key);
-    return descriptor && "value" in descriptor ? descriptor.value : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 /** Assert a bounded, non-empty string. */
 export function assertNonEmptyString(
@@ -135,20 +107,14 @@ export function assertCanonicalUtcTimestamp(
   value: unknown,
   field: string,
 ): asserts value is string {
-  if (
-    typeof value !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(value)
-  ) {
+  const status = canonicalUtcTimestampStatus(value, "optional-milliseconds");
+  if (status === "format") {
     throw new MajikTicketValidationError(
       `${field} must be an absolute UTC ISO 8601 timestamp.`,
       field,
     );
   }
-  const normalized = value.endsWith("Z") && !value.includes(".")
-    ? value.slice(0, -1) + ".000Z"
-    : value;
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed) || new Date(parsed).toISOString() !== normalized) {
+  if (status === "calendar") {
     throw new MajikTicketValidationError(
       `${field} must be a valid canonical UTC timestamp.`,
       field,

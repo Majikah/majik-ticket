@@ -57,6 +57,8 @@ import { assertSafePublicJsonKey, isPlainRecord } from "../../validation/common.
 import { validateTicketDocumentData } from "../../validation/ticket.js";
 import { TICKET_PROFILE_IDS } from "../../domain/profiles.js";
 import { encodeTicketMetadataCbor, decodeTicketMetadataCbor } from "./metadata-codec.js";
+import { concatBytes } from "../../utils/primitives/bytes.js";
+import { canonicalUtcTimestampStatus } from "../../utils/primitives/timestamps.js";
 
 type CborMap = Map<string | number, DeterministicCborValue>;
 type StringMap = Map<string, DeterministicCborValue>;
@@ -138,17 +140,14 @@ function readPositiveInteger(value: unknown, field: string): number {
 }
 
 function readCanonicalV1Timestamp(value: unknown, field: string): string {
-  if (
-    typeof value !== "string" ||
-    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
-  ) {
+  const status = canonicalUtcTimestampStatus(value, "exact-milliseconds");
+  if (status === "format") {
     invalid(field, field + " must use canonical UTC ISO 8601 with exactly three millisecond digits.", MAJIK_TICKET_ERROR.INVALID_CBOR);
   }
-  const parsed = Date.parse(value);
-  if (!Number.isFinite(parsed) || new Date(parsed).toISOString() !== value) {
+  if (status === "calendar") {
     invalid(field, field + " is not a valid canonical UTC timestamp.", MAJIK_TICKET_ERROR.INVALID_CBOR);
   }
-  return value;
+  return value as string;
 }
 
 function assertV1Timestamp(value: string, field: string): void {
@@ -1175,12 +1174,6 @@ function outerToCbor(data: TicketDocumentData, includeMetadata: boolean): CborMa
   ]);
 }
 
-function concatBytes(prefix: Uint8Array, payload: Uint8Array): Uint8Array {
-  const result = new Uint8Array(prefix.byteLength + payload.byteLength);
-  result.set(prefix, 0);
-  result.set(payload, prefix.byteLength);
-  return result;
-}
 
 /** Build the domain-separated V1 canonical payload transcript for signing. */
 export function buildCanonicalTicketPayloadBytes(
