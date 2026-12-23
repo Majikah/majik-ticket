@@ -19,7 +19,7 @@ export type TicketProfileId =
   | BuiltInTicketProfileId
   | (string & { readonly [customProfileIdBrand]: true });
 
-/** Common EventTicket claims; live schedule details remain in authenticated event context. */
+/** Common EventTicket V1 claims; live schedule details remain in authenticated event context. */
 export interface EventTicketProfileData {
   readonly eventId: EventId;
   readonly scheduleRevisionAtIssue: number;
@@ -28,6 +28,67 @@ export interface EventTicketProfileData {
   readonly seat?: string;
   readonly gateId?: string;
 }
+
+/** Attendance modality is a signed event-entry@2 entitlement. */
+export type EventAttendanceMode = "in-person" | "online" | "hybrid";
+
+/** Explicit signed admission allowlist for event dates or stable session references. */
+export type EventAccess =
+  | {
+      readonly mode: "dates";
+      readonly timeZone: string;
+      readonly dates: readonly string[];
+    }
+  | {
+      readonly mode: "sessions";
+      readonly sessionIds: readonly string[];
+    };
+
+/** How an event inclusion was granted to this ticket holder. */
+export type EventInclusionSource =
+  | { readonly mode: "included" }
+  | { readonly mode: "giveaway"; readonly campaignRef?: string }
+  | { readonly mode: "paid-addon"; readonly purchaseRef: string };
+
+/** Independently consumable schedule for one signed inclusion. */
+export type EventInclusionRedemption =
+  | { readonly mode: "once" }
+  | { readonly mode: "per-date"; readonly dates: readonly string[] }
+  | { readonly mode: "per-session"; readonly sessionIds: readonly string[] };
+
+/** Signed entitlement to collect a catalogue item through MajikEvent. */
+export interface EventTicketInclusion {
+  readonly inclusionId: string;
+  readonly itemRef: string;
+  /** Quantity fulfilled atomically for each permitted inclusion scope. */
+  readonly quantity: number;
+  readonly source: EventInclusionSource;
+  readonly redemption: EventInclusionRedemption;
+}
+
+/**
+ * Event-entry@2 adds explicit attendance and inclusion entitlements.
+ * The legacy V1-only singular seat claim is intentionally not accepted.
+ */
+export interface EventTicketProfileDataV2 extends EventTicketProfileData {
+  readonly seat?: never;
+  readonly attendanceMode: EventAttendanceMode;
+  readonly access: EventAccess;
+  /** Total attendees, including the primary attendee. */
+  readonly partySize: number;
+  readonly seatAssignments?: readonly string[];
+  readonly inclusions?: readonly EventTicketInclusion[];
+}
+
+/** Version-aware event-entry profile data; an unknown version remains opaque. */
+export type EventTicketProfileDataForVersion<V extends number = number> =
+  number extends V
+    ? EventTicketProfileData | EventTicketProfileDataV2
+    : V extends 1
+      ? EventTicketProfileData
+      : V extends 2
+        ? EventTicketProfileDataV2
+        : Readonly<Record<string, unknown>>;
 
 /** Queue entitlement claims. */
 export interface QueueTicketProfileData {
@@ -87,16 +148,23 @@ export interface TicketProfileDataMap {
   "access-pass": AccessPassProfileData;
 }
 
-/** Profile-data type for a built-in or custom profile ID. */
-export type TicketProfileDataFor<P extends TicketProfileId> =
-  P extends keyof TicketProfileDataMap
+/** Profile-data type for a built-in or custom profile ID and schema version. */
+export type TicketProfileDataFor<
+  P extends TicketProfileId,
+  V extends number = number,
+> = P extends "event-entry"
+  ? EventTicketProfileDataForVersion<V>
+  : P extends keyof TicketProfileDataMap
     ? TicketProfileDataMap[P]
     : Readonly<Record<string, unknown>>;
 
 /** Versioned profile selector included in a draft or ticket document. */
-export interface TicketProfileDescriptor<P extends TicketProfileId = TicketProfileId> {
+export interface TicketProfileDescriptor<
+  P extends TicketProfileId = TicketProfileId,
+  V extends number = number,
+> {
   readonly id: P;
-  readonly version: number;
+  readonly version: V;
   /** Unknown critical profiles must fail closed. Omitted means critical. */
   readonly critical?: boolean;
 }

@@ -24,6 +24,7 @@ export type {
   EventMetadata,
   EventMetadataExtension,
   EventVenue,
+  EventVenueAddress,
   SupportedEventImageMediaType,
   TicketJsonValue,
   TicketMetadata,
@@ -44,11 +45,12 @@ export interface TicketExtension {
 export interface TicketDraftInput<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
+  V extends number = number,
 > {
   readonly authorityId: AuthorityId;
   readonly issuerId: IssuerId;
-  readonly profile: TicketProfileDescriptor<P>;
-  readonly profileData: TicketProfileDataFor<P>;
+  readonly profile: TicketProfileDescriptor<P, V>;
+  readonly profileData: TicketProfileDataFor<P, V>;
   readonly validity: TicketValidityRequest;
   readonly usage: TicketUsagePolicy;
   readonly signingPolicy: TicketSigningPolicy;
@@ -64,8 +66,9 @@ export interface TicketDraftInput<
 export interface TicketDraftSnapshot<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
+  V extends number = number,
 > extends Omit<
-    TicketDraftInput<P, TMetadata>,
+    TicketDraftInput<P, TMetadata, V>,
     "holderPolicy" | "extensions" | "metadata" | "transferPolicy"
   > {
   readonly ticketId: TicketId;
@@ -80,14 +83,15 @@ export interface TicketDraftSnapshot<
 export interface TicketDocumentData<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
+  V extends number = number,
 > {
   readonly format: "MJKTIX";
   readonly protocolVersion: number;
   readonly ticketId: TicketId;
   readonly authorityId: AuthorityId;
   readonly issuerId: IssuerId;
-  readonly profile: TicketProfileDescriptor<P>;
-  readonly profileData: TicketProfileDataFor<P>;
+  readonly profile: TicketProfileDescriptor<P, V>;
+  readonly profileData: TicketProfileDataFor<P, V>;
   readonly validity: TicketValidity;
   readonly usage: TicketUsagePolicy;
   readonly signingPolicy: TicketSigningPolicy;
@@ -104,7 +108,8 @@ export interface TicketDocumentData<
 export interface FinalizedTicketData<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
-> extends TicketDocumentData<P, TMetadata> {
+  V extends number = number,
+> extends TicketDocumentData<P, TMetadata, V> {
   readonly proofs: TicketProofBundle;
 }
 
