@@ -52,7 +52,7 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 
 **Initial CLI batch — merged in PR #30:** Implements draft validation, one-invocation issue/finalize, explicitly unverified inspect, service-backed verify, and verify-then-redeem through the same `MajikTicket` facade used by TypeScript clients. It adds a local host-provider contract, opaque `provider:handle` key references, stable JSON/exit-code behavior, a persistent redemption-attempt file for exact retries, and a package export/runtime smoke check wired into `prepublishOnly`.
 
-**Metadata refresh — this batch:** Adds an explicit caller-invoked `MajikTicketMetadataRefreshService` and the Node-only `NodeMetadataRefreshProvider`. The bundled transport is fixed to GET over direct HTTPS/443, validates all DNS answers, pins the selected address, checks the TLS peer, disables environment proxies, refuses compression/query strings, and bounds streamed responses. Live HTTPS/DNS-rebinding integration tests remain open.
+**Metadata refresh — merged in PR #31:** Adds an explicit caller-invoked `MajikTicketMetadataRefreshService` and the Node-only `NodeMetadataRefreshProvider`. The bundled transport is fixed to GET over direct HTTPS/443, validates all DNS answers, pins the selected address, checks the TLS peer, disables environment proxies, refuses compression/query strings, and bounds streamed responses. Service and mocked-transport tests are included; live HTTPS/DNS-rebinding integration tests remain open.
 
 **Remaining work:**
 
@@ -65,7 +65,7 @@ Delivered root-pinned trust bundles, signed manifests and rosters, key transitio
 - Expand profile-specific lifecycle tests and run package/runtime compatibility checks on the declared Node.js minimum and any additional claimed runtimes.
 - Complete operational documentation and release-security review.
 
-See [Phase 7 plan](docs/PHASE_7_PLAN.md), [CLI guide](docs/CLI.md), and [E2E test matrix](docs/E2E_TEST_MATRIX.md). Implemented command routing and regression tests do not by themselves establish an independent security audit or full protocol conformance.
+See [Phase 7 plan](docs/PHASE_7_PLAN.md), [CLI guide](docs/CLI.md), and the [automated regression coverage map](CHECKLIST.md#automated-regression-coverage-map). Implemented command routing and regression tests do not by themselves establish an independent security audit or full protocol conformance.
 
 ## Phase 8 — Stable release and future extensions
 

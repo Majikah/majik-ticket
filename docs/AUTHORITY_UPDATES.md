@@ -31,7 +31,7 @@ MajikEvent composes MajikKey and MajikTicket and implements these ports. MajikTi
 
 ## 3. Event rescheduling without ticket reissuance
 
-A postponement or date/time change to the same underlying event should preserve the same permanent UUIDv4 `eventId`. The event ID is generated when the event is created and is independent of the active operational signing key. Operational keys may rotate through an authenticated transition chain without changing the event ID. The generic `authorityId` remains a separate identifier for the organizer / authority principal. The organizer should not create a new MajikEvent merely because the date changed. See [Identity, identifiers, and crypto-agile hashing](IDENTITY_AND_HASHING.md).
+A postponement or date/time change to the same underlying event should preserve the same permanent UUIDv4 `eventId`. The event ID is generated when the event is created and is independent of the active operational signing key. Operational keys may rotate through an authenticated transition chain without changing the event ID. The generic `authorityId` remains a separate identifier for the organizer / authority principal. The organizer should not create a new MajikEvent merely because the date changed. See the normative [MJKTIX specification](../MJKTIX_SPEC.md), §§7.8 and 9.6, for event identity and update-chain requirements.
 
 MajikEvent should expose a future reschedule/update operation that:
 
