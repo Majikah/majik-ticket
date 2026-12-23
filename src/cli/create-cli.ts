@@ -535,20 +535,22 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
           const ticket = await sdk.issuer.finalize(pending);
           const bytes = await sdk.serialize(ticket);
           await files.writeFileExclusive(output, bytes);
+          let pendingFileRemoved = false;
           try {
             await sessionFiles.removeFile(pendingFile);
+            pendingFileRemoved = true;
           } catch {
             // The finalized output is already durable. A retained unsealed
             // checkpoint is harmless and can be manually removed.
           }
-          return { ticket, bytesWritten: bytes.byteLength };
+          return { ticket, bytesWritten: bytes.byteLength, pendingFileRemoved };
         });
         emit("success", "finalize", {
           status: "finalized",
           ticketId: finalized.ticket.ticketId,
           output,
           bytesWritten: finalized.bytesWritten,
-          pendingFileRemoved: true,
+          pendingFileRemoved: finalized.pendingFileRemoved,
         });
         io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
       } catch (error) {
@@ -651,23 +653,83 @@ export function createMajikTicketCli(options: CreateMajikTicketCliOptions = {}):
     });
 
   const ledger = program.command("ledger").description("Inspect and export redemption ledgers");
-  ledger.command("inspect <store>").action((path: string, commandOptions: Record<string, unknown>) =>
-    invokeExtension("ledger.inspect", [path], commandOptions),
-  );
+  ledger.command("inspect <store>")
+    .description("Show a read-only summary of a local redemption ledger")
+    .action(async (path: string) => {
+      try {
+        // Read first so an inspection never creates a new empty ledger.
+        await readBytes(path);
+        const store = new FileRedemptionStore({ filePath: path });
+        const [checkpoint, receipts] = await Promise.all([
+          store.getCheckpoint(),
+          store.listReceipts(),
+        ]);
+        emit("success", "ledger.inspect", {
+          schema: "MJKTIX-REDEMPTION-LEDGER",
+          ledgerId: checkpoint.ledgerId,
+          revision: checkpoint.revision,
+          headHash: checkpoint.headHash,
+          receiptCount: receipts.length,
+          trustState: "local-integrity-checked",
+          coordinationScope: "same-host-local-file",
+          notice: "The hash chain and stored receipts were parsed locally. This does not prove the external backup checkpoint is current or that disconnected ledgers are globally coordinated.",
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("ledger.inspect", error);
+      }
+    });
   ledger.command("export <store>")
-    .option("-o, --output <path>")
-    .action((path: string, commandOptions: Record<string, unknown>) =>
-      invokeExtension("ledger.export", [path], commandOptions),
-    );
+    .description("Export an integrity-checked redemption-ledger snapshot")
+    .requiredOption("-o, --output <path>", "New snapshot output path")
+    .action(async (path: string, commandOptions: Record<string, unknown>) => {
+      try {
+        await readBytes(path);
+        const store = new FileRedemptionStore({ filePath: path });
+        const bytes = await store.exportSnapshot();
+        const output = String(commandOptions.output);
+        await files.writeFileExclusive(output, bytes);
+        emit("success", "ledger.export", {
+          output,
+          bytesWritten: bytes.byteLength,
+          notice: "Keep the independently retained ledger checkpoint outside this snapshot; a hash chain alone cannot detect rollback to an older valid snapshot.",
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("ledger.export", error);
+      }
+    });
 
   const authority = program.command("authority").description("Inspect locally provisioned authority trust");
   const trust = authority.command("trust").description("Inspect or import authority trust material");
-  trust.command("inspect <bundle>").action((path: string, commandOptions: Record<string, unknown>) =>
-    invokeExtension("authority.trust.inspect", [path], commandOptions),
-  );
-  trust.command("import <bundle>").action((path: string, commandOptions: Record<string, unknown>) =>
-    invokeExtension("authority.trust.import", [path], commandOptions),
-  );
+  trust.command("inspect <bundle>")
+    .description("Inspect a trust bundle structurally without treating it as a trust anchor")
+    .action(async (path: string) => {
+      try {
+        const bundle = parseAuthorityTrustBundle(await readBytes(path));
+        emit("success", "authority.trust.inspect", {
+          schema: bundle.schema,
+          version: bundle.version,
+          authorityId: bundle.authorityId,
+          manifestRevisions: bundle.manifests.map((entry) => entry.payload.revision),
+          statusUpdateRevisions: bundle.statusUpdates.map((entry) => entry.payload.revision),
+          contextUpdateRevisions: bundle.contextUpdates.map((entry) => ({
+            profile: entry.payload.profile,
+            revision: entry.payload.revision,
+          })),
+          trustState: "unverified",
+          notice: "Structural parsing is not trust verification. Provision an authority root and monotonic checkpoint independently, then use AuthorityTrustService to authenticate the manifest, status, and context chains.",
+        });
+        io.setExitCode?.(TICKET_CLI_EXIT_CODE.SUCCESS);
+      } catch (error) {
+        fail("authority.trust.inspect", error);
+      }
+    });
+  trust.command("import <bundle>")
+    .description("Import authority trust using a deployment-owned root and checkpoint policy")
+    .action((path: string, commandOptions: Record<string, unknown>) =>
+      invokeExtension("authority.trust.import", [path], commandOptions),
+    );
 
   program.configureOutput({
     writeOut: (line) => io.stdout(line.trimEnd()),
