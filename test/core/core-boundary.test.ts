@@ -1,3 +1,4 @@
+import { describe, expect, it } from "vitest";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
