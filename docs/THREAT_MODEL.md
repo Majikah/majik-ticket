@@ -112,7 +112,9 @@ A signed timestamp does not make a verifier's wall clock trustworthy. The Phase 
 
 The core verifier itself performs no network requests. That does not make arbitrary resolver implementations offline or trustworthy: deployments must back authority, roster, status, holder, and authority-context resolvers with locally provisioned and authenticated data. Missing or expired status evidence is indeterminate; it is never interpreted as active. A valid result still does not establish that the ticket has not already been redeemed.
 
-A local redemption ledger can enforce one-time and limited use within its own storage boundary. Two offline scanners with separate stores can both accept the same copied ticket. The product must not describe this as globally single-use. Pre-allocated quotas or shared local state reduce this risk but introduce operational and recovery requirements.
+A local redemption ledger can enforce one-time and limited use only within its coordination boundary. The reference `FileRedemptionStore` serializes cooperating processes on the same host/local filesystem using an exclusive lock file and atomic replacement write; arbitrary network shares and multi-host use are unsupported. Two offline scanners with separate stores can both accept the same copied ticket. The product must not describe this as globally single-use.
+
+The ledger's SHA3-512 hash chain detects altered records, broken links, invalid ordinals, and malformed snapshots, but cannot detect restoration of a complete older, internally valid snapshot without an independently retained checkpoint. The operator must retain `RedemptionLedgerCheckpoint` outside the ledger and use it during explicit restore. A corrupt or inaccessible existing ledger is never silently reset or overwritten; it must be quarantined before recovery. Stale lock reclamation is explicit and only allowed after proving the same-host owner process is absent.
 
 ## 8. Privacy and logging
 
@@ -144,7 +146,7 @@ Before V1 is frozen, review:
 - Majik Signature V2 envelope, seal, signature expiration, and finalization-attestation contracts.
 - Canonicalization and deterministic-CBOR parser behavior.
 - Expiry and clock-skew semantics.
-- Local ledger atomicity, rollback, and concurrent redemption.
+- Local ledger atomicity, rollback checkpoints, stale-lock recovery, receipt signing/trust, and concurrent redemption.
 - Offline revocation freshness and synchronization conflicts.
 - Fuzzing and adversarial test coverage.
 

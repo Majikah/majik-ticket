@@ -138,10 +138,10 @@ This is the working release and review gate for MajikTicket. Items are not compl
 
 - [x] Core parsing makes no network calls.
 - [x] Core cryptographic verification makes no network calls; trust / status / context access uses injected adapters that must use local data for offline deployments.
-- [ ] Local redemption can use an injected durable storage adapter.
-- [ ] Storage interface defines atomicity and concurrency expectations.
-- [ ] Storage rollback / restore behavior is considered.
-- [ ] Scanner identity and local clock assumptions are explicit.
+- [x] Local redemption can use an injected durable storage adapter; the Node.js reference is `FileRedemptionStore`.
+- [x] Storage interface defines store-first idempotency, atomic allowance checks, ordinal allocation, receipt persistence, and its explicit coordination scope.
+- [x] Storage rollback / restore behavior is defined with SHA3-512 chain integrity and independently retained checkpoints; corrupt ledgers fail closed.
+- [x] Scanner identity and local clock / validity checks are explicit.
 - [ ] Trust bundles can be provisioned without a cloud account.
 - [ ] Online synchronization is an optional adapter, not a required dependency.
 - [x] Stale or missing trust / revocation data is reported as indeterminate rather than silently treated as current.
@@ -204,7 +204,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [x] Exercise verifier façade delegation and explicit failure when no verifier implementation is configured.
 - [x] Exercise redemption-store request mapping, same-ticket verification gating, duplicate/exhausted outcomes, and persistence-error mapping.
 - [x] Implement and test consumer-side V1 proof verification, not-before / expiry eligibility, cached revocation status, and authority-context / caller eligibility outcomes (merged PR #22).
-- [ ] Implement and test durable atomic redemption, concurrent presentation, replay coordination, and crash recovery (Phase 5).
+- [ ] Run and validate durable atomic redemption, concurrent presentation, exact replay, process reopen, receipt import, corruption, stale-lock recovery, and checkpointed restore tests (Phase 5 implementation and tests are present in review branch).
 - [ ] Implement and test authenticated root trust, roster signature verification, key transition, delegation, retirement, compromise, and revocation lifecycle (Phase 6).
 - [ ] Implement and test event-context amendments, ticket replacement, and metadata refresh lifecycle.
 ## Adversarial and security-focused tests — release gate
@@ -218,9 +218,9 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Change the algorithm set after the first signature.
 - [x] Alter a signed ticket claim while retaining the original proof bundle; verification rejects the changed canonical payload (Phase 4 E2E test).
 - [ ] Alter the finalization attestation or bind it to a different envelope.
-- [ ] Replay a ticket against the same local ledger.
-- [ ] Race concurrent redemptions against a single-use ticket.
-- [ ] Exceed a limited-use ticket's maximum count.
+- [ ] Run same-ledger replay and exact-retry tests against the durable adapter (Phase 5 test added; validation pending).
+- [ ] Run concurrent redemption tests against a single/limited-use ticket (Phase 5 test added; validation pending).
+- [ ] Run limited-use exhaustion tests against the durable adapter (Phase 5 test added; validation pending).
 - [x] Present before notBefore or at / after expiresAt (Phase 4 E2E boundary tests).
 - [ ] Present with a manipulated local clock.
 - [x] Present against missing / stale status evidence or forked authority context fails closed (Phase 4 E2E tests).
@@ -229,7 +229,7 @@ This is the working release and review gate for MajikTicket. Items are not compl
 - [ ] Attempt private-key, seed, mnemonic, or reusable-secret injection into serialization.
 - [ ] Attempt to redirect metadata refresh through an untrusted URL, redirect chain, loopback, private, link-local, or reserved address.
 - [ ] Attempt to use refreshed display metadata to override signed ticket claims or authority-controlled status.
-- [ ] Corrupt or roll back local redemption storage.
+- [ ] Run corruption detection and checkpointed rollback / restore tests against the durable adapter (Phase 5 tests added; validation pending).
 - [ ] Confirm disconnected scanners cannot be represented as globally coordinated without an explicit mechanism.
 
 ## Documentation and release

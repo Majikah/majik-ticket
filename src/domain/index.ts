@@ -8,3 +8,4 @@ export * from "./types.js";
 export * from "./draft.js";
 export * from "./ticket-document.js";
 export * from "./signature-content-type.js";
+export * from "./redemption-receipt-verification.js";

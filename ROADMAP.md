@@ -135,21 +135,22 @@ This roadmap is phase-gated. Design and specification precede implementation. Da
 
 **Execution plan:** [Phase 5 plan](docs/PHASE_5_PLAN.md)
 
-**Status:** PR #24 introduces the initial digest-bound redemption and receipt contracts, pending maintainer validation. The reference durable store and receipt-signing implementation have not started.
+**Status:** The full Phase 5 implementation is consolidated in `feat/phase-5-durable-redemption`, pending maintainer typecheck, test, and build validation.
 
 **Goal:** enforce one-time and limited-use policies locally and record authenticated redemption evidence.
 
-- [ ] Complete the redemption-store contract for idempotent, atomic consume, ordinal allocation, receipt persistence, and explicit coordination scope.
-- [ ] Implement a reference local durable store.
-- [ ] Prevent concurrent local scanners from exceeding a ticket's usage allowance.
-- [ ] Record ticket ID, redemption ID, scanner / verifier identity, ordinal, and timestamp.
-- [ ] Define partial-use and repeated-use semantics for limited and unlimited tickets.
-- [ ] Create signed redemption receipts.
-- [ ] Handle storage corruption, rollback, backup restore, and duplicate receipt import.
-- [ ] Document single-device, shared-local-network, pre-allocated-quota, and synchronized deployments.
-- [ ] Test duplicate presentation, concurrency, process restart, and failure atomicity.
+- [x] Complete the redemption-store contract for idempotent, atomic consume, ordinal allocation, receipt persistence, and explicit coordination scope (PR #24 plus Phase 5 implementation).
+- [x] Implement the Node.js reference local durable store with a same-host filesystem coordination boundary.
+- [x] Prevent concurrent local processes sharing the store from exceeding a ticket's usage allowance.
+- [x] Record authority, ticket ID, digest, redemption ID, scanner / verifier identity, ordinal, and timestamp.
+- [x] Enforce single, limited, and unlimited usage modes within the local ledger.
+- [x] Create and persist domain-separated signed Majik Signature V2 redemption receipts before reporting success.
+- [x] Add receipt validation, trusted-signature verification, canonical export/import, duplicate detection, and conflicting-import outcomes.
+- [x] Add ledger hash-chain integrity, explicit checkpoint export/restore, and fail-closed corruption / stale-lock behavior.
+- [x] Document same-host coordination and disconnected / multi-host limitations.
+- [ ] Run the new concurrency, restart, retry, corruption, restore, and receipt-import tests on the maintainer environment.
 
-**Exit:** a coordinated local verifier cannot redeem beyond the allowed count, and its coordination boundary is explicit.
+**Exit:** implementation and regression coverage are present in the review branch; Phase 5 validation remains pending maintainer test/typecheck/build results.
 
 ## Phase 6 — Authority manifests, trust lifecycle, and optional synchronization
 

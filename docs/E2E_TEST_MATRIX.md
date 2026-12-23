@@ -15,7 +15,8 @@ This matrix records the completed lifecycle coverage in test/e2e/ticket-lifecycl
 | Time eligibility | Injected-clock not-before and exact expiry boundaries; bounded clock-skew policy | Ticket issued in future, before not-before, at / after expiry, and future-dated proof beyond tolerance |
 | Offline status | Current active status accepted | Revoked, stale, missing, invalid, or unavailable status fails closed |
 | Authority context / profile | Current authority-context snapshot and authorized caller profile context | Missing / incomplete / stale / invalid / forked context; denied gate / profile eligibility |
-| Redemption | Valid same-ticket verification reaches the store with signed usage policy and injected redemption ID | Expired or mismatched verification is blocked; duplicate, exhausted, and store-error outcomes remain failures |
+| Redemption | Valid same-ticket verification reaches the store; signed Majik Signature V2 receipt binds ticket digest, policy, validity, ordinal, verifier, and redemption identity | Expired or mismatched verification is blocked; duplicate, exhausted, collision, and store-error outcomes remain failures |
+| Durable local ledger | Same-host concurrent allowance enforcement, exact retry after expiry, receipt persistence across reopen, snapshot export/restore, ordered receipt import, duplicate idempotency | Corrupt ledger, invalid receipt/ticket binding, conflicting redemption ID, and rollback against an external checkpoint fail closed |
 
 ## Existing focused suites
 
@@ -24,14 +25,15 @@ This matrix records the completed lifecycle coverage in test/e2e/ticket-lifecycl
 - test/services/issuance-coordinator.test.ts: holder acceptance, all-of and K-of-N staff policies, trust / roster rejection, stale pending handles, hybrid signatures, sealing, and attestation.
 - test/adapters/majik-key-signing-provider.test.ts: key-provider identity resolution, key state, and signing constraints.
 - test/protocol/v1/* and test/cbor/*: canonical CBOR / JSON mappings, digest vectors, strict parsing, and portable conformance.
-- test/services/redeemer.test.ts: verification gating and basic redemption-store result handling.
+- test/services/redeemer.test.ts: verification gating, digest binding, attempt stability, and typed redemption-store result handling.
+- test/adapters/file-redemption-store.test.ts: concurrent local allowance enforcement, exact retries, persistence/reopen, signed receipt import/export, corruption, lock recovery, and checkpointed restore.
 - test/validation/*: hostile object and untrusted-input validation.
 
 ## Explicit implementation boundaries — not claimed as completed by these tests
 
 1. **Authority root and key lifecycle (Phase 6).** The E2E roster and trust resolver are deterministic fixtures. A production host must implement root trust, authenticate roster / manifest signatures and transitions, and define delegation, retirement, compromise, and key revocation policy. The SDK treats an authenticated roster result as a host assertion and recomputes its normalized digest.
 2. **Status authentication and distribution.** The verifier enforces status freshness and result mapping. Production hosts must authenticate status / revocation records and provision updates; the SDK does not define a signed status-feed format or network synchronization protocol.
-3. **Durable redemption (Phase 5).** MajikTicketRedeemer delegates atomic check-and-consume to RedemptionStore. A test double proves request mapping and failure gating, not database transactionality, concurrent scanner safety, global single-use, or crash recovery.
+3. **Cross-host redemption (Phase 6).** Phase 5 includes a Node.js same-host local filesystem adapter with atomic usage accounting and signed receipts. It does not provide multi-host locking, network-share guarantees, offline global single-use, pre-allocated quotas, or multi-ledger merge. Those remain Phase 6.
 4. **Authority-context and application adapters.** The test fixture covers resolver result mapping and eligibility outcomes. Production hosts must authenticate revision chains and implement event / gate / venue / route semantics.
 5. **CLI and app-specific adapters (Phase 7).** Operational CLI handlers, external storage, scanner hardware, synchronization services, and application workflows remain their own integration suites.
 

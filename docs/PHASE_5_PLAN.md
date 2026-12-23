@@ -1,6 +1,6 @@
 # Phase 5 — Durable Offline Redemption
 
-**Status:** Planning baseline accepted in PR #23. Initial digest-bound redemption and receipt contracts are implemented in PR #24 pending maintainer validation. The repository still does not include a concrete durable store, atomic quota implementation, or signed redemption receipt lifecycle.
+**Status:** The consolidated Phase 5 implementation is on `feat/phase-5-durable-redemption` pending maintainer typecheck, test, and build validation. It includes the durable same-host file adapter, signed V1 receipt lifecycle, export/import, idempotent recovery, integrity checks, and checkpointed restore. The implementation does not provide multi-host coordination, global offline uniqueness, or Phase 6 synchronization.
 
 ## 1. Goal
 
@@ -68,26 +68,26 @@ Receipt export/import and receipt validation are part of the Phase 5 ledger boun
 
 ### 3.1 Reference local store
 
-Provide a reference local durable adapter behind `RedemptionStore`. The adapter must:
+Provide a reference local durable adapter behind `RedemptionStore`. `FileRedemptionStore` is the Node.js reference implementation and uses a canonical JSON snapshot, a SHA3-512 hash chain, an exclusive same-host lock file, and an fsync-backed temporary-file plus atomic replacement write. The adapter must:
 
 - persist state across process restarts;
 - atomically allocate ordinals and enforce signed usage limits;
-- support multiple in-process callers and independent store instances opening the same supported backing store;
+- support multiple callers, independent store instances, and cooperating processes on the same host when they open the same local filesystem path;
 - use uniqueness constraints or equivalent guards for redemption identity and ticket ordinal;
 - commit ledger data and receipt data before reporting success;
 - detect malformed, truncated, or internally inconsistent ledger state and fail closed;
 - never auto-reset, truncate, or silently replace a corrupted ledger; and
 - expose an explicit, auditable recovery/export path rather than converting storage failure into an empty ledger.
 
-The implementation PR must select a storage engine and supported runtime boundary after checking package compatibility and deployment behavior. A platform-specific adapter may be exported separately from the portable core. Do not add a mandatory database or native-binary dependency to the core API without documenting its installation and runtime implications.
+`FileRedemptionStore` is a Node.js adapter exported through the `@majikah/majik-ticket/node` package subpath, keeping Node filesystem dependencies out of the browser-safe root entry; it adds no external database or native-binary dependency. Its coordination guarantee is limited to cooperating processes using the same supported local filesystem. Do not use it as a multi-host lock or assume arbitrary network shares preserve its locking and rename semantics. Applications with other runtimes can implement `RedemptionStore` using their own transactional backend.
 
 ### 3.2 Rollback and backup restore
 
 - Ledger integrity checks should detect altered records, broken sequence links, duplicate ordinals, and incomplete writes.
-- A hash chain or equivalent append-only integrity structure is tamper-evident, but it cannot by itself detect restoration of a complete older, internally valid backup.
+- A hash chain checks internal record-link and head consistency, but an attacker able to rewrite the whole ledger can recompute an unkeyed chain. It is not a trusted anchor and cannot detect restoration of a complete older, internally valid backup by itself.
 - Detecting full snapshot rollback requires a checkpoint or monotonic high-water mark stored outside the rollbackable ledger (for example, an independently protected device/authority checkpoint).
-- Backup restore must be an explicit operator action. The system must report the restored checkpoint/revision and any gap or conflict; it must never claim that a restored local copy has global currentness.
-- Corruption, missing checkpoints, or unresolved rollback evidence must fail closed for redemption until an explicit recovery process establishes a trusted state.
+- Backup restore must be an explicit operator action through `restoreSnapshot`, and must be checked against a separately retained `RedemptionLedgerCheckpoint`. An older or forked snapshot is rejected. A corrupt or inaccessible existing ledger is not overwritten; the operator must quarantine it before restoring. The returned checkpoint identifies the restored revision, but does not establish global currentness.
+- Corruption, missing checkpoints, or unresolved rollback evidence must fail closed. A stale lock can be reclaimed only by the explicit `recoverStaleLock` operation after the same-host owner process is confirmed absent; malformed or foreign-host lock files require manual inspection.
 
 ### 3.3 Coordination scopes
 
@@ -103,10 +103,10 @@ A shared file path is not automatically a safe multi-machine coordination mechan
 
 ## 4. Implementation sequence
 
-1. **Contract and state semantics:** strengthen the redemption request/result types for authority and ticket-digest binding, one-based ordinals, idempotency, typed collision/failure outcomes, and redemption-time validity checks. Define the receipt payload and signer port. Add focused unit and E2E tests.
-2. **Reference durable adapter:** implement the selected local storage adapter with transaction/uniqueness guarantees. Test independent instances, concurrent calls, process reopen, crash/interruption behavior, corruption, backup restore, and failure atomicity.
-3. **Signed receipt lifecycle:** complete receipt signing, durable persistence, validation, idempotent export/import, and recovery of interrupted attempts. Add fixed canonical transcript vectors and signature-tampering tests.
-4. **Integration and documentation:** expose the adapter through intentional package exports, update API/architecture/lifecycle/threat-model documentation, and publish deployment-specific coordination limits.
+1. **Contract and state semantics:** implemented digest-bound store requests, stable attempt IDs, store-first idempotency, one-based ordinals, typed collision/exhaustion outcomes, and atomic time-window enforcement.
+2. **Reference durable adapter:** implemented `FileRedemptionStore` with same-host process locking, atomic replacement writes, bounded canonical snapshots, hash-chain validation, concurrency/allowance enforcement, reopen persistence, checkpoint export, explicit restore, and fail-closed corruption handling.
+3. **Signed receipt lifecycle:** implemented domain-separated deterministic-CBOR receipt payloads, Majik Signature V2 receipt signing and offline trust-based verification, receipt export/import, idempotent duplicate handling, conflicting receipt detection, and original-ticket binding checks on import.
+4. **Integration and documentation:** exported the Node adapter and Majik Key signer, wired the redeemer to persist a signed receipt before returning success, and updated API, architecture, lifecycle, threat-model, E2E matrix, roadmap, checklist, and master plan. Test coverage is added but still requires maintainer execution.
 
 Do not mark a checklist item complete merely because its type or interface exists. Require implementation and passing test evidence.
 

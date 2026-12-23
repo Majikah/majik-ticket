@@ -16,6 +16,13 @@ import { buildCanonicalTicketPayloadDigest } from "../protocol/v1/wire.js";
 import type { TicketProfileRegistry } from "../profiles/registry.js";
 import { createDefaultTicketProfileRegistry } from "../profiles/registry.js";
 import { assertCanonicalUtcTimestamp } from "../validation/common.js";
+import type { TicketRedemptionReceiptSigner } from "../ports/redemption-receipt-signer.js";
+import {
+  TICKET_REDEMPTION_RECEIPT_SCHEMA,
+  TICKET_REDEMPTION_RECEIPT_VERSION,
+  TICKET_REDEMPTION_RECEIPT_PURPOSE,
+} from "../domain/redemption-receipt.js";
+import { buildTicketRedemptionReceiptSigningBytes } from "../protocol/v1/redemption-receipt.js";
 
 /** Options for composing redemption with application-defined ticket profiles. */
 export interface MajikTicketRedeemerOptions {
@@ -24,6 +31,8 @@ export interface MajikTicketRedeemerOptions {
   readonly identifiers?: IdentifierProvider;
   /** Must match the profile registry used by the ticket verifier for custom profiles. */
   readonly profiles?: TicketProfileRegistry;
+  /** Local operator key used to sign every newly committed redemption receipt. */
+  readonly receiptSigner: TicketRedemptionReceiptSigner;
 }
 
 /**
@@ -37,12 +46,14 @@ export class MajikTicketRedeemer {
   readonly #clock: ClockProvider;
   readonly #identifiers: IdentifierProvider;
   readonly #profiles: TicketProfileRegistry;
+  readonly #receiptSigner: TicketRedemptionReceiptSigner;
 
   constructor(options: MajikTicketRedeemerOptions) {
     this.#store = options.store;
     this.#clock = options.clock ?? new SystemClockProvider();
     this.#identifiers = options.identifiers ?? new CryptoIdentifierProvider();
     this.#profiles = options.profiles ?? createDefaultTicketProfileRegistry();
+    this.#receiptSigner = options.receiptSigner;
   }
 
   /**
@@ -152,6 +163,30 @@ export class MajikTicketRedeemer {
         validity: ticket.validity,
         redeemedAt: redemptionAttempt.redeemedAt,
         checkedAt: now.toISOString(),
+      }, async ({ ordinal }) => {
+        const signer = this.#receiptSigner.identity;
+        const payload = Object.freeze({
+          schema: TICKET_REDEMPTION_RECEIPT_SCHEMA,
+          version: TICKET_REDEMPTION_RECEIPT_VERSION,
+          authorityId: ticket.authorityId,
+          ticketId: ticket.ticketId,
+          ticketDigest,
+          redemptionId: redemptionAttempt.redemptionId,
+          verifierId: trustedVerifierId,
+          ordinal,
+          redeemedAt: redemptionAttempt.redeemedAt,
+          usage: ticket.usage,
+          validity: ticket.validity,
+          signer,
+        });
+        const signingBytes = buildTicketRedemptionReceiptSigningBytes(payload);
+        const signature = await this.#receiptSigner.sign({
+          purpose: TICKET_REDEMPTION_RECEIPT_PURPOSE,
+          payload: signingBytes,
+          timestamp: redemptionAttempt.redeemedAt,
+          requiredAlgorithms: signer.algorithms,
+        });
+        return Object.freeze({ payload, signature });
       });
       if (result.status === "redeemed") {
         return Object.freeze({
@@ -164,6 +199,7 @@ export class MajikTicketRedeemer {
           ordinal: result.ordinal,
           remainingUses: result.remainingUses,
           replayed: result.replayed,
+          receipt: result.receipt,
         });
       }
       if (result.status === "conflict") {

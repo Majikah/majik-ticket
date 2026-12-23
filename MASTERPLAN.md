@@ -1,6 +1,6 @@
 # MajikTicket Master Plan
 
-**Status:** Phases 0–4 delivered; Phase 2 V1 implementation candidate maintainer-validated on Node.js >=22.12.0; Phase 3 issuance coordinator delivered through PRs #18–#20; Phase 4 offline verifier and eligibility evaluation merged in PR #22, with the full test suite confirmed passing by the maintainer. Phase 5 durable redemption is underway in PR #24 with request/result and receipt contracts pending maintainer validation; the concrete durable adapter and receipt-signing implementation remain open. Phase 6 concrete authority trust/key lifecycle and Phase 7 CLI/security hardening also remain open  
+**Status:** Phases 0–4 delivered and maintainer-validated; Phase 5 durable offline redemption is implemented in consolidated PR review branch `feat/phase-5-durable-redemption`, pending maintainer typecheck, tests, and build validation. Phase 5 includes the Node.js same-host durable ledger, atomic allowance enforcement, signed redemption receipts, trusted receipt verification, import/export, integrity checks, and checkpointed restore. Phase 6 concrete authority trust/key lifecycle and Phase 7 CLI/security hardening remain open.  
 **Canonical extension:** .mjktix  
 **Proposed package:** @majikah/majik-ticket  
 **Proposed CLI:** mjktix
@@ -121,9 +121,9 @@ A ticket can be cryptographically authentic and unexpired while already consumed
 - Verification checks format, trust, signatures, signer policy, time, holder rules, event context, and authenticated status inputs.
 - Redemption atomically checks local usage state, records the successful use, and emits a redemption receipt.
 
-The ledger is a persistence port, not part of the signed ticket file. A local embedded database or application-provided store may implement it. A successful redemption should be recorded atomically against the ticket ID before access is granted.
+The ledger is a persistence port, not part of the signed ticket file. The reference Node.js `FileRedemptionStore` stores canonical ledger records and signed receipts in a local file, uses a same-host exclusive lock and atomic replacement writes, and hashes the append-only record chain with SHA3-512. Other runtimes can provide a transactional `RedemptionStore`. The receipt is signed by an injected local operator signer and is persisted in the same ledger replacement before success is returned.
 
-Independent scanners with no shared storage or communication cannot enforce a global one-time or global N-use limit. Offline deployments must select a coordination model: one scanner, a shared local network / store, pre-allocated redemption quotas, or later synchronization with explicit conflict handling. A cloud-backed service can be an optional coordination adapter.
+Independent scanners with no shared storage or communication cannot enforce a global one-time or global N-use limit. The reference file adapter coordinates cooperating processes on the same host and local filesystem only; it is not a distributed lock and must not be deployed over arbitrary network shares. Offline deployments must select a coordination model: one host-local ledger, a correctly coordinated transactional backend, Phase 6 pre-allocated quotas, or later synchronization with explicit conflict handling. A cloud-backed service remains optional.
 
 ### 3.8 Authority context, rescheduling, and amendments
 
@@ -194,6 +194,12 @@ The consumer verifier is a separate stateless service. It rebuilds the canonical
 The verifier performs no network I/O. Hosts supply local resolver adapters for authority trust, authenticated rosters, ticket status / revocation, holder identity, authority context, and application-specific eligibility. Missing or stale evidence is indeterminate, never an implicit pass. A successful verification is not a redemption receipt and does not establish that a single-use or limited-use ticket remains unused.
 
 The Phase 4 implementation is delivered in the consolidated review PR. Concrete trust-anchor provisioning, roster signature validation and key transitions, signer delegation / retirement / compromise, and signed status distribution remain host / Phase 6 responsibilities. Durable atomic redemption remains Phase 5.
+
+### 3.7.1 Phase 5 signed redemption evidence and storage
+
+Each successful redemption commits a separate V1 receipt that binds the authority, ticket ID, canonical ticket payload digest, redemption ID, verifier ID, store-allocated ordinal, redemption timestamp, usage policy, signed validity snapshot, and receipt signer identity / algorithm set. The receipt transcript is domain-separated and signed with Majik Signature V2 under the dedicated `ticket-redemption-receipt` purpose. Receipt import verifies both the receipt signer and the originating ticket binding. It is not an authority countersignature and does not claim the scanner operated correctly.
+
+The reference ledger hash chain detects record alteration, truncation, and inconsistent ordinals. It cannot detect restoration of an older internally valid snapshot without an independently retained checkpoint. Checkpointed restore is explicit; corrupt existing files must be quarantined before restore. The adapter's guarantee is local and host-scoped, not global.
 
 ## 6. Protocol and file-format baseline
 

@@ -82,6 +82,11 @@
       "types": "./dist/cbor/index.d.ts",
       "import": "./dist/cbor/index.js",
       "default": "./dist/cbor/index.js"
+    },
+    "./node": {
+      "types": "./dist/node/index.d.ts",
+      "import": "./dist/node/index.js",
+      "default": "./dist/node/index.js"
     }
   },
   "bin": {

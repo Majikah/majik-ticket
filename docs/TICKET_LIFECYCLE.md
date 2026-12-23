@@ -159,11 +159,13 @@ Redemption is a separate stateful operation. Given a verified ticket, the redeem
 2. Reject an already-consumed single-use ticket or an exhausted limited-use ticket.
 3. Confirm the ticket remains within its validity window and any required current policy.
 4. Record the next redemption ordinal and a unique redemption ID.
-5. Persist the receipt / ledger entry before reporting success.
+5. Allocate a one-based ordinal inside the atomic store operation.
+5. Sign a domain-separated receipt with the configured local redemption-operator key.
+6. Persist the receipt and ledger entry in the same atomic replacement before reporting success.
 
-The signed ticket itself is not modified. The redeemer may return a signed receipt for audit and later synchronization.
+The signed ticket itself is not modified. The redeemer returns the signed receipt only after the store has durably committed it. An exact retry with the same persisted attempt returns the original receipt without consuming another use or signing a replacement receipt. Receipt import must authenticate both the receipt signer and its binding to the original ticket.
 
-The local store enforces the limit only within its own shared state boundary. Two disconnected scanners may each accept the same copied ticket once. If global use limits are required, deployers must coordinate scanners, allocate non-overlapping quotas in advance, or synchronize through an authority.
+The reference `FileRedemptionStore` enforces the limit among cooperating processes on the same host and local filesystem. It uses a same-host lock file and atomic ledger replacement; it is not intended for arbitrary network shares or multi-host coordination. Two disconnected scanners may each accept the same copied ticket once. If global use limits are required, deployers must use a correctly coordinated shared transactional backend or wait for Phase 6 quota allocation / synchronization.
 
 ## 10. Expiry, revocation, and replacement
 

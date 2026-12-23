@@ -4,7 +4,7 @@
 
 ## Public entry point
 
-Import `MajikTicket` from `@majikah/majik-ticket`. The orchestrator parses the declared format / protocol / container version through one exact handler and never retries another version after failure.
+Import `MajikTicket` from `@majikah/majik-ticket`. Import the Node.js file adapter from `@majikah/majik-ticket/node`; Node-only storage is intentionally excluded from the browser-safe root entry. The orchestrator parses the declared format / protocol / container version through one exact handler and never retries another version after failure.
 
 ```ts
 import {
@@ -89,7 +89,18 @@ Every failure is non-eligible. A verifier must not convert `indeterminate` into 
 
 ## Stateful redemption
 
-Verification is stateless and does not establish unused redemption allowance. Configure a `MajikTicketRedeemer` with a `RedemptionStore` and use only a `valid` result for the exact ticket:
+Verification is stateless and does not establish unused redemption allowance. Configure a `MajikTicketRedeemer` with a `RedemptionStore` and a required local `TicketRedemptionReceiptSigner`, then use only a `valid` result for the exact ticket:
+
+```ts
+import { MajikTicketRedeemer, MajikKeyRedemptionReceiptSigner } from "@majikah/majik-ticket";
+import { FileRedemptionStore } from "@majikah/majik-ticket/node";
+
+// Configure receiptSigner with a locally unlocked MajikKey and its public identity.
+const store = new FileRedemptionStore({ filePath: "./data/redemptions.ledger" });
+const redeemer = new MajikTicketRedeemer({ store, receiptSigner });
+```
+
+The `./node` entry is Node.js-only and is deliberately excluded from the browser-safe root package entry. Other runtimes can provide their own transactional `RedemptionStore`.
 
 ```ts
 const attempt = redeemer.createAttempt();
