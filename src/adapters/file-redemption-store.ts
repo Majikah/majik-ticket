@@ -205,8 +205,10 @@ export class FileRedemptionStore implements RedemptionStore, RedemptionReceiptSy
 
   /**
    * Import one historical receipt after independently verifying its signer.
-   * Imports are ordered: the next receipt for a ticket must be the next ordinal.
-   * Cross-ledger reconciliation and unordered merge are intentionally Phase 6.
+   * Imports into this ledger are ordered: the next receipt for a ticket must be
+   * the next ordinal. Callers can reconcile complete histories with
+   * reconcileRedemptionReceipts and exchange batches with RedemptionSyncService;
+   * those services do not provide global atomicity or peer authentication.
    */
   async importReceipt(
     input: Uint8Array | ArrayBuffer,

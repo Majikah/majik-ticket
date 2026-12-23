@@ -18,6 +18,22 @@ function compareVersions(left, right) {
   return 0;
 }
 
+if (packageJson.name !== "@majikah/majik-ticket") {
+  throw new Error("The public package name must be @majikah/majik-ticket.");
+}
+if (typeof packageJson.description !== "string" || packageJson.description.length === 0 || packageJson.description.length > 250) {
+  throw new Error("package.json must include a concise npm description of at most 250 characters.");
+}
+if (packageJson.publishConfig?.access !== "public") {
+  throw new Error("The scoped package must declare publishConfig.access=public for its first public release.");
+}
+for (const requiredFile of ["README.md", "LICENSE", "MAJIK_EVENT_README.md", "CHANGELOG.md", "RELEASE_CHECKLIST.md"]) {
+  if (!packageJson.files?.includes(requiredFile)) {
+    throw new Error(`The npm package allow-list must include ${requiredFile}.`);
+  }
+  await stat(resolve(root, requiredFile));
+}
+
 const engine = packageJson.engines?.node;
 const minimumMatch = typeof engine === "string" && /^>=(\d+\.\d+\.\d+)$/.exec(engine);
 if (!minimumMatch) throw new Error("package.json must declare an exact >=x.y.z Node.js engine floor.");

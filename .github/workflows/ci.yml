@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: majik-ticket-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate (Node.js ${{ matrix.node-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version:
+          - "22.12.0"
+          - "24.x"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type-check source and tests
+        run: npm run typecheck
+
+      - name: Run unit and adversarial tests
+        run: npm test
+
+      - name: Run live HTTPS integration tests
+        run: npm run test:integration
+
+      - name: Build and validate package exports
+        run: npm run test:package
+
+      - name: Audit production dependencies
+        if: matrix.node-version == '24.x'
+        run: npm audit --omit=dev --audit-level=high

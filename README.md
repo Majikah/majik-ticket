@@ -20,6 +20,7 @@ The SDK supports event-entry, queue, boarding, reservation, claim, and access-pa
 - **Event entitlements.** Event-entry@1 supports in-person, online, and hybrid attendance, date- or session-based access, party size, seat assignments, and signed inclusions.
 - **Independent verification.** Applications provide authority trust, authenticated signer rosters, ticket-status evidence, holder identity, and their own admission rules.
 - **Separate redemption.** A durable redemption store enforces the signed ticket-wide use allowance and returns signed receipts. Verification alone does not reserve or consume a use.
+- **Receipt reconciliation.** Merge and synchronize committed signed receipts through an application-supplied, authenticated transport. This does not provide global atomic redemption or per-date/per-session quotas.
 - **Explicit V1 limits.** Date/session access and inclusion redemption schedules are signed claims, but V1 does not maintain separate consumed counters per date, session, or inclusion.
 - **Node.js integrations.** Optional adapters include a local file-backed redemption store and a bounded HTTPS metadata-refresh provider.
 - **A service-backed CLI.** The CLI delegates key resolution and deployment trust to an operator-owned local provider module.

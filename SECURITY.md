@@ -56,7 +56,7 @@ A valid verification result is not proof that a ticket has not already been used
 
 For retries, persist and reuse the exact redemption attempt ID and timestamp. Do not create a new attempt after an uncertain store response until the previous attempt has been resolved. The store must return the prior receipt for an exact retry and reject reuse with altered request content.
 
-A local file ledger provides local atomicity. It does not coordinate separate devices or disconnected scanners. For global single-use enforcement, use a shared transaction service, authenticated quota allocation, or a carefully designed receipt synchronization model. A hash chain alone does not detect restoration of an older valid snapshot; retain its checkpoint independently.
+A local file ledger provides same-host atomicity only. The SDK also provides receipt-history reconciliation and a transport-neutral synchronization service, but the application must supply peer authentication, channel protection, authorization, durable cursors, and conflict handling. Synchronizing already-committed receipts does not prevent two disconnected scanners from accepting the same use concurrently and does not provide global single-use guarantees. For global enforcement, use a shared atomic transaction service or authenticated quota allocation. A hash chain alone does not detect restoration of an older valid snapshot; retain its checkpoint independently.
 
 ### Ticket fields and expiry
 

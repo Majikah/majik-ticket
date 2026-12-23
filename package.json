@@ -14,6 +14,8 @@
   },
   "files": [
     "dist",
+    "README.md",
+    "LICENSE",
     "API_REFERENCE.md",
     "INSTALLATION_GUIDE.md",
     "CLI_README.md",
