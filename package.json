@@ -88,6 +88,11 @@
       "types": "./dist/node/index.d.ts",
       "import": "./dist/node/index.js",
       "default": "./dist/node/index.js"
+    },
+    "./utils": {
+      "types": "./dist/core/utils/index.d.ts",
+      "import": "./dist/core/utils/index.js",
+      "default": "./dist/core/utils/index.js"
     }
   },
   "bin": {

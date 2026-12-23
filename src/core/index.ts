@@ -16,3 +16,10 @@ export * from "./ports/index.js";
 export * from "./profiles/index.js";
 export * from "./protocol/index.js";
 export * from "./services/index.js";
+export * from "./utils/index.js";
+// These names are also exported by the V1 protocol barrel; the explicit
+// utility re-exports keep the curated utils surface as the canonical binding.
+export {
+  buildCanonicalTicketPayloadBytes,
+  buildCanonicalTicketPayloadDigest,
+} from "./utils/index.js";
