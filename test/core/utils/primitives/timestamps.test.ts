@@ -9,6 +9,7 @@ describe("canonical UTC timestamp primitive", () => {
 
   it("requires exactly three millisecond digits for V1 event timestamps", () => {
     expect(canonicalUtcTimestampStatus("2026-12-23T08:00:00.000Z", "exact-milliseconds")).toBe("valid");
+    expect(canonicalUtcTimestampStatus("2026-12-23T08:00:00.123Z", "exact-milliseconds")).toBe("valid");
     expect(canonicalUtcTimestampStatus("2026-12-23T08:00:00Z", "exact-milliseconds")).toBe("format");
     expect(canonicalUtcTimestampStatus("2026-12-23T08:00:00.00Z", "exact-milliseconds")).toBe("format");
   });

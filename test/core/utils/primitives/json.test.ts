@@ -6,7 +6,9 @@ describe("core JSON primitives", () => {
   it("recognizes well-formed Unicode and counts UTF-8 bytes", () => {
     expect(isWellFormedUnicodeString("Majikah 🌏")).toBe(true);
     expect(isWellFormedUnicodeString("\ud800")).toBe(false);
+    expect(isWellFormedUnicodeString("\udc00")).toBe(false);
     expect(utf8ByteLength("é")).toBe(2);
+    expect(utf8ByteLength("🌏")).toBe(4);
   });
 
   it("creates safe detached JSON trees with null-prototype objects", () => {

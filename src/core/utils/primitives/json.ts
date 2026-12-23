@@ -18,7 +18,9 @@ export function isWellFormedUnicodeString(value: string): boolean {
   return unicodeSurrogateIssue(value) === undefined;
 }
 
+const utf8Encoder = new TextEncoder();
+
 /** Count a string's UTF-8 representation in bytes. */
 export function utf8ByteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength;
+  return utf8Encoder.encode(value).byteLength;
 }
