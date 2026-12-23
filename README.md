@@ -27,6 +27,7 @@ MajikTicket defines a portable ticket document and the lifecycle services for is
 - **Expiry is an immutable signed claim.** An authority-context or schedule update cannot extend a ticket's signed `expiresAt`. In V1, issue a replacement ticket when the entitlement must extend beyond that boundary.
 - **Trust is provisioned independently.** Public keys embedded in a ticket or trust bundle do not authenticate themselves. Root anchors and rollback checkpoints must be provisioned out of band.
 - **CLI provider modules are trusted code.** They resolve local key references and provide independently authenticated scanner/holder context. Never supply private-key bytes, seeds, mnemonics, recovery phrases, or passphrases as CLI arguments.
+- **Issuance sessions are copyable evidence files.** They contain no private signing material, but cloning one can create competing finalization attempts for the same ticket ID. Protect one authoritative session location and enforce ticket-ID uniqueness in the host issuance store.
 
 ## Package and runtime
 
