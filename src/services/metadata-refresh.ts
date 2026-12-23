@@ -36,7 +36,6 @@ export interface MetadataRefreshProvider {
   fetchOne(
     url: URL,
     options: {
-      readonly method: "GET";
       readonly redirect: "manual";
       readonly timeoutMs: number;
       readonly maxResponseBytes: number;
@@ -164,8 +163,8 @@ function isJsonContentType(value: string | undefined): boolean {
  * metadata schema validation and immutable snapshot creation to the document.
  */
 export class MajikTicketMetadataRefreshService {
-  readonly #provider: MetadataRefreshProvider;
-  readonly #trustResolver: MetadataOriginTrustResolver;
+  readonly #fetchOne: MetadataRefreshProvider["fetchOne"];
+  readonly #isMetadataOriginTrustedForAuthority: MetadataOriginTrustResolver["isMetadataOriginTrustedForAuthority"];
   readonly #timeoutMs: number;
   readonly #maxResponseBytes: number;
   readonly #maxRedirects: number;
@@ -196,11 +195,15 @@ export class MajikTicketMetadataRefreshService {
     if (!Number.isSafeInteger(maxRedirects) || maxRedirects < 0 || maxRedirects > MAX_METADATA_REDIRECTS) {
       throw new RangeError("Metadata refresh redirect limit must be between 0 and 3.");
     }
-    this.#provider = options.provider;
-    this.#trustResolver = options.trustResolver;
+    // Capture the exact call targets so later mutation of the supplied objects
+    // cannot swap the transport or trust resolver after construction.
+    this.#fetchOne = options.provider.fetchOne.bind(options.provider);
+    this.#isMetadataOriginTrustedForAuthority =
+      options.trustResolver.isMetadataOriginTrustedForAuthority.bind(options.trustResolver);
     this.#timeoutMs = timeoutMs;
     this.#maxResponseBytes = maxResponseBytes;
     this.#maxRedirects = maxRedirects;
+    Object.freeze(this);
   }
 
   /**
@@ -216,7 +219,7 @@ export class MajikTicketMetadataRefreshService {
   ): Promise<MetadataRefreshOutcome<P, TMetadata>> {
     const unchanged = (
       reason: MetadataRefreshUnchangedReason,
-    ): MetadataRefreshOutcome<P, TMetadata> => ({
+    ): MetadataRefreshOutcome<P, TMetadata> => Object.freeze({
       status: "unchanged",
       document,
       reason,
@@ -252,7 +255,7 @@ export class MajikTicketMetadataRefreshService {
         let trusted: boolean;
         try {
           trusted = await waitForAbortable(
-            this.#trustResolver.isMetadataOriginTrustedForAuthority(document.authorityId, currentUrl),
+            this.#isMetadataOriginTrustedForAuthority(document.authorityId, new URL(currentUrl.href)),
             controller.signal,
           );
         } catch {
@@ -263,14 +266,14 @@ export class MajikTicketMetadataRefreshService {
         }
         if (!trusted) fail("untrusted-origin");
 
+        const requestOptions = Object.freeze({
+          redirect: "manual" as const,
+          timeoutMs: this.#timeoutMs,
+          maxResponseBytes: this.#maxResponseBytes,
+          signal: controller.signal,
+        });
         const response = await waitForAbortable(
-          this.#provider.fetchOne(currentUrl, {
-            method: "GET",
-            redirect: "manual",
-            timeoutMs: this.#timeoutMs,
-            maxResponseBytes: this.#maxResponseBytes,
-            signal: controller.signal,
-          }),
+          this.#fetchOne(new URL(currentUrl.href), requestOptions),
           controller.signal,
         );
 
@@ -322,10 +325,13 @@ export class MajikTicketMetadataRefreshService {
           Object.hasOwn(parsed, "metadataRefreshUrl") &&
           parsed.metadataRefreshUrl !== refreshUrlValue
         ) fail("invalid-metadata");
+        // The network payload is unknown at compile time. `withMetadata()`
+        // performs the authoritative runtime validation for this document's
+        // profile before constructing the immutable typed snapshot.
         const replacementMetadata = {
           ...parsed,
           metadataRefreshUrl: refreshUrlValue,
-        } as TMetadata;
+        } as unknown as TMetadata;
 
         let updated: MajikTicketDocument<P, TMetadata>;
         try {
@@ -334,13 +340,13 @@ export class MajikTicketMetadataRefreshService {
           fail("invalid-metadata");
         }
 
-        return {
-          status: "updated",
+        return Object.freeze({
+          status: "updated" as const,
           document: updated,
           sourceUrl: sourceUrl.href,
           resolvedUrl: currentUrl.href,
           redirectsFollowed,
-        };
+        });
       }
     } catch (error) {
       if (error instanceof MetadataRefreshFailure) return unchanged(error.reason);
