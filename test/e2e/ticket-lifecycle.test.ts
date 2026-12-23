@@ -64,6 +64,8 @@ import type { TicketVerifierPort } from "../../src/services/verifier.js";
 const PASSPHRASE = "MajikTicket-E2E-Test-Only!";
 const INITIAL_NOW = "2026-12-22T08:00:00.000Z";
 const EXPIRES_AT = "2027-01-01T00:00:00.000Z";
+const EVENT_A_ID = parseEventId("123e4567-e89b-42d3-a456-426614174001");
+const EVENT_B_ID = parseEventId("123e4567-e89b-42d3-a456-426614174099");
 const REQUIRED_ALGORITHMS = [KeyId.ED25519, KeyId.ML_DSA_87] as const;
 
 const AUTHORITY_ID = parseAuthorityId("e2e-ticket-authority");
@@ -139,6 +141,8 @@ interface LifecycleHarnessOptions {
   readonly usage?: TicketUsagePolicy;
   readonly holderPolicy?: TicketHolderPolicy;
   readonly authorityContext?: AuthorityContextReference;
+  /** Event identity embedded in the signed event-entry profile claims. */
+  readonly eventId?: ReturnType<typeof parseEventId>;
 }
 
 async function createHarness(options: LifecycleHarnessOptions = {}) {
@@ -248,7 +252,7 @@ async function createHarness(options: LifecycleHarnessOptions = {}) {
     issuerId: ISSUER_ID,
     profile: { id: "event-entry", version: 1 },
     profileData: {
-      eventId: parseEventId("123e4567-e89b-42d3-a456-426614174001"),
+      eventId: options.eventId ?? EVENT_A_ID,
       scheduleRevisionAtIssue: 1,
       admissionClass: "general",
     },
@@ -324,6 +328,145 @@ async function issueCompleteTicket(options: LifecycleHarnessOptions = {}) {
   }
   const ticket = await harness.sdk.issuer.finalize(pending);
   return { ...harness, ticket };
+}
+
+
+/**
+ * Create an independently provisioned event owner using distinct authority
+ * and issuer key material for cross-owner substitution tests.
+ */
+async function issueIndependentOwnerTicket(eventId: ReturnType<typeof parseEventId>) {
+  const [authorityMnemonic, issuerMnemonic] = await Promise.all([
+    MajikKey.generateMnemonic(128, "en"),
+    MajikKey.generateMnemonic(128, "en"),
+  ]);
+  const authorityKey = await MajikKey.create(
+    authorityMnemonic,
+    PASSPHRASE,
+    "MajikTicket E2E independent owner authority",
+  );
+  const issuerKey = await MajikKey.create(
+    issuerMnemonic,
+    PASSPHRASE,
+    "MajikTicket E2E independent owner issuer",
+  );
+
+  const authorityId = parseAuthorityId("e2e-independent-owner-authority");
+  const issuerId = parseIssuerId("e2e-independent-owner-issuer");
+  const authoritySignerId = parseSignerId("e2e-independent-owner-authority-signer");
+  const issuerSignerId = parseSignerId("e2e-independent-owner-issuer-signer");
+  const authorityKeyId = parseAuthorityKeyId("e2e-independent-owner-authority-key");
+  const issuerKeyId = parseAuthorityKeyId("e2e-independent-owner-issuer-key");
+  let currentTime = INITIAL_NOW;
+  const clock: ClockProvider = { now: () => new Date(currentTime) };
+
+  const provider = new MajikKeySigningProvider({
+    signers: [
+      {
+        signerId: authoritySignerId,
+        keyId: authorityKeyId,
+        role: "authority",
+        key: authorityKey,
+        algorithms: REQUIRED_ALGORITHMS,
+        principalId: authorityId,
+      },
+      {
+        signerId: issuerSignerId,
+        keyId: issuerKeyId,
+        role: "issuer",
+        key: issuerKey,
+        algorithms: REQUIRED_ALGORITHMS,
+        principalId: issuerId,
+      },
+    ],
+    authorities: [{ authorityId, signerId: authoritySignerId }],
+  });
+
+  const authorityIdentity = await provider.resolveSigner(authoritySignerId);
+  const issuerIdentity = await provider.resolveSigner(issuerSignerId);
+  if (!authorityIdentity || !issuerIdentity) {
+    authorityKey.lock();
+    issuerKey.lock();
+    throw new Error("Independent-owner E2E fixture could not resolve its signer identities.");
+  }
+
+  const rosterBase = {
+    authorityId,
+    version: "e2e-independent-owner-roster-v1",
+    issuedAt: "2026-12-21T00:00:00.000Z",
+    expiresAt: "2028-01-01T00:00:00.000Z",
+    signers: [authorityIdentity, issuerIdentity],
+    groups: [],
+  };
+  const roster: AuthoritySignerRosterSnapshot = {
+    ...rosterBase,
+    digest: createAuthoritySignerRosterDigest(rosterBase),
+  };
+  const trustResolver: TrustResolver = {
+    resolveAuthority: async (requestedAuthorityId) => {
+      const authority = await provider.resolveAuthority(requestedAuthorityId);
+      return authority
+        ? { status: "trusted", authority }
+        : { status: "missing", reason: "Independent-owner authority is not provisioned." };
+    },
+    resolveSigner: async (_requestedAuthorityId, signerId) => {
+      const signer = await provider.resolveSigner(signerId);
+      return signer
+        ? { status: "trusted", signer }
+        : { status: "missing", reason: "Independent-owner signer is not provisioned." };
+    },
+  };
+  const rosterResolver = {
+    resolveRoster: async () => ({ status: "authenticated" as const, roster }),
+  };
+  const coordinator = new MajikTicketIssuanceCoordinator({
+    signerProvider: provider,
+    authorityProvider: provider,
+    trustResolver,
+    rosterResolver,
+    clock,
+  });
+  const factory = new MajikTicketFactory({ clock });
+  const sdk = new MajikTicket({
+    factory,
+    issuer: new MajikTicketIssuer(coordinator),
+  });
+  const draft = sdk.createDraft({
+    authorityId,
+    issuerId,
+    profile: { id: "event-entry", version: 1 },
+    profileData: {
+      eventId,
+      scheduleRevisionAtIssue: 1,
+      admissionClass: "general",
+    },
+    validity: { expiresAt: EXPIRES_AT },
+    usage: { mode: "single" },
+    signingPolicy: {
+      authoritySignerId,
+      issuerSignerId,
+      authorityKeyId,
+      issuerKeyId,
+      roster: { version: roster.version, digest: roster.digest },
+      requiredAlgorithms: [...REQUIRED_ALGORITHMS],
+      staff: { mode: "none" },
+    },
+  });
+  const pending = await sdk.issuer.issue(draft);
+  const ticket = await sdk.issuer.finalize(pending);
+  return {
+    sdk,
+    draft,
+    ticket,
+    clock,
+    provider,
+    roster,
+    trustResolver,
+    close: () => {
+      authorityKey.lock();
+      issuerKey.lock();
+    },
+  };
 }
 
 describe("MajikTicket lifecycle E2E", () => {
@@ -649,6 +792,32 @@ describe("MajikTicket lifecycle E2E", () => {
     });
   });
 
+
+  it("rejects an attempted expiry extension and still expires the authentic ticket at its signed boundary", async () => {
+    const harness = await issueCompleteTicket();
+    const extendedExpiry = new EventTicket({
+      ...harness.ticket.toData(),
+      validity: {
+        ...harness.ticket.validity,
+        expiresAt: "2027-02-01T00:00:00.000Z",
+      },
+    } as never);
+
+    const tampered = await createOfflineVerifier(harness).verify(extendedExpiry);
+    expect(tampered).toMatchObject({
+      status: "invalid",
+      eligible: false,
+    });
+
+    harness.setNow(EXPIRES_AT);
+    const authenticAtExpiry = await createOfflineVerifier(harness).verify(harness.ticket);
+    expect(authenticAtExpiry).toMatchObject({
+      status: "expired",
+      eligible: false,
+      reasonCode: MAJIK_TICKET_ERROR.TICKET_EXPIRED,
+    });
+  });
+
   it("fails closed on revoked, stale, and missing offline ticket-status evidence", async () => {
     const harness = await issueCompleteTicket();
     const revokedResolver: TicketStatusResolver = {
@@ -686,7 +855,7 @@ describe("MajikTicket lifecycle E2E", () => {
     expect(unavailable).toMatchObject({ status: "indeterminate", eligible: false, reasonCode: MAJIK_TICKET_ERROR.PROVIDER_UNAVAILABLE });
   });
 
-  it("requires authenticated presenter identity for bound-holder tickets and verifies holder acceptance", async () => {
+  it("rejects a stolen bound-holder ticket when another authenticated presenter uses it, but remains holder-key portable", async () => {
     const holderPolicy: TicketHolderPolicy = {
       mode: "bound",
       holderRef: "e2e-holder",
@@ -716,6 +885,30 @@ describe("MajikTicket lifecycle E2E", () => {
       holderPublicKeyFingerprint: holderKey!.fingerprint,
     });
     expect(correctHolder.status).toBe("valid");
+
+    // A second physical device presenting the same holder key is still the same
+    // authenticated holder; this protocol binding is not hardware-device binding.
+    const sameHolderOnAnotherDevice = await createOfflineVerifier(harness).verify(harness.ticket, {
+      holderPublicKeyFingerprint: holderKey!.fingerprint,
+    });
+    expect(sameHolderOnAnotherDevice.status).toBe("valid");
+  });
+
+
+  it("documents that bearer-ticket copies can verify on separate devices without holder identity", async () => {
+    const harness = await issueCompleteTicket();
+    expect(harness.ticket.holderPolicy).toMatchObject({
+      mode: "bearer",
+      acceptance: "none",
+    });
+
+    const firstDevice = await createOfflineVerifier(harness).verify(harness.ticket);
+    const secondDevice = await createOfflineVerifier(harness).verify(harness.ticket, {
+      holderPublicKeyFingerprint: staffKey!.fingerprint,
+    });
+
+    expect(firstDevice.status).toBe("valid");
+    expect(secondDevice.status).toBe("valid");
   });
 
   it("evaluates independently resolved authority context and application eligibility separately from crypto verification", async () => {
@@ -790,6 +983,74 @@ describe("MajikTicket lifecycle E2E", () => {
       authorityContextResolver: { resolve: async () => ({ status: "invalid", reason: "The context revision signature is invalid." }) },
     }).verify(harness.ticket);
     expect(invalidContext).toMatchObject({ status: "invalid" });
+  });
+
+
+  it("rejects an event-entry ticket when it is presented to a different event", async () => {
+    const harness = await issueCompleteTicket({ eventId: EVENT_A_ID });
+    const evaluator: TicketEligibilityEvaluator = {
+      evaluate: async (ticket, context): Promise<TicketAuthorizationResult> => {
+        const signedEventId = (ticket.profileData as { readonly eventId: string }).eventId;
+        const targetEventId = (
+          context.callerContext as { readonly eventId?: string } | undefined
+        )?.eventId;
+        if (targetEventId === signedEventId) {
+          return {
+            status: "authorized",
+            ticketId: ticket.ticketId,
+            reasons: ["The signed event ID matches the independently selected event."],
+          };
+        }
+        return {
+          status: "denied",
+          ticketId: ticket.ticketId,
+          reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE,
+          reasons: ["The ticket was issued for a different event."],
+        };
+      },
+    };
+    const verifier = createOfflineVerifier(harness, { eligibilityEvaluator: evaluator });
+
+    const correctEvent = await verifier.verify(harness.ticket, {
+      profileContext: { eventId: EVENT_A_ID },
+    });
+    expect(correctEvent).toMatchObject({ status: "valid", eligible: true });
+
+    const otherEvent = await verifier.verify(harness.ticket, {
+      profileContext: { eventId: EVENT_B_ID },
+    });
+    expect(otherEvent).toMatchObject({
+      status: "ineligible",
+      eligible: false,
+      reasonCode: MAJIK_TICKET_ERROR.TICKET_NOT_ELIGIBLE,
+    });
+  });
+
+  it("rejects event claims injected from a separately valid ticket issued by another organizer", async () => {
+    const firstOwner = await issueCompleteTicket({ eventId: EVENT_A_ID });
+    const secondOwner = await issueIndependentOwnerTicket(EVENT_B_ID);
+    try {
+      const firstOwnerValid = await createOfflineVerifier(firstOwner).verify(firstOwner.ticket);
+      const secondOwnerValid = await createOfflineVerifier(secondOwner).verify(secondOwner.ticket);
+      expect(firstOwnerValid.status).toBe("valid");
+      expect(secondOwnerValid.status).toBe("valid");
+      expect(firstOwner.ticket.authorityId).not.toBe(secondOwner.ticket.authorityId);
+
+      // Substitute the other organizer's valid signed event claims while
+      // preserving this organizer's authority, ticket ID and proof bundle.
+      const injected = new EventTicket({
+        ...secondOwner.ticket.toData(),
+        profileData: firstOwner.ticket.profileData,
+      } as never);
+      const result = await createOfflineVerifier(secondOwner).verify(injected);
+      expect(result).toMatchObject({
+        status: "invalid",
+        eligible: false,
+        reasonCode: MAJIK_TICKET_ERROR.INVALID_SIGNATURE,
+      });
+    } finally {
+      secondOwner.close();
+    }
   });
 
   it("keeps consumer verification an explicit injected boundary and forwards expired outcomes", async () => {
