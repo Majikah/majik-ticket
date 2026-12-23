@@ -28,7 +28,7 @@ describe("MajikTicket root orchestrator", () => {
       serialize: () => new Uint8Array([7]),
     };
     const sdk = new MajikTicket({ protocols: [handler] });
-    const header = encodeDeterministicCbor(new Map([
+    const header = encodeDeterministicCbor(new Map<number, string | number>([
       [0, "MJKTIX"], [1, 7], [2, 3],
     ]));
     await sdk.parse(header);
