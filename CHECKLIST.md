@@ -57,7 +57,8 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Support image URL, bounded embedded binary, and Base64 representations with explicit media types and safe image validation (PR #15).
 - [x] Keep metadata outside the authenticated payload, payload digest, document digest, signature envelope, and finalization attestation (PRs #12, #15–#16).
 - [x] Define metadata-only replacement as a new immutable document snapshot that preserves the exact signed payload and proof bundle (PR #16).
-- [x] Implement explicit metadata refresh through `MajikTicketMetadataRefreshService` and an injected single-hop provider; parsing, verification, serialization, and redemption never fetch automatically (Phase 7 SDK batch).
+- [x] Implement explicit metadata refresh through `MajikTicketMetadataRefreshService`; parsing, verification, serialization, and redemption never fetch automatically (Phase 7 SDK batch).
+- [x] Provide `NodeMetadataRefreshProvider` through the Node-only `majik-ticket/node` entry; transport is fixed to GET over direct HTTPS/443, with DNS pinning, TLS peer checks, no environment proxy, and bounded streaming.
 - [x] Require each metadata origin to be authenticated for the exact ticket `authorityId`; an unsigned URL in the ticket or a different authority's trust bundle cannot authorize refresh (Phase 6 / Phase 7).
 - [x] Preserve the exact original document snapshot when refresh is unavailable, untrusted, rejected, malformed, aborted, timed out, or exceeds the service response limit (Phase 7 SDK batch).
 - [x] Apply refreshed values only through immutable `withMetadata()`; ticket claims, proofs, validity, usage, and authorization state remain outside the display-metadata replacement (Phase 7 SDK batch).
@@ -205,7 +206,8 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [x] Image URL, Base64, and bounded binary metadata round-trip tests (PR #15).
 - [x] Metadata-only replacement preserves canonical payload bytes, payload digest, document digest, and proof bytes (PR #16).
 - [x] Metadata refresh service success, failure fallback, authenticated-origin checks, manual redirects, timeout, response-size, content-type, strict JSON, and schema tests (Phase 7 SDK batch).
-- [ ] Metadata transport integration tests prove DNS/IP filtering, connection pinning, peer validation, proxy behavior, and streamed response limits.
+- [x] Unit tests cover public-IP filtering, mixed DNS answer rejection, pinned lookup, TLS peer mismatch, no redirects, no compression, and response-size enforcement.
+- [ ] Live HTTPS/DNS integration tests prove actual socket pinning, TLS hostname/certificate validation, environment-proxy bypass, DNS-rebinding resistance, abort handling, and streamed response limits.
 - [x] Strict version-dispatch tests.
 - [x] Typed error and result tests.
 - [x] MajikKey signer/authority provider integration tests cover public identity resolution, exact hybrid signatures, purpose/role separation, locked-key handling, and identity alias rejection (PR #18).
@@ -259,7 +261,8 @@ This is the working implementation and release gate for MajikTicket. Items are n
 - [ ] Attempt unknown-version and unknown-critical-extension downgrade.
 - [ ] Attempt private-key, seed, mnemonic, or reusable-secret injection into serialization.
 - [x] Attempt to redirect metadata refresh through untrusted origins, insecure schemes, loops, and excessive redirects; the SDK refuses untrusted destinations before fetching them (Phase 7 SDK batch).
-- [ ] Exercise loopback, private, link-local, multicast, reserved, and DNS-rebinding destinations through the production network provider.
+- [x] Exercise loopback/private/link-local/multicast/reserved IP classifications and reject mixed public/private DNS results before connecting (Node provider unit tests).
+- [ ] Exercise live DNS rebinding, actual socket peer mismatch, proxy-environment bypass, and transport behavior against local HTTPS integration servers.
 - [x] Confirm refresh uses `withMetadata()` and preserves the existing signed ticket document fields and proofs; refreshed display metadata is not promoted to claims or status (Phase 7 SDK tests).
 - [ ] Add adversarial UI/integration tests proving downstream applications do not render unsigned metadata as authoritative ticket status.
 - [x] Attempt to present an EventTicket at a different event using the host-provided target event context.
