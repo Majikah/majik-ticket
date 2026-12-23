@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { MajikTicketError } from "../../../src/errors/errors.js";
+import { createSeededRandom } from "../../fuzzing/seeded-random.js";
 import type { TicketAuthorityIdentity, TicketSignerIdentity } from "../../../src/domain/types.js";
 import type { OpaqueSignatureArtifact } from "../../../src/domain/proofs.js";
 import {
@@ -185,4 +187,31 @@ describe("MJKTIX V1 authority records", () => {
     expect(() => parseAuthorityTrustBundle(altered)).toThrow();
     expect(() => parseAuthorityTrustBundle(bytes.subarray(0, 3))).toThrow();
   });
+  it("keeps seeded authority trust-bundle mutations within typed parser boundaries", () => {
+    const bundle: AuthorityTrustBundle = Object.freeze({
+      schema: "MJKTIX-AUTHORITY-TRUST-BUNDLE",
+      version: 1,
+      authorityId,
+      manifests: [manifest],
+      statusUpdates: [status],
+      contextUpdates: [context],
+    });
+    const canonical = serializeAuthorityTrustBundle(bundle);
+    const next = createSeededRandom(0xa17b0a1d);
+
+    for (let sample = 0; sample < 128; sample += 1) {
+      const candidate = Uint8Array.from(canonical);
+      const offset = next() % candidate.byteLength;
+      const bit = 1 << (next() % 8);
+      candidate[offset] = candidate[offset]! ^ bit;
+
+      try {
+        const parsed = parseAuthorityTrustBundle(candidate);
+        expect(serializeAuthorityTrustBundle(parsed)).toEqual(candidate);
+      } catch (error) {
+        expect(error).toBeInstanceOf(MajikTicketError);
+      }
+    }
+  });
+
 });
