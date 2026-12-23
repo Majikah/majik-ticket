@@ -159,6 +159,26 @@ describe("MajikTicket metadata refresh service", () => {
     );
   });
 
+  it("freezes the service and captures provider and trust methods at construction", async () => {
+    const h = createHarness();
+    const originalFetch = h.provider.fetchOne;
+    const originalTrust = h.trustResolver.isMetadataOriginTrustedForAuthority;
+
+    expect(Object.isFrozen(h.service)).toBe(true);
+    h.provider.fetchOne = vi.fn(async () => { throw new Error("replacement provider must not run"); });
+    h.trustResolver.isMetadataOriginTrustedForAuthority = vi.fn(async () => false);
+
+    const result = await h.service.refresh(h.document);
+    expect(result.status).toBe("updated");
+    expect(originalFetch).toHaveBeenCalledTimes(1);
+    expect(originalTrust).toHaveBeenCalledTimes(1);
+    expect(Object.isFrozen(result)).toBe(true);
+    if (result.status === "updated") {
+      expect(Object.isFrozen(result.document)).toBe(true);
+      expect(Object.isFrozen(result.document.metadata)).toBe(true);
+    }
+  });
+
   it("does not fetch when the authority trust resolver does not authorize the source origin", async () => {
     const h = createHarness({ trustedOrigins: [] });
     const result = await h.service.refresh(h.document);
