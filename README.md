@@ -131,7 +131,9 @@ No operation should report success until its underlying operation has completed 
 Developed by **Josef Elijah Fabian (Zelijah)** | [Majikah Solutions OPC](https://majikah.solutions/about)
 
 **Developer**: [Josef Elijah Fabian](https://github.com/jedlsf)
+
 **GitHub**: [https://github.com/Majikah](https://github.com/Majikah)
+
 **Project Repository**: [MajikTicket](https://github.com/Majikah/majik-ticket)
 
 ---
