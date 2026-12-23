@@ -45,12 +45,11 @@ export interface TicketExtension {
 export interface TicketDraftInput<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
-  V extends number = number,
 > {
   readonly authorityId: AuthorityId;
   readonly issuerId: IssuerId;
-  readonly profile: TicketProfileDescriptor<P, V>;
-  readonly profileData: TicketProfileDataFor<P, V>;
+  readonly profile: TicketProfileDescriptor<P>;
+  readonly profileData: TicketProfileDataFor<P>;
   readonly validity: TicketValidityRequest;
   readonly usage: TicketUsagePolicy;
   readonly signingPolicy: TicketSigningPolicy;
@@ -68,7 +67,7 @@ export interface TicketDraftSnapshot<
   TMetadata extends TicketMetadata = TicketMetadata,
   V extends number = number,
 > extends Omit<
-    TicketDraftInput<P, TMetadata, V>,
+    TicketDraftInput<P, TMetadata>,
     "holderPolicy" | "extensions" | "metadata" | "transferPolicy"
   > {
   readonly ticketId: TicketId;
@@ -109,7 +108,7 @@ export interface FinalizedTicketData<
   P extends TicketProfileId = TicketProfileId,
   TMetadata extends TicketMetadata = TicketMetadata,
   V extends number = number,
-> extends TicketDocumentData<P, TMetadata, V> {
+> extends TicketDocumentData<P, TMetadata> {
   readonly proofs: TicketProofBundle;
 }
 
