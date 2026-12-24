@@ -55,6 +55,7 @@ import type {
 import { createAuthoritySignerRosterDigest } from "../ports/authority-manifest.js";
 import type { HolderSignerResolver } from "../ports/holder-signer.js";
 import type { TicketAuthorityIdentity } from "../domain/types.js";
+import { TICKET_ISSUANCE_SCOPE } from "../domain/authority-records.js";
 import type { TicketProfileRegistry } from "../profiles/registry.js";
 import type { TicketIssuerPort, TicketIssuanceSession } from "./issuer.js";
 import { parseTicketMetadataJSON, serializeTicketMetadataJSON } from "../protocol/v1/metadata-codec.js";
@@ -1060,7 +1061,17 @@ export class MajikTicketIssuanceCoordinator implements TicketIssuerPort {
     if (manifestIdentity.role !== role || (principalId !== undefined && manifestIdentity.principalId !== principalId)) {
       throw new TicketTrustError("Authority roster does not authorize the requested signer role or principal.", MAJIK_TICKET_ERROR.UNAUTHORIZED_ISSUER);
     }
-    const trust = await this.#trustResolver.resolveSigner(authorityId, signerId);
+    const trust = await this.#trustResolver.resolveSigner(
+      authorityId,
+      signerId,
+      { version: roster.version, digest: roster.digest },
+      {
+        role,
+        ...(principalId === undefined ? {} : { principalId }),
+        ...(role === "issuer" ? { requiredScope: TICKET_ISSUANCE_SCOPE } : {}),
+        authorizedAt: snapshot.issuedAt,
+      },
+    );
     if (trust.status !== "trusted") {
       throw new TicketTrustError(
         "Signer is not trusted under the current authority roster: " + trust.reason,
