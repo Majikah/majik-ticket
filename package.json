@@ -1,7 +1,7 @@
 {
   "name": "@majikah/majik-ticket",
   "type": "module",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Offline-first TypeScript SDK for the MJKTIX ticket protocol: deterministic CBOR, cryptographic issuance and verification, authority trust, and durable redemption.",
   "license": "Apache-2.0",
   "author": "Zelijah",
