@@ -154,7 +154,7 @@ The public issuer façade delegates to an application-configured TicketIssuerPor
 The built-in MajikTicketIssuanceCoordinator implements the multi-party V1 workflow. Its required options are signerProvider, authorityProvider, trustResolver, and rosterResolver. Optional dependencies are holderSignerResolver, clock, profiles, and snapshotFactory.
 
 The coordinator:
-1. Resolves authority, issuer, staff, and holder identities against current authenticated authority data.
+1. Resolves authority, issuer, staff, and holder identities against authenticated authority data. Every signer-trust request carries the exact roster version/digest selected by the ticket and the frozen ticket issuance timestamp; role and principal are passed explicitly, and issuer resolution requires the `ticket.issue` scope.
 2. Collects mandatory issuer and authority proofs.
 3. Collects any policy-required staff or holder proofs.
 4. Rechecks authorization and proof validity at finalization.
