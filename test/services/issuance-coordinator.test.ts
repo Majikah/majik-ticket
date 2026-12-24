@@ -10,6 +10,7 @@ import { parseAuthorityId, parseAuthorityKeyId, parseEventId, parseIssuerId, par
 import { MajikTicketFactory } from "../../src/core/services/factory.js";
 import { MajikTicket } from "../../src/core/majik-ticket.js";
 import { MajikTicketIssuanceCoordinator } from "../../src/core/services/issuance-coordinator.js";
+import { TICKET_ISSUANCE_SCOPE } from "../../src/core/domain/authority-records.js";
 import { createAuthoritySignerRosterDigest, type AuthoritySignerRosterSnapshot } from "../../src/core/ports/authority-manifest.js";
 import type { TrustResolver } from "../../src/core/ports/trust.js";
 
@@ -160,6 +161,7 @@ async function createCoordinator(
     ...baseRoster,
     digest: createAuthoritySignerRosterDigest(baseRoster),
   };
+  const signerTrustCalls: Array<Parameters<TrustResolver["resolveSigner"]>> = [];
   const trustResolver: TrustResolver = {
     resolveAuthority: async (authorityId) => {
       const authority = await provider.resolveAuthority(authorityId);
@@ -167,7 +169,8 @@ async function createCoordinator(
         ? { status: "trusted", authority }
         : { status: "missing", reason: "Authority has no independently provisioned trust anchor." };
     },
-    resolveSigner: async (_authorityId, signerId) => {
+    resolveSigner: async (authorityId, signerId, expectedRoster, authorization) => {
+      signerTrustCalls.push([authorityId, signerId, expectedRoster, authorization]);
       const signer = await provider.resolveSigner(signerId);
       return signer
         ? { status: "trusted", signer }
@@ -215,13 +218,39 @@ async function createCoordinator(
           : { mode: "explicit", requiredSignerIds: [STAFF_SIGNER_ID] },
     },
   });
-  return { coordinator, draft, roster, provider };
+  return { coordinator, draft, roster, provider, signerTrustCalls };
 }
 
 describe("MajikTicketIssuanceCoordinator", () => {
   it("collects distinct authority, issuer, staff, and bound-holder proofs then seals and attests finalization", async () => {
-    const { coordinator, draft } = await createCoordinator();
+    const { coordinator, draft, roster, signerTrustCalls } = await createCoordinator();
     const pending = await coordinator.issue(draft);
+
+    const issuerTrustCall = signerTrustCalls.find(([, signerId]) => signerId === ISSUER_SIGNER_ID);
+    if (!issuerTrustCall) throw new Error("Issuer trust resolution was not requested.");
+    expect(issuerTrustCall[0]).toBe(AUTHORITY_ID);
+    expect(issuerTrustCall[2]).toEqual({
+      version: roster.version,
+      digest: roster.digest,
+    });
+    expect(issuerTrustCall[3]).toEqual({
+      role: "issuer",
+      principalId: ISSUER_ID,
+      requiredScope: TICKET_ISSUANCE_SCOPE,
+      authorizedAt: NOW,
+    });
+
+    const authorityTrustCall = signerTrustCalls.find(([, signerId]) => signerId === AUTHORITY_SIGNER_ID);
+    if (!authorityTrustCall) throw new Error("Authority signer trust resolution was not requested.");
+    expect(authorityTrustCall[2]).toEqual({
+      version: roster.version,
+      digest: roster.digest,
+    });
+    expect(authorityTrustCall[3]).toEqual({
+      role: "authority",
+      principalId: AUTHORITY_ID,
+      authorizedAt: NOW,
+    });
 
     expect(pending.status).toBe("pending");
     expect(pending.missingSignerIds).toEqual([HOLDER_SIGNER_ID, STAFF_SIGNER_ID]);

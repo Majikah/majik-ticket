@@ -2,6 +2,12 @@
 
 All notable changes to MajikTicket are documented here. The format follows Keep a Changelog, and package versions follow Semantic Versioning.
 
+## [Unreleased]
+
+### Fixed
+
+- Pass the exact ticket-pinned signer roster and proof authorization context to `TrustResolver.resolveSigner()`, including role, principal, the issuer's `ticket.issue` scope, and the frozen ticket issuance timestamp. This preserves historical roster selection and lets authority trust validate delegated issuers at the ticket's actual issue time.
+
 ## [1.0.0] - 2026-12-23
 
 First major release of the scoped `@majikah/majik-ticket` package and the MJKTIX V1 reference SDK.
